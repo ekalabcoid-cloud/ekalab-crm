@@ -184,6 +184,129 @@ if (tIn) {
   cek('ADMIN_INPUT (super job) boleh bantu isi tahap', res.ok);
 }
 
+console.log('5c. Fase 3: Laporan, AI, Ownership, Superadmin, Evaluasi');
+{
+  res = ukur('exec.data bulan berjalan', () => S.post(ctx, 'exec.data', { periode: 'BULAN' }, token));
+  cek('executive bulan berjalan', res.ok && res.data.kpi && res.data.kategori.length === 6, res.error && res.error.message);
+  res = ukur('exec.data diulang', () => S.post(ctx, 'exec.data', { periode: 'BULAN' }, token));
+  cek('executive diulang dari cache', res.cached === true);
+  const exT = S.post(ctx, 'exec.data', { periode: 'TAHUN' }, token).data, exA = S.post(ctx, 'exec.data', { periode: 'ALL' }, token).data;
+  cek('win rate 0..100 & tahun ≥ bulan', exA.kpi.winRate >= 0 && exA.kpi.winRate <= 100 && exA.kpi.won >= exT.kpi.won, 'ALL won=' + exA.kpi.won + ' WR=' + exA.kpi.winRate + '% tahun=' + exT.kpi.won);
+  cek('tren bulanan & rekonsiliasi finance', exA.bulanan.length > 0 && exA.finance.inv + exA.finance.co >= exA.kpi.won - 1, 'inv=' + exA.finance.inv + ' co=' + exA.finance.co);
+  cek('loyalitas pelanggan ikut', exA.loyal && exA.loyal.vip >= 0);
+  const exC = S.post(ctx, 'exec.data', { periode: 'CUSTOM', mulai: '2025-01-01', selesai: '2025-12-31' }, token);
+  cek('periode custom', exC.ok && /s\/d/.test(exC.data.label));
+  res = S.post(ctx, 'exec.scqa', { snap: { won: 1e8, wonN: 3, winRate: 40, pipeline: 5e8, terkirimN: 9, co: 2e7, coN: 2, lostN: 1 } }, token);
+  cek('SCQA tanpa API key memakai template', res.ok && /Template/.test(res.data.sumber) && res.data.scqa.situation.length > 20);
+
+  res = ukur('analytics.data tahun', () => S.post(ctx, 'analytics.data', { periode: 'TAHUN' }, token));
+  cek('analytics', res.ok && Array.isArray(res.data.sumber) && res.data.total.leads >= res.data.total.won, res.error && res.error.message);
+  const anA = S.post(ctx, 'analytics.data', { periode: 'ALL' }, token).data;
+  cek('analytics: jumlah per sumber = total', anA.sumber.reduce((a, x) => a + x.total, 0) === anA.total.leads, anA.total.leads + ' entitas, ' + anA.sumber.length + ' sumber');
+
+  res = ukur('leaderboard.data', () => S.post(ctx, 'leaderboard.data', { periode: 'ALL' }, token));
+  const lb = res.data.data;
+  cek('leaderboard terurut poin & tanpa akun admin', lb.length > 0 && lb.every((x, i) => i === 0 || lb[i - 1].poin >= x.poin) && lb.every(x => !/admin|^ekalab /i.test(x.nama)), lb.slice(0, 3).map(x => x.nama + ':' + x.poin).join(', '));
+
+  // Superadmin: data akun tanpa rahasia
+  res = S.post(ctx, 'admin.data', {}, token);
+  const js = JSON.stringify(res.data || {});
+  cek('admin.data tanpa hash/sandi', res.ok && !/Pass_Hash|Pass_Salt|"Password"/.test(js) && res.data.users.length > 0);
+  const emailBaru = 'uji.sales.f3@contoh.id';
+  res = S.post(ctx, 'admin.userSimpan', { nama: 'Sales Uji F3', email: emailBaru, role: 'SALES', cabang: 'Pusat' }, token);
+  cek('buat akun: sandi awal acak dikembalikan sekali', res.ok && res.data.sandiAwal && res.data.sandiAwal.length === 12, res.error && res.error.message);
+  const sandiBaru = res.data.sandiAwal;
+  res = S.post(ctx, 'admin.userSimpan', { nama: 'X', email: emailBaru, role: 'SALES', cabang: 'Pusat' }, token);
+  cek('email duplikat ditolak', !res.ok && res.error.fields && res.error.fields.email);
+  res = S.post(ctx, 'admin.userSimpan', { nama: 'X', email: 'y@contoh.id', role: 'RAJA', cabang: 'Pusat' }, token);
+  cek('peran tak dikenal ditolak', !res.ok && res.error.fields && res.error.fields.role);
+  let lsB = S.post(ctx, 'auth.login', { email: emailBaru, password: sandiBaru });
+  cek('akun baru bisa login', lsB.ok);
+  const tB = lsB.data.token;
+  res = S.post(ctx, 'exec.data', {}, tB);
+  cek('sales tidak bisa buka executive', !res.ok && res.error.code === 'FORBIDDEN');
+  res = S.post(ctx, 'admin.data', {}, tB);
+  cek('sales tidak bisa buka superadmin', !res.ok && res.error.code === 'FORBIDDEN');
+
+  // Ownership
+  const custLain = S.post(ctx, 'customer.list', {}, token).data.data.find(c => c.sales && c.sales !== 'Sales Uji F3' && c.company);
+  res = S.post(ctx, 'ownership.ajukan', { company: custLain.company }, tB);
+  cek('sales mengajukan ownership', res.ok, res.error && res.error.message);
+  res = S.post(ctx, 'ownership.ajukan', { company: custLain.company }, tB);
+  cek('pengajuan pending ganda ditolak', !res.ok);
+  const ol = S.post(ctx, 'ownership.list', {}, tB).data;
+  cek('sales hanya melihat pengajuannya', !ol.approver && ol.data.length === 1 && ol.data[0].pemilik === custLain.sales && !ol.data[0].pemohonEmail);
+  res = S.post(ctx, 'ownership.proses', { id: ol.data[0].id, status: 'Approved' }, tB);
+  cek('sales tidak bisa menyetujui', !res.ok && res.error.code === 'FORBIDDEN');
+  res = S.post(ctx, 'ownership.proses', { id: ol.data[0].id, status: 'Approved' }, token);
+  cek('manajemen menyetujui → customer pindah', res.ok && /customer dipindahkan/.test(res.data.pesan), res.data && res.data.pesan);
+  const cPindah = S.post(ctx, 'customer.list', {}, token).data.data.find(c => c.id === custLain.id);
+  cek('pemilik customer kini pemohon', cPindah && cPindah.sales === 'Sales Uji F3');
+  res = S.post(ctx, 'ownership.proses', { id: ol.data[0].id, status: 'Rejected' }, token);
+  cek('pengajuan tidak bisa diproses dua kali', !res.ok);
+
+  // Evaluasi + AI (mock Gemini)
+  res = ukur('eval.data mingguan', () => S.post(ctx, 'eval.data', { mode: 'WEEKLY' }, token));
+  cek('evaluasi mingguan', res.ok && res.data.agregat && res.data.diagnosa.length > 0, res.error && res.error.message);
+  res = S.post(ctx, 'eval.ai', { mode: 'MONTHLY' }, token);
+  cek('AI tanpa kunci → pesan jelas', !res.ok && res.error.code === 'AI_KUNCI');
+  const kunciPalsu = 'AIzaSyUJICOBA' + 'x'.repeat(26);
+  res = S.post(ctx, 'admin.aiSimpan', { provider: 'GEMINI', model: 'gemini-3.8-flash', kunciGemini: kunciPalsu, konteks: 'Fokus Jawa Tengah' }, token);
+  cek('simpan kunci AI → hanya tersamar di respons', res.ok && res.data.ai.siap && !JSON.stringify(res).includes(kunciPalsu) && /••/.test(res.data.ai.geminiTersamar));
+  cek('kunci tersimpan di Script Properties', S.propStore().AI_GEMINI_KEY === kunciPalsu);
+  cek('kunci tidak ada di sheet mana pun', !JSON.stringify(v4.sheets.map(x => x.data)).includes(kunciPalsu));
+  S.FETCH.handler = (url, o) => {
+    if (!/generativelanguage/.test(url)) return { kode: 401, isi: '{}' };
+    const body = JSON.parse(o.payload || '{}'), sys = JSON.stringify(body.systemInstruction || '');
+    const isi = /skor_performa/.test(sys)
+      ? { skor_performa: 72, status_performa: 'Baik', ringkasan_eksekutif: ['[S - Situation] a', '[C - Complication] b', '[Q - Question] c', '[A - Answer] d'], pencapaian_kunci: ['x'],
+        hambatan_lapangan: [{ kategori: 'Follow-Up', temuan: 'QL macet', dampak: 'omzet tertunda' }], rencana_tindakan_perbaikan: [{ tindakan: 'Follow up 5 QL terbesar', prioritas: 'Tinggi', pic: 'Sales Uji F3', tenggat: 'Jumat', target_hasil: '2 closing' }], catatan_coaching: 'ok' }
+      : /SCQA/.test(sys) ? { situation: 'S AI', complication: 'C AI', question: 'Q AI', answer: 'A AI' } : { status: 'OK' };
+    return { kode: 200, isi: { candidates: [{ content: { parts: [{ text: JSON.stringify(isi) }] } }] } };
+  };
+  res = S.post(ctx, 'admin.aiUji', {}, token);
+  cek('uji koneksi AI', res.ok, res.error && res.error.message);
+  cek('kunci AI dikirim lewat header, tidak di URL', S.FETCH.log.length > 0 && S.FETCH.log.every(f => !f.url.includes(kunciPalsu)));
+  cek('kunci AI tidak masuk log aktivitas', !JSON.stringify(v4.getSheetByName('Activity_Log').data).includes(kunciPalsu));
+  res = S.post(ctx, 'exec.scqa', { snap: { won: 1 } }, token);
+  cek('SCQA dari AI', res.ok && res.data.scqa.situation === 'S AI' && /AI \(GEMINI/.test(res.data.sumber));
+  const evAi = S.post(ctx, 'eval.ai', { mode: 'MONTHLY', sales: 'Sales Uji F3' }, token);
+  cek('evaluasi AI terstruktur', evAi.ok && evAi.data.skor === 72 && evAi.data.rencana.length === 1 && evAi.data.rencana[0].status === 'Belum Mulai', evAi.error && evAi.error.message);
+  S.FETCH.handler = () => ({ kode: 503, isi: 'sibuk' });
+  res = S.post(ctx, 'exec.scqa', { snap: { won: 1 } }, token);
+  cek('AI sibuk → SCQA tetap ada (template)', res.ok && /sibuk/.test(res.data.sumber));
+  res = S.post(ctx, 'eval.simpan', { mode: 'MONTHLY', label: 'Uji', mulai: '2026-12-01', selesai: '2026-12-31', sales: 'Sales Uji F3', skor: 72, ringkasan: evAi.data.ringkasan, rencana: evAi.data.rencana, provider: 'GEMINI' }, token);
+  cek('simpan evaluasi', res.ok, res.error && res.error.message);
+  const evId = res.data.id;
+  const homeB = S.post(ctx, 'home.data', {}, tB).data;
+  cek('action plan tampil di Home sales', homeB.rencana && homeB.rencana.length === 1 && homeB.rencana[0].tindakan === 'Follow up 5 QL terbesar');
+  res = S.post(ctx, 'eval.aksiStatus', { id: evId, indeks: 0, status: 'Selesai', catatan: 'beres' }, tB);
+  cek('sales memperbarui status action plan', res.ok);
+  cek('action plan selesai hilang dari Home', S.post(ctx, 'home.data', {}, tB).data.rencana.length === 0);
+
+  // Pengaturan & status akun
+  res = S.post(ctx, 'admin.pengaturanSimpan', { items: [{ key: 'CUTOFF_DAY_REGULAR', value: '40' }] }, token);
+  cek('cut-off tidak valid ditolak', !res.ok && res.error.fields.CUTOFF_DAY_REGULAR);
+  res = S.post(ctx, 'admin.pengaturanSimpan', { items: [{ key: 'SLA_LHU_DAYS', value: '12' }, { key: 'DOC_UNLOCK_REQUESTS_JSON', value: '{"x":1}' }] }, token);
+  cek('pengaturan disimpan (kunci sistem diabaikan)', res.ok && /1 pengaturan/.test(res.data.pesan), res.data && res.data.pesan);
+  S.post(ctx, 'admin.pengaturanSimpan', { items: [{ key: 'SLA_LHU_DAYS', value: '10' }] }, token);
+  res = S.post(ctx, 'admin.userStatus', { email: emailBaru }, token);
+  cek('nonaktifkan akun', res.ok);
+  cek('token lama akun nonaktif dicabut', S.post(ctx, 'lead.list', {}, tB).error.code === 'AUTH_REQUIRED');
+  cek('akun nonaktif tidak bisa login', !S.post(ctx, 'auth.login', { email: emailBaru, password: sandiBaru }).ok);
+  res = S.post(ctx, 'admin.userStatus', { email: emailBaru }, token);
+  cek('aktifkan kembali dengan peran lama', res.ok && /SALES/.test(res.data.pesan));
+  res = S.post(ctx, 'admin.handover', { dari: 'Sales Uji F3', ke: custLain.sales }, token);
+  cek('handover sales resign', res.ok && /1 customer/.test(res.data.pesan), res.data && res.data.pesan);
+  cek('akun handover menjadi RESIGN', !S.post(ctx, 'auth.login', { email: emailBaru, password: sandiBaru }).ok);
+  res = S.post(ctx, 'admin.userHapus', { email: emailBaru }, token);
+  cek('hapus akun', res.ok);
+  res = S.post(ctx, 'admin.selaraskanDes', { tahun: 2025 }, token);
+  cek('selaraskan bulan buku Desember', res.ok, res.data && res.data.pesan);
+  res = S.post(ctx, 'admin.aiSimpan', { provider: 'GEMINI', kunciGemini: '__HAPUS__' }, token);
+  cek('hapus kunci AI', res.ok && !S.propStore().AI_GEMINI_KEY);
+}
+
 console.log('6. RBAC & sesi');
 const sales = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'SALES' && u[3]);
 if (sales) {

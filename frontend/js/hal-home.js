@@ -25,6 +25,7 @@ Router.daftar('home', {
       if (k.pending) html += '<div class="banner kuning" style="margin-top:16px">' + ikon('kunci') + '<div class="isi-penuh"><b>' + k.pending + ' permintaan buka kunci dokumen</b> menunggu keputusan Anda.</div><button class="btn kecil utama" data-aksi="tinjau-kunci">Tinjau</button></div>';
       if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x. Buka menu Penawaran untuk mengunggah ulang.</div><a class="btn kecil" href="#/ql">Buka</a></div>';
 
+      if (typeof widgetRencana === 'function') html += widgetRencana(d.rencana);
       html += '<div class="baris antara" style="margin:22px 0 12px"><h3 style="margin:0;font-size:17px">' + ikon('alarm') + ' Pusat Tindak Lanjut</h3>' + filterSalesHtml(s.sales) + '</div>';
       html += '<div class="kisi kisi-4" style="margin-bottom:18px">' +
         stat('Canvassing', j.aktivitas, 'g2') + stat('Leads Utama', j.leads, 'g4') + stat('Penawaran (QL)', j.ql, 'g3') + stat('Retensi Customer', j.customer, 'g1') + '</div>';
@@ -34,6 +35,7 @@ Router.daftar('home', {
       ctx.el.innerHTML = html;
       pasangAlat(ctx, s);
 
+      ctx.aksi('rencana', function (i) { EvalAksi.status(d.rencana[+i]); });
       ctx.aksi('tinjau-kunci', function () { if (window.DokKunci) DokKunci.tinjau(); });
       ctx.aksi('akt', function (id) { cariDi('aktivitas.list', {}, id).then(function (a) { AktAksi.form(a); }, UI.galat); });
       ctx.aksi('lead', function (id) { cariDi('lead.list', {}, id).then(function (l) { LeadAksi.form(l); }, UI.galat); });

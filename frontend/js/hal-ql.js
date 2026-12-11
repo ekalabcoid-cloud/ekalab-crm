@@ -49,7 +49,7 @@ var QLAksi = {
           UI.toast(r.pesan + (r.leadBaru ? ' · Lead baru dibuat otomatis.' : ''), 'ok');
           UI.konfirmasi('Draft ' + r.nomor + ' dibuat. Unggah PDF dan nilai penawaran sekarang?', { judul: 'Lanjut kirim?', label: 'Kirim sekarang', batal: 'Nanti saja' })
             .then(function (y) { if (y) QLAksi.kirim({ id: r.id, nomor: r.nomor, company: r.company }); });
-        }).catch(function (e) { if (e && e.code === 'KONFLIK') UI.toast('Gunakan menu Ownership Request (Fase 3) atau hubungi Manajer untuk memindahkan kepemilikan.', 'peringatan'); });
+        }).catch(function (e) { if (e && e.code === 'KONFLIK') OwnAksi.tawarkan(e); });
       } }] });
   },
   kirim: function (q) {

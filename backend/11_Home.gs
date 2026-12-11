@@ -54,5 +54,5 @@ aksi('home.data', { cache: true, roles: PERAN.SALES_MENU, fn: function (ctx, p) 
   var urut = function (a, b) { return a.hari - b.hari; };
   akt.sort(urut); lead.sort(urut); ql.sort(urut); cust.sort(urut);
   return { aktivitas: akt.slice(0, maks), leads: lead.slice(0, maks), ql: ql.slice(0, maks), customer: cust.slice(0, maks),
-    jumlah: { aktivitas: akt.length, leads: lead.length, ql: ql.length, customer: cust.length }, kunci: badgeKunci_(u) };
+    jumlah: { aktivitas: akt.length, leads: lead.length, ql: ql.length, customer: cust.length }, kunci: badgeKunci_(u), rencana: rencanaSaya_(u) };
 } });

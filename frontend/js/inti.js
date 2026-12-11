@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f2';
+var VERSI_APP = '4.0.0-f3';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -77,7 +77,9 @@ var Muat = {
 // ============================================================ klien API (POST text/plain → tanpa preflight)
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list');
+aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data ownership.list admin.data eval.data');
+/* Aksi AI: tidak mengubah data (cache tidak perlu dibuang) tetapi juga TIDAK diulang otomatis (mahal & lambat). */
+var NETRAL = { 'exec.scqa': 1, 'eval.ai': 1, 'admin.aiUji': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 
@@ -99,7 +101,7 @@ var API = {
         if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login') Sesi.berakhir(er.message);
         throw new ApiError(er.code, er.message, er.fields);
       }
-      if (!BACA[action] && action !== 'batch') Data.setelahTulis(o.sesudah, res.sesudah);
+      if (!BACA[action] && !NETRAL[action] && action !== 'batch') Data.setelahTulis(o.sesudah, res.sesudah);
       return o.lengkap ? res : res.data;
     }, function (err) {
       if (!o.diam) Muat.selesai();
@@ -304,6 +306,7 @@ var Router = {
 };
 var Kerangka = {
   tabel: function () { var s = '<div class="rangka" style="height:44px;margin-bottom:14px"></div><div class="kartu isi">'; for (var i = 0; i < 7; i++) s += '<div class="rangka" style="height:38px;margin:10px 0"></div>'; return s + '</div>'; },
+  laporan: function () { var s = '<div class="rangka" style="height:44px;margin-bottom:14px"></div><div class="kisi kisi-4" style="margin-bottom:18px">'; for (var i = 0; i < 4; i++) s += '<div class="rangka" style="height:96px"></div>'; return s + '</div><div class="rangka" style="height:300px;margin-bottom:18px"></div><div class="rangka" style="height:300px"></div>'; },
   dasbor: function () { var s = '<div class="rangka" style="height:150px;border-radius:22px;margin-bottom:18px"></div><div class="kisi kisi-4" style="margin-bottom:18px">'; for (var i = 0; i < 4; i++) s += '<div class="rangka" style="height:84px"></div>'; s += '</div><div class="kisi kisi-4">'; for (i = 0; i < 4; i++) s += '<div class="rangka" style="height:260px"></div>'; return s + '</div>'; }
 };
 
@@ -566,6 +569,6 @@ Router.daftar('segera', {
       '<p class="redup" style="max-width:520px;margin:0 auto">Modul ini sedang dibangun dan akan aktif pada <b>Fase ' + fase + '</b>. Data lama tetap aman dan akan langsung tampil di sini saat modulnya siap.</p></div>';
   }
 });
-['tracking', 'executive', 'analytics', 'evaluasi', 'leaderboard', 'ownership', 'superadmin', 'rab'].forEach(function (id) { if (!Halaman[id]) Router.daftar(id, Halaman.segera); });
+['rab'].forEach(function (id) { if (!Halaman[id]) Router.daftar(id, Halaman.segera); });
 
 document.addEventListener('DOMContentLoaded', mulaiApp);

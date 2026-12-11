@@ -13,10 +13,10 @@ var MENU = [
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'] },
   { id: 'leaderboard', label: 'Leaderboard', grup: 'laporan', ikon: 'trophy', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SALES'] },
-  { id: 'ownership', label: 'Ownership Request', grup: 'laporan', ikon: 'swap', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES'] },
+  { id: 'ownership', label: 'Ownership Request', grup: 'laporan', ikon: 'swap', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'superadmin', label: 'Superadmin', grup: 'admin', ikon: 'shield', fase: 3, peran: ['SUPERADMIN'] }
 ];
-var FASE_AKTIF = 2;
+var FASE_AKTIF = 3;
 
 function menuUntuk_(user) {
   var murniInput = punyaPeran_(user, ['ADMIN_INPUT']) && !punyaPeran_(user, PERAN.SALES_MENU);

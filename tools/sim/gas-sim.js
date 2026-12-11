@@ -99,6 +99,7 @@ function fmt(d, tz, pola) {
 const bytes = b => Array.from(b).map(x => (x > 127 ? x - 256 : x));
 const buf = a => Buffer.from(Array.isArray(a) ? a.map(x => x & 255) : a);
 const Utilities = {
+  sleep() { },
   formatDate: fmt,
   getUuid: () => crypto.randomUUID(),
   DigestAlgorithm: { MD5: 'md5', SHA_256: 'sha256' },
@@ -146,12 +147,14 @@ function buatKonteks(dirBackend) {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; }, getContent() { return this.s; } }) },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'pemilik@contoh.id' }), getScriptTimeZone: () => 'Asia/Jakarta' },
     ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create() { } }) }) }), deleteTrigger() { } },
+    UrlFetchApp: { fetch: (url, o) => { FETCH.log.push({ url, o }); const r = FETCH.handler(url, o || {}); return { getResponseCode: () => r.kode, getContentText: () => typeof r.isi === 'string' ? r.isi : JSON.stringify(r.isi) }; } },
     Utilities, DriveApp, Date, Math, JSON, Object, Array, String, Number, RegExp, Error, isNaN, parseInt, parseFloat, Intl
   };
   vm.createContext(ctx);
   fs.readdirSync(dirBackend).filter(f => f.endsWith('.gs')).sort().forEach(f => vm.runInContext(fs.readFileSync(path.join(dirBackend, f), 'utf8'), ctx, { filename: f }));
   return ctx;
 }
+const FETCH = { log: [], handler: () => ({ kode: 401, isi: '{"error":"tanpa jaringan di simulator"}' }) };
 function eksekusiBaru(ctx) { statistik.eksekusi++; terkunci = false; vm.runInContext('_DB={};_PEND={};_LOG=[];_PROP=null;_PROP_UBAH={};_VERS=null;_SS=null;_SET=null;', ctx); }
 function post(ctx, action, payload, token) {
   eksekusiBaru(ctx);
@@ -159,4 +162,4 @@ function post(ctx, action, payload, token) {
 }
 function jalankanFungsi(ctx, nama) { eksekusiBaru(ctx); ctx.__log = []; const r = ctx[nama](); return { hasil: r, log: ctx.__log.slice() }; }
 
-module.exports = { buatKonteks, post, jalankanFungsi, statistik, muatSpreadsheetJson, SPREADSHEETS, propStore: () => propStore, resetCache: () => { cacheStore = new Map(); }, DRIVE };
+module.exports = { FETCH, buatKonteks, post, jalankanFungsi, statistik, muatSpreadsheetJson, SPREADSHEETS, propStore: () => propStore, resetCache: () => { cacheStore = new Map(); }, DRIVE };
