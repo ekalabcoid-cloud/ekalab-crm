@@ -1,0 +1,250 @@
+/**
+ * CUSTOMERS — konsolidasi 1 PT = 1 kartu, tier loyalitas (VIP / Regular / New), layanan & siklus regulasi,
+ * kontak tak terbatas + arsip beralasan, perbarui siklus tanpa menimpa riwayat, sinkron Won → Customer.
+ */
+var PERAN_CUST = PERAN.SALES_MENU.concat(['ADMIN_INPUT']);
+
+function objLayanan_(r) {
+  return { orderId: r.Order_ID, custId: r.Customer_ID, nama: r.Nama_Layanan, tglTerakhir: isoTgl_(r.Tgl_Uji_Terakhir), tglBerikutnya: isoTgl_(r.Tgl_Uji_Berikutnya),
+    status: r.Status || 'Aktif', ket: r.Keterangan, perusahaan: r.Nama_Perusahaan, cerobong: r.Unit_Cerobong, siklus: r.Siklus_Regulasi, tipeMasuk: r.Tipe_Masuk,
+    konsultan: r.Nama_Konsultan, nomorQl: r.Nomor_QL_Asal };
+}
+
+aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN_SUPPORT']), fn: function (ctx) {
+  var u = ctx.user, lk = lingkup_(u, ['FINANCE']);
+  var cfg = { vipRep: +pengaturan_('VIP_MIN_REPEAT', '7'), vipRutin: +pengaturan_('VIP_NOMINAL_RUTIN', '35000000'), vipProyek: +pengaturan_('VIP_NOMINAL_PROYEK', '300000000'),
+    regRep: +pengaturan_('REGULAR_MIN_REPEAT', '2'), regNom: +pengaturan_('REGULAR_NOMINAL', '30000000') };
+
+  var statQ = {};
+  DB.all('Quotations').forEach(function (q) {
+    if (teks_(q.Status_QL).toLowerCase() !== 'won') return;
+    var pq = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan), kat = String(q.Kategori_Layanan || ''), dpp = angka_(q.Nilai_DPP);
+    var proyek = /^0?[234]/.test(kat) || /cems|sparing|konsultan/i.test(kat);
+    var tambah = function (k) { if (!k) return; var s = statQ[k] = statQ[k] || { total: 0, rutin: 0, proyek: 0, n: 0 }; s.total += dpp; s.n++; if (proyek) s.proyek += dpp; else s.rutin += dpp; };
+    tambah(teks_(q.Lead_Cust_ID)); tambah(pq.company);
+    if (pq.konsultan && pq.konsultan.toLowerCase() !== (pq.company || '').toLowerCase()) tambah(pq.konsultan);
+  });
+
+  var layById = {}, layByNama = {};
+  DB.all('Layanan_Customer').forEach(function (r) {
+    if (!r.Order_ID) return;
+    var o = objLayanan_(r);
+    (layById[teks_(r.Customer_ID)] = layById[teks_(r.Customer_ID)] || []).push(o);
+    var kn = normalNamaPT_(r.Nama_Perusahaan).toLowerCase(); if (kn) (layByNama[kn] = layByNama[kn] || []).push(o);
+  });
+
+  var peta = {}, urut = [];
+  var isi = ['dateWon', 'industri', 'kota', 'alamatSite', 'alamatTagih', 'cp1', 'jabatan1', 'email1', 'hp1', 'cp2', 'jabatan2', 'email2', 'hp2', 'npwp', 'sales', 'cabang', 'konsultan', 'cpKonsultan', 'hpKonsultan', 'emailKonsultan', 'relasi'];
+  DB.all('Customers').forEach(function (r) {
+    var id = teks_(r.ID); if (!id) return;
+    if (!bolehLihat_(u, lk, r.Sales_In_Charge, r.Cabang)) return;
+    var pc = uraiPerusahaan_(r.Company_Name, r.Nama_Konsultan), nama = pc.company || normalNamaPT_(r.Company_Name), k = nama.toLowerCase();
+    if (!k) return;
+    var kons = r.Nama_Konsultan || pc.konsultan || '', tipe = r.Tipe_Customer || (kons ? 'End-User (via Konsultan)' : 'Direct');
+    var kaya = id.indexOf('CUST-AUTO-') !== 0 || !!(r.Contact_Person_1 || r.Phone_1 || r.NPWP);
+    var c = { dateWon: r.Date_Won, industri: r.Industry, kota: r.City, alamatSite: r.Alamat_Site, alamatTagih: r.Alamat_Penagihan, cp1: r.Contact_Person_1, jabatan1: r.Jabatan_1,
+      email1: r.Email_1, hp1: String(r.Phone_1 || ''), cp2: r.Contact_Person_2, jabatan2: r.Jabatan_2, email2: r.Email_2, hp2: String(r.Phone_2 || ''), npwp: String(r.NPWP || ''),
+      sales: r.Sales_In_Charge, cabang: r.Cabang, konsultan: kons, cpKonsultan: r.CP_Konsultan, hpKonsultan: String(r.Phone_Konsultan || ''), emailKonsultan: r.Email_Konsultan,
+      relasi: r.Daftar_Klien_atau_Cerobong || (pc.stack ? 'Cerobong/Stack: ' + pc.stack : '') };
+    if (!peta[k]) {
+      urut.push(k);
+      c.id = id; c.semuaId = [id]; c.kaya = kaya; c.company = nama; c.tipe = tipe;
+      c.kontakTambahan = kontakJson_(r.Kontak_Tambahan_Json); c.kontakArsip = kontakJson_(r.Riwayat_Kontak_Nonaktif); c.layananMentah = (layById[id] || []).slice();
+      peta[k] = c;
+    } else {
+      var t = peta[k]; t.semuaId.push(id);
+      if (kaya && !t.kaya) { t.id = id; t.kaya = true; }
+      isi.forEach(function (f) { if (!t[f] && c[f]) t[f] = c[f]; });
+      t.kontakTambahan = gabungKontak_(t.kontakTambahan, kontakJson_(r.Kontak_Tambahan_Json));
+      t.kontakArsip = gabungKontak_(t.kontakArsip, kontakJson_(r.Riwayat_Kontak_Nonaktif));
+      if (/konsultan \/ mitra/i.test(tipe)) t.tipe = 'Konsultan / Mitra';
+      (layById[id] || []).forEach(function (x) { t.layananMentah.push(x); });
+    }
+  });
+
+  var hasil = [], now = new Date();
+  urut.forEach(function (k) {
+    var b = peta[k], lihatOrd = {}, lihatSig = {}, lay = [];
+    b.layananMentah.concat(layByNama[k] || []).forEach(function (s) {
+      if (!s || lihatOrd[s.orderId]) return;
+      var qn = String(s.nomorQl || '').trim().toLowerCase();
+      if (qn) { var sig = qn + '|' + String(s.nama || '').toLowerCase() + '|' + String(s.cerobong || '').toLowerCase(); if (lihatSig[sig]) return; lihatSig[sig] = 1; }
+      lihatOrd[s.orderId] = 1; lay.push(s);
+    });
+    lay.sort(function (a, c) { if (!a.tglBerikutnya) return 1; if (!c.tglBerikutnya) return -1; return a.tglBerikutnya < c.tglBerikutnya ? -1 : 1; });
+    var st = statQ[b.company];
+    if (!st) for (var i = 0; i < b.semuaId.length; i++) if (statQ[b.semuaId[i]]) { st = statQ[b.semuaId[i]]; break; }
+    st = st || { total: 0, rutin: 0, proyek: 0, n: 0 };
+    var nUji = lay.length, bln = 0, tenor = '', dw = tglObj_(b.dateWon);
+    if (dw) {
+      bln = Math.max(0, (now.getFullYear() - dw.getFullYear()) * 12 + now.getMonth() - dw.getMonth());
+      tenor = bln >= 12 ? Math.floor(bln / 12) + ' Thn' + (bln % 12 ? ' ' + (bln % 12) + ' Bln' : '') : bln > 0 ? bln + ' Bulan' : '< 1 Bulan';
+    }
+    var tier = 'NEW', alasan = tenor ? 'Klien Baru (' + tenor + ')' : 'Klien Baru';
+    var vipP = st.proyek >= cfg.vipProyek || st.total >= cfg.vipProyek, vipR = st.rutin >= cfg.vipRutin && nUji >= cfg.vipRep;
+    if (vipP || vipR) { tier = 'VIP'; alasan = vipP ? 'Proyek Besar (>= Rp ' + Math.round(cfg.vipProyek / 1e6) + ' Jt)' : nUji + 'x Uji & >= Rp ' + Math.round(cfg.vipRutin / 1e6) + ' Jt'; }
+    else if (nUji >= cfg.regRep || st.total >= cfg.regNom || bln >= 6) {
+      tier = 'REGULAR'; alasan = nUji >= cfg.regRep ? nUji + 'x Uji Berulang' : st.total >= cfg.regNom ? 'Akumulasi >= Rp ' + Math.round(cfg.regNom / 1e6) + ' Jt' : 'Langganan ' + (tenor || '6+ Bulan');
+    }
+    delete b.layananMentah; delete b.kaya;
+    b.layanan = lay; b.tier = tier; b.alasanTier = alasan; b.totalWon = st.total; b.rutinWon = st.rutin; b.proyekWon = st.proyek; b.jumlahQLWon = st.n; b.tenor = tenor;
+    hasil.push(b);
+  });
+  var klienKons = {};
+  hasil.forEach(function (c) { var kn = String(c.konsultan || '').toLowerCase(); if (kn && kn !== c.company.toLowerCase()) (klienKons[kn] = klienKons[kn] || {})[c.company] = 1; });
+  hasil.forEach(function (c) { if (/konsultan/i.test(c.tipe) && klienKons[c.company.toLowerCase()]) c.relasi = Object.keys(klienKons[c.company.toLowerCase()]).join('; '); });
+  hasil.reverse();
+  var ring = { total: hasil.length, vip: 0, reg: 0, baru: 0, vipWon: 0, regWon: 0, baruWon: 0, repeat: 0 };
+  hasil.forEach(function (c) {
+    if (c.tier === 'VIP') { ring.vip++; ring.vipWon += c.totalWon; } else if (c.tier === 'REGULAR') { ring.reg++; ring.regWon += c.totalWon; } else { ring.baru++; ring.baruWon += c.totalWon; }
+    if (c.layanan.length >= 2) ring.repeat++;
+  });
+  ring.retensi = ring.total ? Math.round(ring.repeat / ring.total * 100) : 0;
+  return { data: hasil, ringkas: ring, alarmHari: +pengaturan_('ALARM_CUSTOMER_DAYS', '15'), cfg: cfg };
+} });
+
+function gabungKontak_(a, b) {
+  var res = [], lihat = {};
+  (a || []).concat(b || []).forEach(function (c) {
+    if (!c || (!c.nama && !c.hp && !c.email)) return;
+    var s = String(c.nama || '').trim().toLowerCase() + '|' + String(c.hp || '').replace(/\D/g, '') + '|' + String(c.alasan || '').trim().toLowerCase();
+    if (lihat[s]) return; lihat[s] = 1; res.push(c);
+  });
+  return res;
+}
+
+function bolehUbahCust_(u, r) { return bolehLihat_(u, lingkup_(u), r.Sales_In_Charge, r.Cabang); }
+
+aksi('customer.simpan', { tulis: true, roles: PERAN_CUST, fn: function (ctx, p) {
+  var u = ctx.user, nama = normalNamaPT_(p.company);
+  if (!nama) throw tolak_('Nama perusahaan wajib diisi.');
+  var tambahan = Array.isArray(p.kontakTambahan) && p.kontakTambahan.length ? JSON.stringify(p.kontakTambahan) : '';
+  var arsip = Array.isArray(p.kontakArsip) && p.kontakArsip.length ? JSON.stringify(p.kontakArsip) : '';
+  var kontak = { Contact_Person_1: teks_(p.cp1), Jabatan_1: teks_(p.jabatan1), Email_1: teks_(p.email1), Phone_1: teks_(p.hp1), Contact_Person_2: teks_(p.cp2),
+    Jabatan_2: teks_(p.jabatan2), Email_2: teks_(p.email2), Phone_2: teks_(p.hp2), Kontak_Tambahan_Json: tambahan, Riwayat_Kontak_Nonaktif: arsip };
+  var profil = { Company_Name: nama, Industry: teks_(p.industri), City: teks_(p.kota), Alamat_Site: teks_(p.alamatSite), Alamat_Penagihan: teks_(p.alamatTagih), NPWP: teks_(p.npwp),
+    Nama_Konsultan: teks_(p.konsultan), CP_Konsultan: teks_(p.cpKonsultan), Phone_Konsultan: teks_(p.hpKonsultan), Email_Konsultan: teks_(p.emailKonsultan),
+    Tipe_Customer: teks_(p.tipe) || (teks_(p.konsultan) ? 'End-User (via Konsultan)' : 'Direct') };
+  if (p.relasi !== undefined) profil.Daftar_Klien_atau_Cerobong = teks_(p.relasi);
+  if (p.id) {
+    var r = DB.get('Customers', p.id); if (!r) throw tolak_('Data customer tidak ditemukan.');
+    if (!bolehUbahCust_(u, r)) throw galat_('FORBIDDEN', 'Akses ditolak.');
+    if (p.sales !== undefined && lingkup_(u) !== 'sendiri') profil.Sales_In_Charge = teks_(p.sales);
+    var kunci = (uraiPerusahaan_(nama, p.konsultan).company || nama).toLowerCase();
+    DB.update('Customers', p.id, Object.assign({}, profil, kontak));
+    DB.all('Customers').forEach(function (o) {   // baris kembar nama sama ikut disinkronkan kontaknya
+      if (o.ID !== p.id && (uraiPerusahaan_(o.Company_Name, o.Nama_Konsultan).company || '').toLowerCase() === kunci) DB.update('Customers', o.ID, kontak);
+    });
+    catat_(u.email, 'Update Data Customer: ' + nama);
+    return { pesan: 'Profil customer & kontak diperbarui.' };
+  }
+  var id = idBaru_('CUST');
+  DB.insert('Customers', [Object.assign({ ID: id, Date_Won: sekarang_(), Sales_In_Charge: u.nama, Cabang: u.cabang }, profil, kontak)]);
+  catat_(u.email, 'Add Direct Customer: ' + nama + ' (' + profil.Tipe_Customer + ')');
+  return { pesan: 'Customer ditambahkan.', id: id };
+} });
+
+aksi('customer.hapus', { tulis: true, roles: PERAN.HAPUS, fn: function (ctx, p) {
+  var r = DB.get('Customers', p.id); if (!r) throw tolak_('Data customer tidak ditemukan.');
+  DB.hapus('Customers', p.id);
+  DB.all('Layanan_Customer').forEach(function (l) { if (teks_(l.Customer_ID) === p.id) DB.hapus('Layanan_Customer', l.Order_ID); });
+  catat_(ctx.user.email, 'Delete Customer (Permanen): ' + r.Company_Name + ' (ID: ' + p.id + ')');
+  return { pesan: 'Customer ' + r.Company_Name + ' dihapus permanen.' };
+} });
+
+/** Tambah / edit layanan, atau perbarui siklus (baris lama → 'Terbarui (Historis)'). */
+aksi('layanan.simpan', { tulis: true, roles: PERAN_CUST, fn: function (ctx, p) {
+  var c = p.custId ? DB.get('Customers', p.custId) : null, ts = sekarang_();
+  var namaPT = teks_(p.perusahaan) || (c ? uraiPerusahaan_(c.Company_Name, c.Nama_Konsultan).company : ''), kons = teks_(p.konsultan) || (c ? teks_(c.Nama_Konsultan) : '');
+  var cer = teks_(p.cerobong), siklus = teks_(p.siklus) || '6 Bulan (Semesteran Monling)', tipe = kons ? 'Via Konsultan' : (p.tipeMasuk || 'Direct'), qa = teks_(p.nomorQl);
+  var status = (p.tglBerikutnya && tglObj_(p.tglBerikutnya) < tglObj_(hariIni_())) ? 'Expired' : 'Aktif';
+  if (p.orderId && !p.perbarui) {
+    if (!DB.get('Layanan_Customer', p.orderId)) throw tolak_('Order ID tidak ditemukan.');
+    DB.update('Layanan_Customer', p.orderId, { Nama_Layanan: teks_(p.nama), Tgl_Uji_Terakhir: isoTgl_(p.tglTerakhir), Tgl_Uji_Berikutnya: isoTgl_(p.tglBerikutnya), Status: status,
+      Keterangan: teks_(p.ket), Nama_Perusahaan: namaPT, Unit_Cerobong: cer, Siklus_Regulasi: siklus, Tipe_Masuk: tipe, Nama_Konsultan: kons, Nomor_QL_Asal: qa });
+    return { pesan: 'Layanan & siklus diperbarui.' };
+  }
+  if (p.perbarui && p.dariOrderId && DB.get('Layanan_Customer', p.dariOrderId)) DB.update('Layanan_Customer', p.dariOrderId, { Status: 'Terbarui (Historis)' });
+  var dasar = { Customer_ID: p.custId, Timestamp: ts, Nama_Perusahaan: namaPT, Unit_Cerobong: cer, Tipe_Masuk: tipe, Nama_Konsultan: kons, Nomor_QL_Asal: qa };
+  if (String(p.siklusKode || '').toUpperCase() === 'CEMS_INTEGRASI_DAN_AUDIT') {
+    var t0 = isoTgl_(p.tglTerakhir) || hariIni_(), nm = teks_(p.nama) || 'Integrasi CEMS', id = idBaru_('ORD');
+    DB.insert('Layanan_Customer', [
+      Object.assign({ Order_ID: id + '-1', Nama_Layanan: 'Audit Tahunan CEMS - ' + nm + (cer ? ' (' + cer + ')' : ''), Tgl_Uji_Terakhir: t0, Tgl_Uji_Berikutnya: isoTgl_(p.tglBerikutnya) || tambahBulan_(t0, 12),
+        Status: 'Aktif', Keterangan: (teks_(p.ket) || 'Audit Tahunan (RCA/RA/RATA/CGA)') + (qa ? ' • Ref: ' + qa : ''), Siklus_Regulasi: '1 Tahun (Audit Tahunan CEMS)' }, dasar),
+      Object.assign({ Order_ID: id + '-2', Nama_Layanan: 'Re-integrasi CEMS' + (cer ? ' (' + cer + ')' : ''), Tgl_Uji_Terakhir: t0, Tgl_Uji_Berikutnya: tambahBulan_(t0, 36),
+        Status: 'Aktif', Keterangan: (teks_(p.ket) || 'Re-integrasi 3 Tahunan per Cerobong') + (qa ? ' • Ref: ' + qa : ''), Siklus_Regulasi: '3 Tahun (Re-integrasi CEMS)' }, dasar)]);
+  } else {
+    DB.insert('Layanan_Customer', [Object.assign({ Order_ID: idBaru_('ORD'), Nama_Layanan: teks_(p.nama), Tgl_Uji_Terakhir: isoTgl_(p.tglTerakhir), Tgl_Uji_Berikutnya: isoTgl_(p.tglBerikutnya),
+      Status: status, Keterangan: teks_(p.ket), Siklus_Regulasi: siklus }, dasar)]);
+  }
+  catat_(ctx.user.email, (p.perbarui ? 'Perbarui Siklus Layanan: ' : 'Tambah Layanan: ') + namaPT + ' - ' + teks_(p.nama));
+  return { pesan: p.perbarui ? 'Siklus uji baru dicatat. Riwayat sebelumnya tetap tersimpan sebagai historis.' : 'Layanan ditambahkan.' };
+} });
+
+aksi('layanan.hapus', { tulis: true, roles: PERAN_CUST, fn: function (ctx, p) {
+  if (!DB.get('Layanan_Customer', p.orderId)) throw tolak_('Data layanan tidak ditemukan.');
+  DB.hapus('Layanan_Customer', p.orderId);
+  catat_(ctx.user.email, 'Hapus Layanan: ' + p.orderId);
+  return { pesan: 'Layanan dihapus.' };
+} });
+
+/**
+ * Port per-QL dari syncConsultantAndSubCustomers_: QL Won → Customer konsultan (Mitra) + end-user, dan baris
+ * Layanan_Customer per lokasi/cerobong (dedup per Nomor_QL_Asal). Tidak menghapus baris apa pun.
+ */
+function sinkronWonKeCustomer_(q) {
+  if (!q || teks_(q.Status_QL).toLowerCase() !== 'won') return;
+  var nomor = teks_(q.Nomor_QL), kat = kodeKategori_(q.Kategori_Layanan), cab = teks_(q.Kode_Cabang || 'PST');
+  var cabang = cab === 'SMG' ? 'Semarang' : cab === 'MKS' ? 'Makassar' : cab === 'DPK' ? 'Depok' : 'Pusat', sales = teks_(q.Sales_Name) || 'Admin';
+  var tglWon = teks_(q.Tanggal_Won || q.Timestamp) || sekarang_(), tUji = isoTgl_(tglWon) || hariIni_(), ts = sekarang_();
+  var pm = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan), kons = pm.konsultan;
+  var custByNama = {};
+  DB.all('Customers').forEach(function (c) {
+    var k = (uraiPerusahaan_(c.Company_Name, c.Nama_Konsultan).company || '').toLowerCase(); if (!k) return;
+    if (!custByNama[k] || (/konsultan/i.test(c.Tipe_Customer) && !/konsultan/i.test(custByNama[k].Tipe_Customer))) custByNama[k] = c;
+  });
+  var kunciLay = {};
+  DB.all('Layanan_Customer').forEach(function (l) {
+    kunciLay[teks_(l.Customer_ID) + '|' + teks_(l.Nama_Layanan).toLowerCase() + '|' + teks_(l.Unit_Cerobong).toLowerCase() + '|' + teks_(l.Nomor_QL_Asal).toLowerCase()] = 1;
+    kunciLay[teks_(l.Customer_ID) + '|' + teks_(l.Nama_Layanan).toLowerCase() + '||'] = 1;
+  });
+  var pastikan = function (nama, konsNama, tipePaksa, industri) {
+    var pp = uraiPerusahaan_(nama, konsNama), bersih = pp.company || normalNamaPT_(nama); if (!bersih) return null;
+    var k = bersih.toLowerCase(), ada = custByNama[k];
+    if (ada) {
+      if (tipePaksa === 'Konsultan / Mitra' && ada.Tipe_Customer !== 'Konsultan / Mitra') DB.update('Customers', ada.ID, { Tipe_Customer: 'Konsultan / Mitra' });
+      else if (konsNama && !ada.Nama_Konsultan) DB.update('Customers', ada.ID, { Nama_Konsultan: konsNama });
+      return ada;
+    }
+    var baru = { ID: 'CUST-AUTO-' + Utilities.getUuid().slice(0, 8).toUpperCase(), Date_Won: tglWon, Company_Name: bersih, Industry: industri || '', Sales_In_Charge: sales,
+      Cabang: cabang, Nama_Konsultan: konsNama || '', Tipe_Customer: tipePaksa || (konsNama ? 'End-User (via Konsultan)' : 'Direct') };
+    DB.insert('Customers', [baru]); custByNama[k] = baru; return baru;
+  };
+  var sub = []; try { sub = JSON.parse(teks_(q.Sub_Companies_Json) || '[]') || []; } catch (e) { sub = []; }
+  if (!sub.length && pm.company) { var dm = metaSiklus_('', kat); sub = [{ company: pm.company, stack: pm.stack || '', konsultan: kons || '', layanan: KATEGORI[kat] || 'Layanan ' + kat, siklusCode: dm.code, siklusLabel: dm.label }]; }
+  var klienKons = {}, cerobongEU = {};
+  if (kons) pastikan(kons, '', 'Konsultan / Mitra', 'Konsultan / Mitra B2B');
+  sub.forEach(function (s, si) {
+    var ps = uraiPerusahaan_(s.company || '', s.konsultan || kons), eu = ps.company, stk = teks_(s.stack || ps.stack), sk = ps.konsultan || kons || '';
+    if (!eu) return;
+    var viaK = sk && eu.toLowerCase() !== sk.toLowerCase();
+    if (viaK) (klienKons[sk.toLowerCase()] = klienKons[sk.toLowerCase()] || {})[stk ? eu + ' (' + stk + ')' : eu] = 1;
+    var c = pastikan(eu, viaK ? sk : '', viaK ? 'End-User (via Konsultan)' : 'Direct', ''); if (!c) return;
+    if (stk) (cerobongEU[eu.toLowerCase()] = cerobongEU[eu.toLowerCase()] || {})[stk] = 1;
+    var cm = metaSiklus_(s.siklusCode || '', kat), judul = teks_(s.layanan || KATEGORI[kat] || 'Pengujian Lab'), entri = [];
+    if (cm.isDualCems) {
+      entri.push({ n: stk ? 'Audit Tahunan CEMS - ' + judul + ' (' + stk + ')' : 'Audit Tahunan CEMS - ' + judul, s: '1 Tahun (Audit Tahunan CEMS)', b: tambahBulan_(tUji, 12), k: 'Audit Tahunan (RCA/RA/RATA/CGA) • Ref: ' + nomor });
+      entri.push({ n: stk ? 'Re-integrasi CEMS (' + stk + ')' : 'Re-integrasi CEMS', s: '3 Tahun (Re-integrasi CEMS)', b: tambahBulan_(tUji, 36), k: 'Siklus Re-integrasi 3 Tahunan per Cerobong • Ref: ' + nomor });
+    } else entri.push({ n: stk ? judul + ' (' + stk + ')' : judul, s: cm.label, b: tambahBulan_(tUji, cm.months), k: 'Ref: ' + nomor });
+    entri.forEach(function (e, ei) {
+      var k1 = c.ID + '|' + e.n.toLowerCase() + '|' + stk.toLowerCase() + '|' + nomor.toLowerCase(), k2 = c.ID + '|' + e.n.toLowerCase() + '||';
+      if (kunciLay[k1] || kunciLay[k2]) return;
+      DB.insert('Layanan_Customer', [{ Order_ID: 'ORD-' + String(q.QL_ID).replace('QL-', '') + '-' + (si + 1) + '-' + (ei + 1), Customer_ID: c.ID, Nama_Layanan: e.n, Tgl_Uji_Terakhir: tUji,
+        Tgl_Uji_Berikutnya: e.b, Status: 'Aktif', Keterangan: e.k + (sk && viaK ? ' • via ' + sk : ''), Timestamp: ts, Nama_Perusahaan: eu, Unit_Cerobong: stk, Siklus_Regulasi: e.s,
+        Tipe_Masuk: viaK ? 'Via Konsultan' : 'Direct', Nama_Konsultan: viaK ? sk : '', Nomor_QL_Asal: nomor }]);
+      kunciLay[k1] = 1;
+    });
+  });
+  Object.keys(klienKons).forEach(function (k) { var c = custByNama[k]; if (c) { var ada = teks_(c.Daftar_Klien_atau_Cerobong), baru = Object.keys(klienKons[k]).filter(function (x) { return ada.indexOf(x) < 0; }); if (baru.length) DB.update('Customers', c.ID, { Daftar_Klien_atau_Cerobong: (ada ? ada + '; ' : '') + baru.join('; ') }); } });
+  Object.keys(cerobongEU).forEach(function (k) { var c = custByNama[k]; if (c && !/konsultan/i.test(c.Tipe_Customer)) { var ada = teks_(c.Daftar_Klien_atau_Cerobong), baru = Object.keys(cerobongEU[k]).filter(function (x) { return ada.indexOf(x) < 0; }); if (baru.length) DB.update('Customers', c.ID, { Daftar_Klien_atau_Cerobong: ada ? ada + ', ' + baru.join(', ') : 'Cerobong/Stack: ' + baru.join(', ') }); } });
+}

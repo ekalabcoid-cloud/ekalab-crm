@@ -1,0 +1,4 @@
+node_modules/
+*.xlsx
+tools/sim/data/
+.DS_Store

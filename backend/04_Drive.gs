@@ -1,0 +1,39 @@
+/**
+ * GOOGLE DRIVE — unggah base64 ke hirarki folder arsip, buang berkas lama ke Trash.
+ * Dipanggil dari tahap `pra` aksi (di luar lock).
+ */
+var BATAS_UNGGAH_MB = 20;
+
+/** Ambil/buat subfolder berdasarkan nama, ID dicache 6 jam agar tidak mencari ulang. */
+function subFolder_(induk, nama) {
+  nama = String(nama || 'Tanpa Nama').replace(/[\\\/:*?"<>|]/g, '-').trim().slice(0, 120) || 'Tanpa Nama';
+  var c = CacheService.getScriptCache(), k = 'fd_' + hashPendek_(induk.getId() + '|' + nama), id = c.get(k);
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  var it = induk.getFoldersByName(nama), f = it.hasNext() ? it.next() : induk.createFolder(nama);
+  c.put(k, f.getId(), 21600);
+  return f;
+}
+function folderQL_(perusahaan, tahun) {
+  var root = prop_('FOLDER_QL_ID');
+  if (!root) throw galat_('SETUP', 'FOLDER_QL_ID belum diatur di Script Properties.');
+  return subFolder_(subFolder_(DriveApp.getFolderById(root), perusahaan), String(tahun || new Date().getFullYear()));
+}
+/** file: { data: base64, mime, nama } → { url, id } */
+function simpanBerkas_(folder, file, namaPaksa) {
+  if (!file || !file.data) return null;
+  var bytes = Utilities.base64Decode(String(file.data).replace(/^data:[^,]+,/, ''));
+  if (bytes.length > BATAS_UNGGAH_MB * 1024 * 1024) throw tolak_('Ukuran berkas melebihi ' + BATAS_UNGGAH_MB + ' MB.');
+  var ext = (String(file.nama || '').split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'pdf';
+  var nama = (namaPaksa || file.nama || 'berkas') + (namaPaksa ? '.' + ext : '');
+  var f = folder.createFile(Utilities.newBlob(bytes, file.mime || 'application/pdf', nama));
+  return { url: f.getUrl(), id: f.getId() };
+}
+function idDariUrl_(url) {
+  var s = String(url || ''), m = s.match(/\/d\/([A-Za-z0-9_-]{20,})/) || s.match(/[?&]id=([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : '';
+}
+function buangBerkasUrl_(url) {
+  var id = idDariUrl_(url); if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { console.warn('Gagal membuang berkas: ' + e); }
+}
+function capWaktu_() { return Utilities.formatDate(new Date(), TZ, 'dd-MM-yyyy_HHmm'); }

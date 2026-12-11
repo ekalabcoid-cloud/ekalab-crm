@@ -1,0 +1,123 @@
+/**
+ * MIGRASI DATA CRM v3.7 → v4 (gas-migrasi-database)
+ * - Spreadsheet LAMA hanya dibaca (openById), tidak pernah ditulis.
+ * - Pencocokan berbasis NAMA HEADER, upsert idempoten per kunci (aman diulang), dry-run dulu.
+ * - Password lama tidak pernah disalin sebagai teks: langsung dijadikan hash + salt.
+ * - Delta sync: jalankan migrasiSalin() lagi (atau pasang pemicu) sampai hari pindah.
+ *
+ * Cara pakai (editor Apps Script):
+ *   1. Script Properties: SUMBER_SPREADSHEET_ID = ID spreadsheet CRM lama.
+ *   2. Jalankan migrasiPindai()  → baca laporan di Log eksekusi.
+ *   3. Jalankan migrasiSalin()   → data tersalin. Ulangi kapan saja (delta).
+ */
+var URUTAN_MIGRASI = ['Pengaturan', 'Users', 'Leads', 'Customers', 'Layanan_Customer', 'Daily_Activities', 'Quotations', 'Job_Tracking', 'OwnershipRequests', 'Sales_Evaluations', 'Activity_Log'];
+/** Kolom yang TIDAK ditimpa oleh data lama (keputusan di v4 menang). */
+var KOLOM_DIJAGA = { Users: ['Pass_Hash', 'Pass_Salt', 'Last_Login', 'Password'] };
+
+function sumber_() {
+  var id = String(prop_('SUMBER_SPREADSHEET_ID')).trim(), m = id.match(/\/d\/([A-Za-z0-9_-]{20,})/); if (m) id = m[1];
+  if (!id) throw new Error('Isi Script Properties SUMBER_SPREADSHEET_ID dengan ID spreadsheet CRM lama.');
+  if (id === prop_('SPREADSHEET_ID')) throw new Error('SUMBER_SPREADSHEET_ID sama dengan database v4. Masukkan ID spreadsheet LAMA.');
+  return SpreadsheetApp.openById(id);
+}
+
+/** Baca tab lama → { head, rows:[obj] } berdasarkan nama header. Activity_Log lama tidak punya baris header. */
+function bacaSumber_(ss, t) {
+  var sh = ss.getSheetByName(t); if (!sh || sh.getLastRow() < 1) return null;
+  var v = sh.getRange(1, 1, sh.getLastRow(), Math.max(1, sh.getLastColumn())).getValues(), head = v[0].map(function (h) { return String(h).trim(); }), mulai = 1;
+  if (t === 'Activity_Log' && head.indexOf('Email') < 0) { head = ['Timestamp', 'Email', 'Activity']; mulai = 0; }
+  if (t === 'Users') head = head.map(function (h) { return h === 'Name' ? 'Nama' : h; });
+  var rows = [];
+  for (var i = mulai; i < v.length; i++) {
+    if (v[i].join('') === '') continue;
+    var o = {}; head.forEach(function (h, j) { if (h) o[h] = keString_(v[i][j]); }); rows.push(o);
+  }
+  return { head: head.filter(String), rows: rows };
+}
+
+function kunciMigrasi_(t, r) {
+  if (t === 'Activity_Log') return [r.Timestamp, r.Email, r.Activity].join('|');
+  var k = teks_(r[pk_(t)]);
+  return t === 'Users' ? k.toLowerCase() : k;
+}
+
+function rencanaTab_(t, src) {
+  var tgt = muatTabel_(t), idx = {}, lap = { tab: t, sumber: src.rows.length, tambah: 0, ubah: 0, sama: 0, lewatTanpaKunci: 0, duplikatSumber: 0, kolomHilang: [], kolomEkstra: [] };
+  lap.kolomHilang = SKEMA[t].kolom.filter(function (k) { return src.head.indexOf(k) < 0 && (KOLOM_DIJAGA[t] || []).indexOf(k) < 0 && t !== 'Activity_Log'; });
+  lap.kolomEkstra = src.head.filter(function (k) { return tgt.head.indexOf(k) < 0; });
+  tgt.rows.forEach(function (r, i) { var k = kunciMigrasi_(t, r); if (k) idx[k] = i; });
+  var jaga = KOLOM_DIJAGA[t] || [], lihat = {}, tambah = [], ubah = [];
+  src.rows.forEach(function (s) {
+    var k = kunciMigrasi_(t, s);
+    if (!k) { lap.lewatTanpaKunci++; return; }
+    if (lihat[k]) { lap.duplikatSumber++; return; }
+    lihat[k] = 1;
+    var bersih = {};
+    tgt.head.forEach(function (h) { if (h && s[h] !== undefined && jaga.indexOf(h) < 0) bersih[h] = s[h]; });
+    if (t === 'Users') { bersih.Email = k; if (String(s.Password || '') !== '') bersih._passLama = String(s.Password); }
+    if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
+    var r = tgt.rows[idx[k]], beda = false;
+    Object.keys(bersih).forEach(function (h) { if (h.charAt(0) !== '_' && String(r[h] === undefined ? '' : r[h]) !== String(bersih[h])) beda = true; });
+    if (beda) { ubah.push({ i: idx[k], data: bersih }); lap.ubah++; } else lap.sama++;
+  });
+  return { lap: lap, tambah: tambah, ubah: ubah };
+}
+
+function migrasiPindai() {
+  var src = sumber_(), hasil = [];
+  URUTAN_MIGRASI.forEach(function (t) {
+    var s = bacaSumber_(src, t);
+    if (!s) { hasil.push({ tab: t, catatan: 'Tidak ada di spreadsheet lama (dilewati).' }); return; }
+    hasil.push(rencanaTab_(t, s).lap);
+  });
+  hasil.forEach(function (l) { Logger.log(JSON.stringify(l)); });
+  Logger.log('Pindai selesai. Tidak ada data yang ditulis. Jalankan migrasiSalin() untuk menyalin.');
+  return hasil;
+}
+
+/** Salin/upsert semua tab (idempoten). Aman diulang sebagai sinkron delta. */
+function migrasiSalin() {
+  var l = LockService.getScriptLock(); if (!l.tryLock(30000)) throw new Error('Sedang ada proses lain. Coba lagi.');
+  try {
+    var src = sumber_(), lapAll = [];
+    URUTAN_MIGRASI.forEach(function (t) {
+      var s = bacaSumber_(src, t); if (!s) return;
+      var rc = rencanaTab_(t, s), tgt = muatTabel_(t);
+      rc.ubah.forEach(function (u) { var r = tgt.rows[u.i]; Object.keys(u.data).forEach(function (h) { if (h.charAt(0) !== '_') r[h] = u.data[h]; }); });
+      rc.tambah.forEach(function (r) {
+        if (t === 'Users') {
+          if (r._passLama) { r.Pass_Salt = Utilities.getUuid(); r.Pass_Hash = hashPass_(r._passLama.trim(), r.Pass_Salt); }
+          r.Password = ''; delete r._passLama;
+        }
+        tgt.rows.push(r);
+      });
+      if (t === 'Activity_Log') tgt.rows.sort(function (a, b) { return String(a.Timestamp) < String(b.Timestamp) ? -1 : 1; });
+      if (rc.tambah.length || rc.ubah.length) {
+        var sh = sheet_(t), head = tgt.head, data = tgt.rows.filter(function (r) { return !r.__kosong; }).map(function (r) { return head.map(function (h) { return h ? sel_(r[h]) : ''; }); });
+        if (sh.getMaxRows() < data.length + 1) sh.insertRowsAfter(sh.getMaxRows(), data.length + 1 - sh.getMaxRows());
+        if (data.length) sh.getRange(2, 1, data.length, head.length).setValues(data);
+      }
+      lapAll.push(rc.lap);
+      Logger.log(t + ': +' + rc.lap.tambah + ' baru, ' + rc.lap.ubah + ' diperbarui, ' + rc.lap.sama + ' sama, ' + rc.lap.lewatTanpaKunci + ' tanpa kunci (dilewati).');
+    });
+    setPengaturanLangsung_('MIGRASI_TERAKHIR', sekarang_());
+    bersihkanCache();
+    Logger.log('Migrasi selesai. Cache dibersihkan.');
+    return lapAll;
+  } finally { l.releaseLock(); }
+}
+function setPengaturanLangsung_(k, v) {
+  var sh = sheet_('Pengaturan'), vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (String(vals[i][0]) === k) { sh.getRange(i + 1, 2).setValue(v); return; }
+  sh.appendRow([k, v, 'Diisi otomatis oleh migrasi']);
+}
+
+/** Sinkron delta otomatis tiap 15 menit selama masa uji paralel. */
+function pasangSinkronDelta() {
+  hapusSinkronDelta();
+  ScriptApp.newTrigger('migrasiSalin').timeBased().everyMinutes(15).create();
+  Logger.log('Pemicu sinkron delta tiap 15 menit dipasang.');
+}
+function hapusSinkronDelta() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'migrasiSalin') ScriptApp.deleteTrigger(tr); });
+}
