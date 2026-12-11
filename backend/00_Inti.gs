@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f1';
+var APP_VERSION = '4.0.0-f2';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -90,9 +90,17 @@ function jalankan_(req) {
   return res;
 }
 
+/** Data halaman awal per menu (dipakai '@awal' di _sesudah login: user operasional langsung mendapat data Tracking). */
+var MUAT_HALAMAN = { home: [['home.data', {}]], tracking: [['tracking.list', {}], ['dok.kunciList', {}]], ql: [['ql.list', {}], ['dok.kunciList', {}]] };
 function bacaSesudah_(daftar, res, tokenAwal) {
-  var token = res.tokenBaru || (res.data && res.data.token) || tokenAwal;
-  return (daftar || []).slice(0, 6).map(function (c) {
+  var token = res.tokenBaru || (res.data && res.data.token) || tokenAwal, luas = [];
+  (daftar || []).forEach(function (c) {
+    if (c[0] !== '@awal') return luas.push(c);
+    var u = verifikasiToken_(token, {}); if (!u) return;
+    (MUAT_HALAMAN[halamanAwal_(u, menuUntuk_(u))] || []).forEach(function (x) { luas.push(x.concat([1])); });
+  });
+  return luas.slice(0, 6).map(function (c) {
+    if (c[2]) { var r0 = jalankan_({ action: c[0], token: token, payload: Object.assign({}, c[1] || {}) }); r0.minta = [c[0], c[1] || {}]; return r0; }
     var a = A[c[0]];
     if (!a || a.tulis) return { ok: false, error: { code: 'VALIDATION', message: '_sesudah hanya untuk aksi baca.' } };
     return jalankan_({ action: c[0], token: token, payload: c[1] || {} });
@@ -316,7 +324,7 @@ function hangatkan_(lingkup) {
   var c = CacheService.getScriptCache(), flag = 'warm_' + lingkup;
   if (c.get(flag)) return 'lewati';
   c.put(flag, '1', lingkup === 'tick' ? 50 : 60);
-  ['Users', 'Pengaturan', 'Leads', 'Quotations', 'Customers', 'Daily_Activities', 'Layanan_Customer'].forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
+  ['Users', 'Pengaturan', 'Leads', 'Quotations', 'Customers', 'Daily_Activities', 'Layanan_Customer', 'Job_Tracking'].forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
   return 'ok';
 }
 /** Pasang sebagai pemicu waktu tiap 1 menit (opsional, lihat panduan). */

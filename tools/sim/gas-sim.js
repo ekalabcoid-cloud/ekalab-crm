@@ -116,7 +116,10 @@ let fid = 0; const DRIVE = {};
 class Folder {
   constructor(name) { this.id = 'FOLDER' + (++fid).toString().padStart(22, '0'); this.name = name; this.sub = []; this.files = []; DRIVE[this.id] = this; }
   getId() { return this.id; } getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; } getName() { return this.name; }
-  createFolder(n) { const f = new Folder(n); this.sub.push(f); return f; }
+  createFolder(n) { const f = new Folder(n); f.parent = this; this.sub.push(f); return f; }
+  setName(n) { this.name = n; return this; } isTrashed() { return false; }
+  getFolders() { const l = this.sub.slice(); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
+  getParents() { const l = this.parent ? [this.parent] : []; let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
   getFoldersByName(n) { const l = this.sub.filter(f => f.name === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
   createFile(blob) { const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false }; f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; }; this.files.push(f); DRIVE[f.id] = f; return f; }
 }

@@ -197,3 +197,48 @@ table.tb { width: 100%; border-collapse: separate; border-spacing: 0; }
 .segera { text-align: center; padding: 60px 20px; } .segera .logo { width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 18px; }
 .tombol-atas { position: fixed; right: 18px; bottom: 18px; z-index: 25; }
 @media print { #sidebar, #topbar, .alat, .tb .aksi, .btn { display: none !important; } #utama { margin: 0 !important; } }
+
+/* ---------- Tracking 5 tahap & planner ---------- */
+.lencana.nila { background: #eef2ff; color: #4338ca; border-color: transparent; } html.gelap .lencana.nila { background: #1e1b4b; color: #a5b4fc; }
+.tahap5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.tahap-k { text-align: left; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; border: 1px solid var(--garis); font: inherit; color: inherit; transition: border-color .15s, transform .15s; }
+.tahap-k:hover { transform: translateY(-1px); } .tahap-k.aktif { border-color: var(--biru); box-shadow: 0 0 0 2px var(--biru-muda); }
+.tahap-k .no { grid-row: span 3; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; color: #fff; background: var(--biru); }
+.tahap-k.ungu .no { background: var(--ungu); } .tahap-k.kuning .no { background: #d97706; } .tahap-k.nila .no { background: #4f46e5; } .tahap-k.hijau .no { background: var(--hijau); }
+.tahap-k .nm { font-size: 12px; font-weight: 600; color: var(--redup); line-height: 1.25; } .tahap-k .angka { font-size: 22px; font-weight: 700; line-height: 1.1; }
+@media (max-width: 1100px) { .tahap5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tahap5 { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; } .tahap-k { min-width: 168px; scroll-snap-align: start; } }
+.progres-job { height: 5px; border-radius: 3px; background: var(--kartu2); overflow: hidden; max-width: 170px; margin: 7px 0 5px; border: 1px solid var(--garis); }
+.progres-job i { display: block; height: 100%; background: linear-gradient(90deg, #3b82f6, #22c55e); border-radius: 3px; }
+.langkah5 { display: flex; gap: 4px; margin-bottom: 3px; }
+.langkah5 i { width: 20px; height: 20px; border-radius: 6px; font-style: normal; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; background: var(--kartu2); color: var(--redup2); border: 1px solid var(--garis); }
+.langkah5 i.ok { background: var(--hijau-muda); color: var(--hijau); border-color: transparent; } .langkah5 i.kini { background: var(--biru); color: #fff; border-color: transparent; }
+/* modal job */
+.modal-job .kepala-job { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--garis); margin-bottom: 12px; }
+.modal-job .judul-job { font-size: 17px; font-weight: 700; }
+.tab-tahap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+.tab-tahap button { border: 1px solid var(--garis); background: var(--kartu); border-radius: 10px; padding: 8px; display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--redup); text-align: left; }
+.tab-tahap button i { font-style: normal; flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--kartu2); }
+.tab-tahap button.ok i { background: var(--hijau-muda); color: var(--hijau); }
+.tab-tahap button.aktif { border-color: var(--biru); color: var(--biru); background: var(--biru-muda); } .tab-tahap button.aktif i { background: var(--biru); color: #fff; }
+@media (max-width: 700px) { .tab-tahap { display: flex; overflow-x: auto; } .tab-tahap button { flex: none; } .tab-tahap button span { white-space: nowrap; } }
+.form label.cek { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; color: var(--teks); font-size: 13px; margin: 0 12px 0 0; }
+.in.statis { display: flex; align-items: center; background: var(--kartu2); }
+.ringkas-nilai { display: flex; gap: 10px 22px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--kartu2); border: 1px solid var(--garis); }
+.ringkas-nilai > div { display: grid; } .ringkas-nilai b { font-size: 15px; }
+.termin .baris { gap: 8px; } .termin > .baris > div { flex: 1; min-width: 160px; }
+/* planner */
+.kepala-kal { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.kal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.kal .nama-hari { font-size: 11px; font-weight: 700; color: var(--redup); text-transform: uppercase; text-align: center; padding: 2px 0; }
+.kal .hari { min-height: 104px; border: 1px solid var(--garis); border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 3px; background: var(--kartu); min-width: 0; }
+.kal .hari.luar { background: transparent; border-style: dashed; opacity: .45; } .kal .hari.libur { background: var(--kartu2); }
+.kal .hari.ini { border-color: var(--biru); box-shadow: inset 0 0 0 1px var(--biru); }
+.kal .tgl { display: flex; align-items: center; gap: 6px; font-size: 12px; } .kal .tgl .nm-hari { display: none; color: var(--redup); }
+.kal .ev { border: 0; text-align: left; font: inherit; font-size: 11px; font-weight: 600; padding: 3px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-S { background: var(--biru-muda); color: var(--biru); } .ev-D { background: var(--ungu-muda); color: var(--ungu); } .ev-F { background: var(--hijau-muda); color: var(--hijau); }
+.kal .lagi-ev { background: none; color: var(--redup); padding: 0 6px; }
+@media (max-width: 760px) {
+  .kal { grid-template-columns: 1fr; } .kal .nama-hari, .kal .hari.luar, .kal .hari:not(.ada) { display: none; }
+  .kal .hari { min-height: 0; } .kal .tgl .nm-hari { display: inline; } .kal .ev { font-size: 12.5px; padding: 6px 8px; white-space: normal; }
+}

@@ -1,7 +1,7 @@
 /* Service worker: aset statis cache-dulu + segarkan di latar. API GAS TIDAK PERNAH di-cache. */
-var VERSI = 'ekl-4.0.0-f1';
-var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f1', 'js/config.js?v=4.0.0-f1', 'js/inti.js?v=4.0.0-f1', 'js/hal-home.js?v=4.0.0-f1', 'js/hal-aktivitas.js?v=4.0.0-f1',
-  'js/hal-leads.js?v=4.0.0-f1', 'js/hal-ql.js?v=4.0.0-f1', 'js/hal-customers.js?v=4.0.0-f1', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
+var VERSI = 'ekl-4.0.0-f2';
+var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f2', 'js/config.js?v=4.0.0-f2', 'js/inti.js?v=4.0.0-f2', 'js/hal-home.js?v=4.0.0-f2', 'js/hal-aktivitas.js?v=4.0.0-f2',
+  'js/hal-leads.js?v=4.0.0-f2', 'js/hal-ql.js?v=4.0.0-f2', 'js/hal-customers.js?v=4.0.0-f2', 'js/hal-tracking.js?v=4.0.0-f2', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
   'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

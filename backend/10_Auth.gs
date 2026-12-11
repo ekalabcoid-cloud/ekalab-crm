@@ -16,7 +16,7 @@ var MENU = [
   { id: 'ownership', label: 'Ownership Request', grup: 'laporan', ikon: 'swap', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES'] },
   { id: 'superadmin', label: 'Superadmin', grup: 'admin', ikon: 'shield', fase: 3, peran: ['SUPERADMIN'] }
 ];
-var FASE_AKTIF = 1;
+var FASE_AKTIF = 2;
 
 function menuUntuk_(user) {
   var murniInput = punyaPeran_(user, ['ADMIN_INPUT']) && !punyaPeran_(user, PERAN.SALES_MENU);

@@ -62,7 +62,7 @@ var QLAksi = {
         UI.berkas($('[name=file]', m.el)).then(function (f) {
           var d = { id: q.id, dpp: angka($('[name=dpp]', m.el).value), statusPpn: $('[name=statusPpn]', m.el).value }; if (f) d.file = f;
           return simpanLalu('ql.kirim', d, b, { modal: m });
-        }).catch(function (e) { if (e && e.code === 'VALIDATION') UI.galat(e); });
+        }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
       } }] });
     pasangRupiah(m.el, function () { pratinjauPpn(m); }); pratinjauPpn(m);
   },
@@ -125,7 +125,7 @@ var QLAksi = {
             return UI.konfirmasi('Belum ada bukti PO / SPK yang diunggah. Tetap simpan sebagai Won? Dokumen bisa disusulkan nanti.', { label: 'Tetap simpan' }).then(function (y) { if (y) return simpanLalu('ql.deal', p, b, { modal: m }); });
           }
           return simpanLalu('ql.deal', p, b, { modal: m });
-        }).catch(function (e) { if (e && e.code === 'VALIDATION') UI.galat(e); });
+        }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
       } }] });
     pasangRupiah(m.el, function () { pratinjauPpn(m); }); pratinjauPpn(m);
     m.el.addEventListener('click', function (e) {

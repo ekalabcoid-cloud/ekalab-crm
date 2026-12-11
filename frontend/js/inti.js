@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f1';
+var VERSI_APP = '4.0.0-f2';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -77,7 +77,7 @@ var Muat = {
 // ============================================================ klien API (POST text/plain → tanpa preflight)
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop');
+aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 
@@ -192,7 +192,7 @@ var Data = {
   setelahTulis: function (minta, hasil) {
     this.epoch++; var c = this.c, self = this;
     Object.keys(c).forEach(function (k) { c[k].basi = true; c[k].tulis = true; });
-    (hasil || []).forEach(function (r, i) { var q = minta && minta[i]; if (r && r.ok && q) self.c[self.kunci(q[0], q[1])] = { d: r.data, t: Date.now(), h: hashData(r.data) }; });
+    (hasil || []).forEach(function (r, i) { var q = (r && r.minta) || (minta && minta[i]); if (r && r.ok && q) self.c[self.kunci(q[0], q[1])] = { d: r.data, t: Date.now(), h: hashData(r.data) }; });
     this.simpanSesi();
   },
   hapusSemua: function () { this.c = {}; this.inflight = {}; this.dipakai = {}; this.epoch++; try { sessionStorage.removeItem('swr_' + Sesi.uid()); } catch (e) { } },
@@ -227,8 +227,7 @@ var Sesi = {
   punya: function (peran) { var r = String((this.me && this.me.role) || '').toUpperCase(); return peran.some(function (p) { return r.indexOf(p) > -1; }); },
   masuk: function (email, password) {
     Data.hapusSemua();
-    var muat = (Halaman.home && Halaman.home.muat) ? Halaman.home.muat({}) : [];
-    return T('auth.login', { email: email, password: password }, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muat) }).then(function (res) {
+    return T('auth.login', { email: email, password: password }, { lengkap: true, sesudah: [['auth.boot', {}], ['@awal', {}]] }).then(function (res) {   // '@awal' = data halaman awal sesuai peran
       Sesi.simpan(res.data.token, res.data.me);
       var boot = res.sesudah && res.sesudah[0];
       if (!boot || !boot.ok) return Q('auth.boot', {}, { paksa: true }).then(function (b) { Sesi.terapkanBoot(b); return b; });
@@ -444,7 +443,7 @@ function simpanLalu(aksi, payload, btn, o) {
       });
     }
     if (e.fields && o.modal) UI.tandaiSalah(o.modal.el, e.fields);
-    UI.galat(e); throw e;
+    UI.galat(e); e.ditampilkan = true; throw e;
   });
 }
 
@@ -464,7 +463,8 @@ var Shell = {
     var kunci = b.badge || {};
     (b.menu || []).forEach(function (m) {
       if (m.grup !== g0) { g0 = m.grup; html += '<div class="grup-menu">' + esc(grup[m.grup] || m.grup) + '</div>'; }
-      var titik = m.id === 'ql' && kunci.ql ? '<span class="titik" title="Permintaan buka kunci dokumen">' + kunci.ql + '</span>' : '';
+      var nTitik = m.id === 'ql' ? kunci.ql : m.id === 'tracking' ? kunci.tracking : 0;
+      var titik = nTitik ? '<span class="titik" title="Permintaan buka kunci dokumen">' + nTitik + '</span>' : '';
       var tag = m.segera ? '<span class="tag segera">Segera</span>' : m.badge ? '<span class="tag ' + (m.badge === 'LAB' ? 'lab' : m.badge === 'MGR' ? 'mgr' : '') + '">' + esc(m.badge) + '</span>' : '';
       html += '<a class="menu" href="#/' + m.id + '" data-menu="' + m.id + '" title="' + esc(m.label) + '">' + ikon(m.ikon) + '<span class="lbl">' + esc(m.label) + '</span>' + titik + tag + '</a>';
     });

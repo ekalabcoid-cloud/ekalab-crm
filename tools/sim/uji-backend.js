@@ -97,6 +97,93 @@ cek('layanan siklus dibuat', c2 && c2.layanan.length >= 1, c2 && JSON.stringify(
 res = S.post(ctx, 'ql.deal', { id: qlId, kelolaSaja: true, files: { DOC_PO: { data: 'eA==', nama: 'po2.pdf' } } }, token);
 cek('superadmin (approver) boleh ganti slot terkunci', res.ok);
 
+console.log('5b. Tracking & Planner');
+let tr = ukur('tracking.list dingin', () => S.post(ctx, 'tracking.list', {}, token));
+cek('tracking.list ok', tr.ok, tr.error && tr.error.message);
+console.log('    jumlah job:', tr.data.jobs.length, ' ukuran:', Math.round(JSON.stringify(tr).length / 1024) + ' KB', ' saran WO:', tr.data.saranWo);
+const jobQ = tr.data.jobs.find(j => j.qlId === qlId);
+cek('QL Won otomatis masuk Job_Tracking', !!jobQ && jobQ.stSampling === 'Menunggu Jadwal');
+cek('tahap Jadwal Kontrak belum masuk tracking', !tr.data.jobs.some(j => j.qlId === qlId + '-T2'));
+cek('superadmin melihat harga', jobQ && jobQ.dpp === 10000000, jobQ && jobQ.dpp);
+tr = ukur('tracking.list ulang', () => S.post(ctx, 'tracking.list', {}, token));
+cek('tracking.list ulang cached', tr.cached === true);
+res = ukur('simpan sampling + BAS tambah titik', () => S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'SAMPLING', tglRencana: '2026-12-14', tglSelesaiRencana: '2026-12-16', petugas: 'Tim A', stSampling: 'Terjadwal', stTitik: '⚠️ Ada Penambahan Titik di BAS (Perlu Penyesuaian QL/Invoice)', catSampling: '+2 titik', _sesudah: [['tracking.list', {}]] }, token));
+cek('simpan sampling', res.ok, res.error && res.error.message);
+cek('_sesudah mengembalikan list terbaru', res.sesudah && res.sesudah[0].data.jobs.find(j => j.id === jobQ.id).tglRencana === '2026-12-14');
+q = S.post(ctx, 'ql.list', {}, token).data.find(x => x.id === qlId);
+cek('laporan BAS tersinkron ke QL (tombol Sesuaikan BAS)', q.basBerubah === true);
+res = ukur('registrasi + WO + kode sampel + upload BA', () => S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'REGISTRASI', tglReg: '2026-12-17', stReg: 'Lengkap & Terverifikasi', checklist: 'BA,FORM,FISIK', wo: '001/EKA-LHU/XII/2026', kodeSampel: 'UA-1, AL-1', files: { JOB_SAMPLING: { data: 'eA==', nama: 'ba.pdf' } } }, token));
+cek('simpan registrasi', res.ok, res.error && res.error.message);
+let jb = S.post(ctx, 'tracking.list', {}, token).data.jobs.find(j => j.id === jobQ.id);
+cek('target LHU otomatis = registrasi + SLA', jb.targetLhu === '2026-12-27', jb.targetLhu);
+cek('status lab maju ke Antrian Analisa', jb.stLab === 'Antrian Analisa');
+cek('BA sampling terarsip & folder job dibuat', /drive/.test(jb.linkSampling) && !!jb.folder);
+const ba1 = jb.linkSampling;
+
+const loginPeran = (peran) => { const x = lamaU.find(u => String(u[4]).toUpperCase().trim() === peran && u[3]); if (!x) return null; const l = S.post(ctx, 'auth.login', { email: x[2], password: String(x[3]) }); return l.ok ? l.data.token : null; };
+const tLab = loginPeran('ANALIS');
+{ const x = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'ANALIS' && u[3]);
+  const la = S.post(ctx, 'auth.login', { email: x[2], password: String(x[3]), _sesudah: [['auth.boot', {}], ['@awal', {}]] });
+  cek("login ANALIS + '@awal' → data Tracking dalam 1 panggilan", la.ok && la.sesudah.length === 3 && la.sesudah[1].minta[0] === 'tracking.list' && la.sesudah[1].ok, la.sesudah && la.sesudah.map(r => (r.minta || ['?'])[0] + ':' + r.ok).join(',')); }
+if (tLab) {
+  const bl = S.post(ctx, 'tracking.list', {}, tLab).data;
+  const jl = bl.jobs.find(j => j.id === jobQ.id);
+  cek('ANALIS: mode blind (nama PT disembunyikan)', bl.hak.blind && jl.company.indexOf('WO: ') === 0 && !jl.cp && jl.sales === 'Tim Internal', jl.company);
+  cek('ANALIS: harga disensor', jl.dpp == null && jl.total == null);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'SAMPLING', stSampling: 'Selesai Sampling' }, tLab);
+  cek('ANALIS tidak bisa mengisi tahap Sampling', !res.ok && res.error.code === 'FORBIDDEN');
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'LAB', tglMasukLab: '2026-12-18', stLab: 'LHUS Terbit', files: { JOB_LHUS: { data: 'eA==', nama: 'lhus.pdf' } } }, tLab);
+  cek('ANALIS unggah LHUS', res.ok, res.error && res.error.message);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: { data: 'eQ==', nama: 'lhus2.pdf' } } }, tLab);
+  cek('LHUS terkunci setelah unggah pertama', !res.ok && res.error.code === 'LOCKED');
+  res = S.post(ctx, 'dok.mintaIzin', { targetType: 'JOB', targetId: jobQ.id, docSlot: 'JOB_LHUS', docLabel: 'LHUS Lab', reason: 'salah file' }, tLab);
+  cek('minta izin ganti LHUS', res.ok);
+  const bootSa = S.post(ctx, 'auth.boot', {}, token).data;
+  cek('badge tracking approver bertambah', bootSa.badge.tracking >= 1, JSON.stringify(bootSa.badge));
+  res = S.post(ctx, 'dok.putuskan', { reqKey: 'JOB:' + jobQ.id + ':JOB_LHUS', keputusan: 'APPROVED' }, token);
+  cek('approver mengizinkan 1x', res.ok);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: { data: 'eQ==', nama: 'lhus2.pdf' } } }, tLab);
+  cek('ganti LHUS setelah izin', res.ok, res.error && res.error.message);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: { data: 'eg==', nama: 'lhus3.pdf' } } }, tLab);
+  cek('izin hanya 1x pakai (terkunci lagi)', !res.ok && res.error.code === 'LOCKED');
+}
+const tFin = loginPeran('FINANCE');
+if (tFin) {
+  const jf = S.post(ctx, 'tracking.list', {}, tFin).data.jobs.find(j => j.id === jobQ.id);
+  cek('FINANCE melihat nama PT & nominal', jf.company === 'PT Uji Coba Sentosa' && jf.total === 11100000, jf.company + ' ' + jf.total);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'FINANCE', invoice: 'INV/001', stBayar: 'Invoice Terkirim', jatuhTempo: '2027-01-15', terminJson: { t1Status: 'Terkirim' }, files: { JOB_INVOICE: { data: 'eA==', nama: 'inv.pdf' } } }, tFin);
+  cek('FINANCE simpan invoice', res.ok, res.error && res.error.message);
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'FINANCE', files: { JOB_LHUS: { data: 'eA==', nama: 'x.pdf' } } }, tFin);
+  cek('slot dokumen tahap lain ditolak', !res.ok);
+}
+const tSamp = loginPeran('SAMPLING');
+if (tSamp) {
+  const js = S.post(ctx, 'tracking.list', {}, tSamp).data.jobs.find(j => j.id === jobQ.id);
+  cek('SAMPLING: nama PT terlihat, harga disensor', js.company === 'PT Uji Coba Sentosa' && js.dpp == null);
+}
+res = S.post(ctx, 'tracking.batch', { qlId: qlId, label: 'Batch Air Limbah' }, token);
+cek('tambah batch pekerjaan', res.ok, res.error && res.error.message);
+const tIn = loginPeran('ADMIN_INPUT');
+if (tIn) {
+  const bodyBd = { company: 'PT Arsip Lama Jaya', tglQl: '2025-03-10', salesName: 'Randi', cabangCode: 'PST', kategori: '01', statusQl: 'Won', nilaiDpp: '25.000.000', statusPpn: 'Belum Termasuk PPN 11%',
+    nomorQlMode: 'AUTO', tglWon: '2025-03-20', rincianUji: 'Udara Ambien', siklus: '6_BULAN', jobStageMode: 'ARSIP_LUNAS', nomorWoLhu: '050/EKA-LHU/III/2025', nomorInvoice: 'INV/2025/050', cpName: 'Budi', cpPhone: '081211112222',
+    files: { QL: { data: 'eA==', nama: 'ql-lama.pdf' } } };
+  res = ukur('backdate Won lampau', () => S.post(ctx, 'tracking.backdate', bodyBd, tIn));
+  cek('ADMIN_INPUT input pekerjaan lampau', res.ok, res.error ? res.error.message : res.data.pesan);
+  const nomorBd = res.data && res.data.nomor;
+  cek('nomor QL lampau memakai bulan romawi lampau', /\.III\.2025$/.test(nomorBd || ''), nomorBd);
+  res = S.post(ctx, 'tracking.backdate', Object.assign({}, bodyBd, { nomorQlMode: 'MANUAL', nomorQlManual: nomorBd }), tIn);
+  cek('nomor QL lampau duplikat ditolak', !res.ok && res.error.code === 'DUPLIKAT');
+  const jbd = S.post(ctx, 'tracking.list', {}, token).data.jobs.find(j => j.nomorQl === nomorBd);
+  cek('job lampau berstatus Lunas', jbd && jbd.stBayar === 'Lunas (Paid)' && jbd.wo === '050/EKA-LHU/III/2025');
+  const qbd = S.post(ctx, 'ql.list', {}, token).data.find(x => x.nomor === nomorBd);
+  cek('QL lampau masuk bulan buku 2025-03 milik sales asli', qbd && qbd.bulanBuku === '2025-03' && qbd.sales === 'Randi', qbd && qbd.bulanBuku + ' ' + qbd.sales);
+  const cbd = S.post(ctx, 'customer.list', {}, token).data.data.find(c => c.company === 'PT Arsip Lama Jaya');
+  cek('customer lampau dibuat dengan kontak', cbd && cbd.cp1 === 'Budi', cbd && JSON.stringify(Object.keys(cbd)));
+  res = S.post(ctx, 'tracking.simpan', { jobId: jobQ.id, stage: 'LAB', stLab: 'x' }, tIn);
+  cek('ADMIN_INPUT (super job) boleh bantu isi tahap', res.ok);
+}
+
 console.log('6. RBAC & sesi');
 const sales = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'SALES' && u[3]);
 if (sales) {
