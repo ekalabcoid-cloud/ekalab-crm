@@ -94,6 +94,12 @@ function bulanBuku_(tgl) {
 }
 
 // ---------- PPN 11% ----------
+/** Bulan buku selalu 'yyyy-MM' (data lama tersimpan sebagai tanggal 'yyyy-MM-01' karena Sheets mengubah teksnya). */
+function normalBulanBuku_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM');
+  var s = teks_(v), m = s.match(/^(\d{4})-(\d{2})/);
+  return m ? m[1] + '-' + m[2] : s;
+}
 function totalPlusPpn_(dpp, statusPpn) {
   var n = angka_(dpp), st = String(statusPpn || '').toLowerCase();
   return (st.indexOf('belum') > -1 || st.indexOf('exclude') > -1) ? Math.round(n * 1.11) : n;

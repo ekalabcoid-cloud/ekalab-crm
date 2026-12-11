@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ekalab CRM</title>
+  <meta name="description" content="Ekalab CRM — PT Eka Akurasi Envitama">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M11 7h10M13 7v7l-6 10a2 2 0 0 0 1.7 3h14.6a2 2 0 0 0 1.7-3l-6-10V7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css?v=4.0.0-f1">
+  <script>try{if(localStorage.getItem('ekl_tema')==='gelap')document.documentElement.classList.add('gelap')}catch(e){}</script>
+</head>
+<body>
+  <div id="progres"></div>
+
+  <!-- LOGIN -->
+  <section id="layar-login" class="tersembunyi">
+    <form id="form-login" class="kartu-login" autocomplete="on" novalidate>
+      <div class="merek" style="margin-bottom:6px"><span class="logo"><svg class="ik" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/></svg></span><span>Ekalab <b>CRM</b></span></div>
+      <p class="redup" style="margin:0 0 22px">PT Eka Akurasi Envitama · masuk untuk melanjutkan</p>
+      <div class="form" style="grid-template-columns:1fr">
+        <div><label for="login-email">Email</label><input id="login-email" class="in" type="email" autocomplete="username" placeholder="nama@ekalab.co.id" required></div>
+        <div><label for="login-pass">Password</label><input id="login-pass" class="in" type="password" autocomplete="current-password" required></div>
+      </div>
+      <div id="login-pesan" style="color:var(--merah);font-size:13px;min-height:20px;margin:10px 0 4px"></div>
+      <button id="btn-login" class="btn utama" type="submit" style="width:100%;padding:11px">Masuk</button>
+      <div class="baris antara" style="margin-top:16px">
+        <span class="redup kecil">v4.0 · Fase 1</span>
+        <button type="button" class="btn kecil" data-tema></button>
+      </div>
+    </form>
+  </section>
+
+  <!-- APLIKASI -->
+  <div id="app" class="tersembunyi">
+    <aside id="sidebar">
+      <div class="kepala">
+        <div class="merek"><span class="logo"><svg class="ik" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7 15h10"/></svg></span><span>Ekalab <b>CRM</b></span></div>
+      </div>
+      <nav id="nav" aria-label="Menu utama"></nav>
+      <div class="kaki">
+        <div id="profil" class="profil"></div>
+        <div class="baris-kaki">
+          <button class="btn kecil isi-penuh" data-tema></button>
+          <button class="btn kecil ikon" id="btn-sandi" title="Ganti password"><svg class="ik" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2 2M15 8l2 2"/></svg></button>
+          <button class="btn kecil ikon merah" id="btn-keluar" title="Keluar"><svg class="ik" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg></button>
+        </div>
+      </div>
+    </aside>
+    <div id="tirai"></div>
+    <main id="utama">
+      <header id="topbar">
+        <button class="btn ikon" id="btn-menu" aria-label="Menu"><svg class="ik" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+        <h1 id="judul-hal">Ekalab CRM</h1>
+        <button class="btn" id="btn-segarkan" title="Ambil data terbaru dari server"><svg class="ik" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="teks-segar">Segarkan</span></button>
+      </header>
+      <div id="isi"></div>
+    </main>
+  </div>
+
+  <div id="modal-akar"></div>
+  <div id="toast-akar" aria-live="polite"></div>
+
+  <script src="js/config.js?v=4.0.0-f1"></script>
+  <script src="js/inti.js?v=4.0.0-f1"></script>
+  <script src="js/hal-home.js?v=4.0.0-f1"></script>
+  <script src="js/hal-aktivitas.js?v=4.0.0-f1"></script>
+  <script src="js/hal-leads.js?v=4.0.0-f1"></script>
+  <script src="js/hal-ql.js?v=4.0.0-f1"></script>
+  <script src="js/hal-customers.js?v=4.0.0-f1"></script>
+</body>
+</html>

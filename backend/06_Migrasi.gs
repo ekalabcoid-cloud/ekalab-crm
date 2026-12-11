@@ -54,6 +54,7 @@ function rencanaTab_(t, src) {
     lihat[k] = 1;
     var bersih = {};
     tgt.head.forEach(function (h) { if (h && s[h] !== undefined && jaga.indexOf(h) < 0) bersih[h] = s[h]; });
+    if (t === 'Quotations' && bersih.Bulan_Tutup_Buku !== undefined) bersih.Bulan_Tutup_Buku = normalBulanBuku_(bersih.Bulan_Tutup_Buku);
     if (t === 'Users') { bersih.Email = k; if (String(s.Password || '') !== '') bersih._passLama = String(s.Password); }
     if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
     var r = tgt.rows[idx[k]], beda = false;

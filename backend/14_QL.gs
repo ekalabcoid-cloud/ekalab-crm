@@ -20,7 +20,7 @@ function objQL_(r, bas) {
   var dpp = angka_(r.Nilai_DPP), awal = angka_(r.Nilai_DPP_Awal), b = bas || {};
   return { id: r.QL_ID, tanggal: r.Timestamp, nomor: r.Nomor_QL, leadId: r.Lead_Cust_ID, company: r.Nama_Perusahaan, kategori: kodeKategori_(r.Kategori_Layanan),
     cabang: r.Kode_Cabang, sales: r.Sales_Name, dpp: dpp, statusPpn: r.Status_PPN, total: angka_(r.Nilai_Total), revisiKe: +r.Revisi_Ke || 0, status: r.Status_QL,
-    alasanLost: r.Alasan_Lost, linkPdf: r.Link_PDF, revisiDari: r.Revisi_Dari_ID, bulanBuku: r.Bulan_Tutup_Buku, linkPo: r.Link_PO, nextAction: isoTgl_(r.Next_Action_Date),
+    alasanLost: r.Alasan_Lost, linkPdf: r.Link_PDF, revisiDari: r.Revisi_Dari_ID, bulanBuku: normalBulanBuku_(r.Bulan_Tutup_Buku), linkPo: r.Link_PO, nextAction: isoTgl_(r.Next_Action_Date),
     followUp: +r.FollowUp_Count || 0, catatan: r.Catatan_FollowUp, tanggalWon: r.Tanggal_Won, linkSpk: r.Link_SPK, skema: r.Skema_Kontrak_Bayar, dppAwal: awal,
     catatanTitik: r.Catatan_Perubahan_Titik, linkScope: r.Link_QL_Tanpa_Nominal, konsultan: r.Nama_Konsultan, lokasi: r.Rincian_Lokasi_Perusahaan,
     subJson: r.Sub_Companies_Json, statusTitik: b.statusTitik || '', catatanBas: b.catatan || '',
