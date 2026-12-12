@@ -1,0 +1,36 @@
+# Roadmap Ekalab CRM v4 (disepakati 12 Des 2026)
+
+Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan Fase 4 dan seterusnya.
+
+## Fase 4 — Penawaran & RAB (menggantikan menu QL)
+- Satu alur: RAB → Penawaran (nomor QL otomatis) → kirim/follow-up → Won → otomatis masuk Tracking.
+- Menu "Penawaran (QL)" dihapus. Daftar QL lama dipindah menjadi tab "Daftar Penawaran" di menu Penawaran & RAB, dan data lama tetap ada.
+- **Katalog layanan**: kategori → item uji → parameter → harga dasar. Dipakai RAB supaya harga konsisten. Hanya admin yang mengelolanya.
+- **Status Lead ikut otomatis** (keluhan user: saat membuat penawaran sering lupa memperbarui Lead):
+  - QL dibuat → Lead menjadi "Negotiation" (atau "Proposal")
+  - QL dikirim → Last_FollowUp diperbarui
+  - Won → Lead menjadi Won + Customer dibuat/diperbarui
+  - Lost → catatan di Lead
+  - Sales tidak perlu mengubah status Lead secara manual.
+- Sumber: repo ekalab-rab, PRD Penawaran RAB v2.0, DB xlsx RAB (uploads di thread).
+
+## Fase 5 — Data perusahaan terintegrasi
+- Satu master perusahaan dengan ID tetap. Status: Prospek → Customer. Leads, Customers, QL, Layanan, dan Job ditautkan lewat ID, bukan nama.
+- Superadmin punya alat untuk menggabungkan data ganda.
+- Halaman 360 per perusahaan dalam satu linimasa: kontak PIC, konsultan, follow-up, penawaran, layanan aktif, job, status bayar.
+- Master konsultan: kontak, daftar klien yang dibawa, omzet.
+
+## Fase 6 — Layanan berkala & agenda
+- Kontrak berkala: siklus dan tanggal jatuh tempo berikutnya dihitung otomatis dari katalog layanan.
+- Pengingat perpanjangan H-60 otomatis membuat tugas atau draf penawaran untuk sales pemilik customer.
+- Agenda harian di Home:
+  - follow-up yang lewat jadwal
+  - penawaran tanpa balasan lebih dari 7 hari
+  - layanan yang hampir jatuh tempo
+
+## Keputusan yang sudah diambil
+- Nama pemilik data milik sales lain hanya terlihat oleh manajemen (SUPERADMIN, ADMIN, DIREKTUR, MANAGER_SALES, ADMIN_SUPPORT). Sales melihat "sales lain".
+- Selama masa uji, tim tetap input di CRM lama. Sinkron delta berjalan satu arah (lama → baru) sampai cutover.
+- Saat cutover:
+  - FOLDER_QL_ID dan FOLDER_OPS_ID diarahkan ke folder produksi
+  - kunci AI diisi ulang lewat Superadmin
