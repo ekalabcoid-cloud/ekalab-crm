@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f3';
+var VERSI_APP = '4.0.0-f3b';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -77,7 +77,7 @@ var Muat = {
 // ============================================================ klien API (POST text/plain → tanpa preflight)
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data ownership.list admin.data eval.data');
+aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data ownership.list admin.data eval.data ql.saran');
 /* Aksi AI: tidak mengubah data (cache tidak perlu dibuang) tetapi juga TIDAK diulang otomatis (mahal & lambat). */
 var NETRAL = { 'exec.scqa': 1, 'eval.ai': 1, 'admin.aiUji': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
@@ -395,6 +395,53 @@ var UI = {
   },
   bidang: function (label, html, o) { o = o || {}; return '<div class="' + (o.penuh ? 'penuh' : '') + '"><label class="' + (o.wajib ? 'wajib' : '') + '">' + esc(label) + '</label>' + html + (o.bantu ? '<div class="bantu">' + o.bantu + '</div>' : '') + '</div>'; },
   input: function (nama, nilai, o) { o = o || {}; return '<input class="in" name="' + nama + '" type="' + (o.tipe || 'text') + '" value="' + esc(nilai) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.attr || '') + '>'; },
+  /* Autocomplete ringan: daftar dimuat sekali, disaring lokal tiap ketikan (tanpa panggilan server).
+     o.daftar(): Promise<[{n, sub?, ...}]> · o.pilih(item) · o.ubah(teks) dipanggil saat isi berubah. */
+  saran: function (inp, o) {
+    if (!inp) return;
+    var bungkus = document.createElement('div'); bungkus.className = 'saran-bungkus';
+    inp.parentNode.insertBefore(bungkus, inp); bungkus.appendChild(inp);
+    inp.setAttribute('autocomplete', 'off'); inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list');
+    var ul = document.createElement('div'); ul.className = 'saran-daftar'; ul.setAttribute('role', 'listbox'); ul.hidden = true; bungkus.appendChild(ul);
+    var data = null, hasil = [], aktif = -1;
+    function norm(t) { return String(t || '').toLowerCase().replace(/\./g, ' ').replace(/\s+/g, ' ').trim(); }
+    function muat() { if (!data) { data = []; o.daftar().then(function (d) { data = d || []; if (document.activeElement === inp) saring(); }, function () { data = null; }); } }
+    function saring() {
+      var q = norm(inp.value), kata = q.split(' ').filter(function (k) { return k && ['pt', 'cv', 'ud', 'tbk'].indexOf(k) < 0; });
+      if (!kata.length) { tutup(); return; }
+      var awal = [], isi = [];
+      for (var i = 0; i < data.length && awal.length + isi.length < 400; i++) {
+        var n = norm(data[i].n), cocok = true;
+        for (var j = 0; j < kata.length; j++) if (n.indexOf(kata[j]) < 0) { cocok = false; break; }
+        if (!cocok) continue;
+        if (n === q) continue;                                  // persis sama: tidak perlu disarankan lagi
+        (n.replace(/^(pt|cv|ud) /, '').indexOf(kata[0]) === 0 ? awal : isi).push(data[i]);
+      }
+      hasil = awal.concat(isi).slice(0, 8); aktif = -1; gambar();
+    }
+    function tebal(t) {
+      var e = esc(t); norm(inp.value).split(' ').filter(function (k) { return k.length > 1; }).forEach(function (k) {
+        e = e.replace(new RegExp('(' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<b>$1</b>'); });
+      return e;
+    }
+    function gambar() {
+      if (!hasil.length) { tutup(); return; }
+      ul.innerHTML = hasil.map(function (h, i) { return '<div class="saran-item' + (i === aktif ? ' aktif' : '') + '" role="option" data-i="' + i + '"><span>' + tebal(h.n) + '</span>' + (h.sub ? '<small>' + h.sub + '</small>' : '') + '</div>'; }).join('');
+      ul.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    }
+    function tutup() { ul.hidden = true; aktif = -1; inp.setAttribute('aria-expanded', 'false'); }
+    function pilih(i) { var h = hasil[i]; if (!h) return; inp.value = h.n; tutup(); if (o.pilih) o.pilih(h); }
+    inp.addEventListener('focus', muat);
+    inp.addEventListener('input', function () { muat(); if (o.ubah) o.ubah(inp.value); saring(); });
+    inp.addEventListener('keydown', function (e) {
+      if (ul.hidden) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); aktif = (aktif + (e.key === 'ArrowDown' ? 1 : -1) + hasil.length) % hasil.length; gambar(); }
+      else if (e.key === 'Enter' && aktif > -1) { e.preventDefault(); pilih(aktif); }
+      else if (e.key === 'Escape') { e.stopPropagation(); tutup(); }
+    });
+    inp.addEventListener('blur', function () { setTimeout(tutup, 120); });
+    ul.addEventListener('mousedown', function (e) { e.preventDefault(); var it = e.target.closest('.saran-item'); if (it) pilih(+it.getAttribute('data-i')); });
+  },
   area: function (nama, nilai, o) { o = o || {}; return '<textarea class="in" name="' + nama + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.baris ? ' rows="' + o.baris + '"' : '') + '>' + esc(nilai) + '</textarea>'; },
   pilih: function (nama, daftar, nilai, kosong, attr) { return '<select class="in" name="' + nama + '"' + (attr || '') + '>' + UI.pilihan(daftar, nilai, kosong) + '</select>'; },
   kosong: function (teks) { return '<div class="kosong">' + esc(teks) + '</div>'; },

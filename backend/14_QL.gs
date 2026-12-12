@@ -310,3 +310,24 @@ aksi('ql.edit', { tulis: true, roles: PERAN_QL.concat(['FINANCE']), fn: function
   catat_(u.email, 'Edit QL ' + q.Nomor_QL + ': "' + (patch.Nama_Perusahaan || q.Nama_Perusahaan) + '"' + cat + ' [Status: ' + status + ']');
   return { pesan: 'Penawaran ' + q.Nomor_QL + ' diperbarui.' };
 } });
+
+/** Saran isian form QL: nama perusahaan (Customers + Leads, tanpa embel-embel [via]) dan nama konsultan.
+ *  Dipakai autocomplete di klien (sekali muat, lalu disaring lokal → tanpa jeda saat mengetik). */
+aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
+  var u = ctx.user, nm = String(u.nama).toUpperCase(), global = punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']);
+  var pt = {}, kons = {};
+  function tambahKons(k) { k = normalNamaPT_(String(k || '').replace(/[\[\]]/g, '').replace(/^via\s+/i, '')); if (k && k !== '-') kons[k.toLowerCase()] = kons[k.toLowerCase()] || k; }
+  function tambah(raw, id, sumber, pemilik, konsultan) {
+    var s = String(raw || '').trim(); if (!s) return;
+    if (s.indexOf('[via ') > -1) { tambahKons(s.split('[via ')[1]); s = s.split('[via ')[0].trim(); }
+    var n = normalNamaPT_(s), k = n.toLowerCase(); if (!n || pt[k]) return;
+    var ow = teks_(pemilik);
+    pt[k] = { n: n, id: id || '', s: sumber, m: global || !ow || ow.toUpperCase() === nm ? 1 : 0, o: ow };
+    if (konsultan) tambahKons(konsultan);
+  }
+  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan); });
+  DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name); });
+  DB.all('Quotations').forEach(function (r) { if (r.Nama_Konsultan) tambahKons(r.Nama_Konsultan); });
+  var daftar = Object.keys(pt).map(function (k) { return pt[k]; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; });
+  return { pt: daftar, kons: Object.keys(kons).map(function (k) { return kons[k]; }).sort() };
+} });

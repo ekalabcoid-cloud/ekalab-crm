@@ -38,6 +38,10 @@ res = ukur('login + _sesudah boot+home', () => S.post(ctx, 'auth.login', { email
 cek('login superadmin berhasil', res.ok, res.error && res.error.message);
 const token = res.data.token;
 cek('login 1 panggilan memuat boot + home', res.sesudah && res.sesudah[0].ok && res.sesudah[1].ok);
+{ const sr = ukur('ql.saran', () => S.post(ctx, 'ql.saran', {}, token));
+  cek('ql.saran: daftar perusahaan & konsultan', sr.ok && sr.data.pt.length > 50 && Array.isArray(sr.data.kons), sr.ok ? sr.data.pt.length + ' PT, ' + sr.data.kons.length + ' konsultan' : sr.error.message);
+  cek('ql.saran: tanpa embel-embel [via] & tanpa duplikat', sr.ok && sr.data.pt.every(x => x.n.indexOf('[via') < 0) && new Set(sr.data.pt.map(x => x.n.toLowerCase())).size === sr.data.pt.length);
+  console.log('    contoh: ' + JSON.stringify(sr.data.pt.filter(x => /artol/i.test(x.n)).slice(0, 3)) + ' kons: ' + JSON.stringify(sr.data.kons.slice(0, 5))); }
 const boot = res.sesudah[0].data;
 cek('menu superadmin lengkap', boot.menu.length >= 12, boot.menu.map(m => m.id).join(','));
 const home = res.sesudah[1].data;

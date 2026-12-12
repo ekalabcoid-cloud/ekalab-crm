@@ -31,13 +31,42 @@ function pratinjauPpn(m) {
 function linkDok(url, label) { return url ? '<a class="btn kecil" target="_blank" rel="noopener" href="' + esc(url) + '">' + ikon('tautan') + ' ' + esc(label) + '</a>' : ''; }
 function petaKunciQL() { var o = {}; (Data.c[Data.kunci('dok.kunciList', {})] || { d: [] }).d.forEach(function (e) { o[e.reqKey] = e; }); return o; }
 
+/* Autocomplete form QL: perusahaan (Customers + Leads) & konsultan. Daftar dari 'ql.saran' (cache klien), disaring lokal. */
+function saranQL() { return Q('ql.saran', {}, { ttl: 120000 }); }
+function pasangSaranQL(el, awal) {
+  var inp = $('[name=company]', el), stEl = $('[data-status-pt]', el), dipilih = null;
+  function status(h) {
+    if (!stEl) return;
+    if (!inp.value.trim()) { stEl.innerHTML = ''; return; }
+    if (!h) { stEl.innerHTML = '<span class="lencana">Baru</span> Belum ada di Leads/Customers. Lead baru dibuat otomatis.'; return; }
+    var jenis = h.s === 'C' ? 'Customer' : 'Lead';
+    stEl.innerHTML = h.m ? '<span class="lencana hijau">' + jenis + '</span> Sudah terdaftar' + (h.o ? ' · ' + esc(h.o) : '') + '. QL akan ditautkan ke data ini.'
+      : '<span class="lencana kuning">' + jenis + ' milik ' + esc(h.o) + '</span> Perlu Ownership Request sebelum membuat QL.';
+  }
+  function cari(t) {
+    var k = String(t || '').toLowerCase().replace(/\./g, ' ').replace(/\s+/g, ' ').trim(), d = (Data.c[Data.kunci('ql.saran', {})] || {}).d;
+    if (!d || !k) return null;
+    for (var i = 0; i < d.pt.length; i++) if (d.pt[i].n.toLowerCase() === k) return d.pt[i];
+    return null;
+  }
+  UI.saran(inp, {
+    daftar: function () { return saranQL().then(function (d) { return d.pt.map(function (x) { return { n: x.n, s: x.s, m: x.m, o: x.o, id: x.id,
+      sub: (x.s === 'C' ? 'Customer' : 'Lead') + (x.o ? ' · ' + esc(x.o) : '') + (x.m ? '' : ' · milik sales lain') }; }); }); },
+    pilih: function (h) { dipilih = h; status(h); },
+    ubah: function (t) { dipilih = cari(t); status(dipilih); }
+  });
+  UI.saran($('[name=konsultan]', el), { daftar: function () { return saranQL().then(function (d) { return d.kons.map(function (n) { return { n: n, sub: 'Konsultan' }; }); }); } });
+  if (inp.value) saranQL().then(function () { status(cari(inp.value)); });
+  saranQL();                                                     // muat di latar sejak modal dibuka
+}
+
 var QLAksi = {
   buat: function (awal) {
     awal = awal || {};
     var m = UI.modal({ judul: 'Buat Penawaran Baru (Draft QL)', lebar: true, isi: '<div class="form">' +
-      UI.bidang('Nama perusahaan', UI.input('company', awal.company, { ph: 'PT ... (bisa tulis "PT A [via PT Konsultan]")' }), { wajib: true, penuh: true, bantu: 'Nomor QL resmi dibuat otomatis: QL.{kategori}.{cabang}.{urut}.{bulan}.{tahun}. Bila perusahaan belum ada di Leads, Lead baru dibuat otomatis.' }) +
+      UI.bidang('Nama perusahaan', UI.input('company', awal.company, { ph: 'Ketik nama perusahaan, mis. PT Artolite' }) + '<div class="status-pt" data-status-pt></div>', { wajib: true, penuh: true, bantu: 'Ketik 2–3 huruf, lalu pilih dari daftar. Nomor QL dibuat otomatis: QL.{kategori}.{cabang}.{urut}.{bulan}.{tahun}.' }) +
       UI.bidang('Kategori layanan', UI.pilih('kategori', KATEGORI_QL, awal.kategori || '01'), { wajib: true }) +
-      UI.bidang('Nama konsultan (bila via konsultan)', UI.input('konsultan', awal.konsultan)) +
+      UI.bidang('Via konsultan (opsional)', UI.input('konsultan', awal.konsultan, { ph: 'Kosongkan bila langsung ke klien' })) +
       UI.bidang('Siklus regulasi', UI.pilih('siklus', SIKLUS, '', 'Otomatis sesuai kategori')) +
       UI.bidang('Rincian uji / layanan', UI.input('rincianUji', '', { ph: 'Mis. Uji Emisi Cerobong' })) +
       UI.bidang('Multi lokasi / cerobong (opsional)', UI.area('subText', '', { ph: 'Satu baris per lokasi, mis.\nPT Anak A (Cerobong Boiler 1)\nPT Anak B (Genset 2)', baris: 4 }), { penuh: true }) + '</div>',
@@ -51,6 +80,7 @@ var QLAksi = {
             .then(function (y) { if (y) QLAksi.kirim({ id: r.id, nomor: r.nomor, company: r.company }); });
         }).catch(function (e) { if (e && e.code === 'KONFLIK') OwnAksi.tawarkan(e); });
       } }] });
+    pasangSaranQL(m.el, awal);
   },
   kirim: function (q) {
     var m = UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p><div class="form">' +
@@ -151,6 +181,7 @@ var QLAksi = {
         simpanLalu('ql.edit', p, b, { modal: m }).catch(function () { });
       } }] });
     pasangRupiah(m.el, function () { pratinjauPpn(m); }); pratinjauPpn(m);
+    UI.saran($('[name=konsultan]', m.el), { daftar: function () { return saranQL().then(function (d) { return d.kons.map(function (n) { return { n: n, sub: 'Konsultan' }; }); }); } });
   },
   detail: function (q) {
     var sensor = Sesi.hak('sensorHarga');
@@ -205,6 +236,7 @@ Router.daftar('ql', {
     return Promise.all([Q('ql.list', {}), Q('dok.kunciList', {})]).then(function (h) {
       if (ctx.basi()) return;
       var data = h[0], kunci = {}; h[1].forEach(function (e) { kunci[e.reqKey] = e; });
+      Data.prefetch([['ql.saran', {}]]);
       var bb = bulanBukuIni(), n = { AKTIF: 0, Draft: 0, Terkirim: 0, Won: 0, 'Jadwal Kontrak': 0, Lost: 0, ALL: 0 }, nilai = { kirim: 0, won: 0, nWon: 0 };
       var dasar = data.filter(function (q) {
         if (s.sales !== 'ALL' && String(q.sales).toLowerCase() !== s.sales.toLowerCase()) return false;
