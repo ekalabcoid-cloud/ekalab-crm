@@ -73,12 +73,12 @@ function cekPemilikPT_(u, namaBersih) {
   var c = DB.find('Customers', function (r) { return kunciPT_(r.Company_Name) === kunci; });
   if (c) {
     var ow = teks_(c.Sales_In_Charge);
-    if (!global && ow && ow.toUpperCase() !== nm) throw galat_('KONFLIK', 'Perusahaan ini sudah menjadi Customer milik ' + ow + '. Ajukan Ownership Request terlebih dahulu.', { pemilik: ow, perusahaan: c.Company_Name });
+    if (!global && ow && ow.toUpperCase() !== nm) throw galat_('KONFLIK', 'Perusahaan ini sudah menjadi Customer milik sales lain. Ajukan Ownership Request terlebih dahulu.', { perusahaan: c.Company_Name });
   }
   var l = DB.find('Leads', function (r) { return kunciPT_(r.Company_Name) === kunci; });
   if (l) {
     var ow2 = teks_(l.Sales_Name);
-    if (!global && ow2 && ow2.toUpperCase() !== nm) throw galat_('KONFLIK', 'Perusahaan ini sedang dikelola sebagai Lead oleh ' + ow2 + '. Ajukan Ownership Request terlebih dahulu.', { pemilik: ow2, perusahaan: l.Company_Name });
+    if (!global && ow2 && ow2.toUpperCase() !== nm) throw galat_('KONFLIK', 'Perusahaan ini sedang dikelola sebagai Lead oleh sales lain. Ajukan Ownership Request terlebih dahulu.', { perusahaan: l.Company_Name });
   }
   return (c && c.ID) || (l && l.ID) || '';
 }
@@ -322,7 +322,8 @@ aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
     if (s.indexOf('[via ') > -1) { tambahKons(s.split('[via ')[1]); s = s.split('[via ')[0].trim(); }
     var n = normalNamaPT_(s), k = n.toLowerCase(); if (!n || pt[k]) return;
     var ow = teks_(pemilik);
-    pt[k] = { n: n, id: id || '', s: sumber, m: global || !ow || ow.toUpperCase() === nm ? 1 : 0, o: ow };
+    var milik = global || !ow || ow.toUpperCase() === nm;
+    pt[k] = { n: n, id: milik ? id || '' : '', s: sumber, m: milik ? 1 : 0, o: milik ? ow : '' };   // nama pemilik lain hanya untuk peran manajemen
     if (konsultan) tambahKons(konsultan);
   }
   DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan); });

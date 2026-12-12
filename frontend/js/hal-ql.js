@@ -41,7 +41,7 @@ function pasangSaranQL(el, awal) {
     if (!h) { stEl.innerHTML = '<span class="lencana">Baru</span> Belum ada di Leads/Customers. Lead baru dibuat otomatis.'; return; }
     var jenis = h.s === 'C' ? 'Customer' : 'Lead';
     stEl.innerHTML = h.m ? '<span class="lencana hijau">' + jenis + '</span> Sudah terdaftar' + (h.o ? ' · ' + esc(h.o) : '') + '. QL akan ditautkan ke data ini.'
-      : '<span class="lencana kuning">' + jenis + ' milik ' + esc(h.o) + '</span> Perlu Ownership Request sebelum membuat QL.';
+      : '<span class="lencana kuning">' + jenis + ' milik ' + esc(h.o || 'sales lain') + '</span> Perlu Ownership Request sebelum membuat QL.';
   }
   function cari(t) {
     var k = String(t || '').toLowerCase().replace(/\./g, ' ').replace(/\s+/g, ' ').trim(), d = (Data.c[Data.kunci('ql.saran', {})] || {}).d;

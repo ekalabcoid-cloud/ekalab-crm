@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f3b';
+var VERSI_APP = '4.0.0-f3c';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }

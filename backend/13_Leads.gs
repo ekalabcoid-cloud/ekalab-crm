@@ -8,6 +8,9 @@ function objLead_(r) {
     hp2: String(r.Phone_2 || ''), email2: r.Email_2, dateWon: r.Date_Won };
 }
 
+/** Nama pemilik data lain hanya ditampilkan ke peran manajemen; sales melihat "sales lain". */
+function pemilikUntuk_(u, ow, ganti) { return punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']) ? ow : (ganti === undefined ? 'sales lain' : ganti); }
+
 /** Port findDuplicateLead_: nama PT sama → duplikat; No. HP sama → duplikat kecuali via konsultan / pemilik sama. */
 function cariDuplikatLead_(namaBersih, hp, namaUser, kecualiId) {
   var inp = String(namaBersih || '').trim().toLowerCase(), h = teks_(hp), cur = String(namaUser || '').trim().toLowerCase(), inpVia = viaKonsultan_(namaBersih);
@@ -45,7 +48,7 @@ aksi('lead.simpan', { tulis: true, roles: PERAN.SALES_MENU, fn: function (ctx, p
     if (!lama) throw tolak_('Data lead tidak ditemukan.');
     if (!bolehLihat_(u, lingkup_(u), lama.Sales_Name, lama.Cabang)) throw galat_('FORBIDDEN', 'Akses ditolak.');
     var dup = cariDuplikatLead_(nama, data.Phone, lama.Sales_Name, p.id);
-    if (dup && teks_(dup.Sales_Name).toLowerCase() !== teks_(lama.Sales_Name).toLowerCase()) throw galat_('DUPLIKAT', 'Perusahaan / nomor HP ini sudah dikelola oleh ' + dup.Sales_Name + '.', { pemilik: dup.Sales_Name, perusahaan: dup.Company_Name });
+    if (dup && teks_(dup.Sales_Name).toLowerCase() !== teks_(lama.Sales_Name).toLowerCase()) throw galat_('DUPLIKAT', 'Perusahaan / nomor HP ini sudah dikelola oleh ' + pemilikUntuk_(u, dup.Sales_Name) + '.', { pemilik: pemilikUntuk_(u, dup.Sales_Name, ''), perusahaan: dup.Company_Name });
     if (teks_(p.catatanBaru)) data.Notes = catatanBaru_(lama.Notes, '[' + tglIndo_() + '] ' + teks_(p.catatanBaru));
     if (teks_(p.catatanBaru) || data.Status !== lama.Status) data.Last_FollowUp = ts;
     if (p.cabang && lingkup_(u) === 'global') data.Cabang = teks_(p.cabang);
@@ -57,7 +60,7 @@ aksi('lead.simpan', { tulis: true, roles: PERAN.SALES_MENU, fn: function (ctx, p
   }
 
   var d2 = cariDuplikatLead_(nama, data.Phone, u.nama);
-  if (d2) throw galat_('DUPLIKAT', 'Perusahaan / nomor HP ini sudah dikelola oleh ' + d2.Sales_Name + '.', { pemilik: d2.Sales_Name, perusahaan: d2.Company_Name });
+  if (d2) throw galat_('DUPLIKAT', 'Perusahaan / nomor HP ini sudah dikelola oleh ' + pemilikUntuk_(u, d2.Sales_Name) + '.', { pemilik: pemilikUntuk_(u, d2.Sales_Name, ''), perusahaan: d2.Company_Name });
   data.ID = idBaru_('LD'); data.Date = ts; data.Last_FollowUp = ts; data.Sales_Name = u.nama; data.Cabang = u.cabang;
   data.Notes = teks_(p.catatanBaru) ? '[' + tglIndo_() + '] ' + teks_(p.catatanBaru) : '';
   if (data.Status === 'Won') data.Date_Won = ts;
