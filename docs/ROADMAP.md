@@ -12,6 +12,16 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - Won → Lead menjadi Won + Customer dibuat/diperbarui
   - Lost → catatan di Lead
   - Sales tidak perlu mengubah status Lead secara manual.
+- Rancangan lengkap: Claude Doc "Rancangan Fase 4: Penawaran & RAB" (https://claude.ai/artifact/TeDvYGwe8VKZBNW5paRnrY).
+- Penawaran manual (unggah PDF tanpa RAB) TETAP ada. ADMIN_INPUT boleh membuat penawaran manual dan input pekerjaan lampau, tanpa melihat HPP.
+- Konsultan + banyak cerobong (contoh PO PT SAI):
+  - Kepada = konsultan; daftar end-user + kode cerobong; qty stack otomatis
+  - item operasional bisa "Ditanggung Pelanggan"
+  - termin dan back-to-back
+  - akhiran nomor QL opsional (mis. SAI-IMIP)
+  - saat Deal, tiap end-user tercatat sebagai Customer via konsultan
+- Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (batas potongan: lihat keputusan di thread). Potongan setelah terkirim = revisi + approval.
+- Tender: jenis penawaran "Tender" (nomor, batas waktu → agenda, hasil) + ekspor Excel. Tidak ada generator format panitia.
 - Sumber: repo ekalab-rab, PRD Penawaran RAB v2.0, DB xlsx RAB (uploads di thread).
 
 ## Fase 5 — Data perusahaan terintegrasi
