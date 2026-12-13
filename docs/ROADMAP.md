@@ -21,6 +21,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - akhiran nomor QL opsional (mis. SAI-IMIP)
   - saat Deal, tiap end-user tercatat sebagai Customer via konsultan
 - Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (potongan ≤ 10% dari harga standar → SPV/Manajer Sales; > 10% → Direktur; angka bisa diubah di Pengaturan). Potongan setelah terkirim = revisi + approval.
+- MANAGER_TEKNIS: mengisi HPP + data teknis master (metode, pelaksana, lab subkon); TIDAK melihat/mengisi harga jual, harga standar, nilai penawaran, margin.
 - Tender: jenis penawaran "Tender" (nomor, batas waktu → agenda, hasil) + ekspor Excel. Tidak ada generator format panitia.
 - Sumber: repo ekalab-rab, PRD Penawaran RAB v2.0, DB xlsx RAB (uploads di thread).
 
