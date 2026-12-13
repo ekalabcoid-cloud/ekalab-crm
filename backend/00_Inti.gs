@@ -116,7 +116,7 @@ function tolak_(message) { return galat_('VALIDATION', message); }
 var _PROP = null, _PROP_UBAH = {};
 function PROPS_() { return PropertiesService.getScriptProperties(); }
 function prop_(k, def) { if (!_PROP) _PROP = PROPS_().getProperties(); var v = _PROP[k]; return v === undefined || v === null || v === '' ? (def === undefined ? '' : def) : v; }
-function setProp_(k, v) { if (!_PROP) _PROP = PROPS_().getProperties(); _PROP[k] = String(v); _PROP_UBAH[k] = String(v); }
+function setProp_(k, v) { if (v === '' || v === null || v === undefined) return delProp_(k); if (!_PROP) _PROP = PROPS_().getProperties(); _PROP[k] = String(v); _PROP_UBAH[k] = String(v); }   // nilai kosong = hapus (editor Script Properties menolak nilai kosong)
 function delProp_(k) { PROPS_().deleteProperty(k); if (_PROP) delete _PROP[k]; delete _PROP_UBAH[k]; }
 function flushProp_() { if (Object.keys(_PROP_UBAH).length) { PROPS_().setProperties(_PROP_UBAH); _PROP_UBAH = {}; } }
 
