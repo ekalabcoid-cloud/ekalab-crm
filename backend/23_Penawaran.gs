@@ -13,7 +13,7 @@ function sensorHitung_(u, c) {
   c.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Satuan; delete it.HPP_Manual; (it.params || []).forEach(function (p) { delete p.hpp; }); }); });
   var t = c.totals;
   c.totals = { Subtotal: t.Subtotal, Diskon: t.Diskon, DPP: t.DPP, PPN: t.PPN, Total: t.Total, PPh: t.PPh, PPh_Persen: t.PPh_Persen, Penerimaan_Bersih: t.Penerimaan_Bersih,
-    Margin: t.Margin, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Potongan_Maks: t.Potongan_Maks };
+    Margin: t.Margin, Ada_Biaya: t.Ada_Biaya, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Potongan_Maks: t.Potongan_Maks };
   c.rab = { operasional: c.rab.operasional.filter(function (r) { return r.Sumber === 'Manual'; }) };
   c.warnings = c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; });
   delete c.hppKosong;
@@ -54,7 +54,7 @@ function bacaPenawaran_(h) {
   return {
     ID_Draft: h.ID_Draft, QL_ID: h.QL_ID, Nomor_QL: h.Nomor_QL, Revisi_Ke: nomor_(h.Revisi_Ke), Tanggal: h.Tanggal, Kategori_CRM: teks_(h.Kategori_CRM) || '01', Tipe_Penawaran: h.Tipe_Penawaran || 'RAB',
     Nama_Pelanggan: h.Nama_Pelanggan, Lead_Cust_ID: h.Lead_Cust_ID, Alamat: h.Alamat, Kepada_Yth: h.Kepada_Yth, Nama_Konsultan: h.Nama_Konsultan, Perihal: h.Perihal, Paragraf_Pembuka: h.Paragraf_Pembuka,
-    Lokasi_Pekerjaan: h.Lokasi_Pekerjaan, Mulai: h.Mulai, Selesai: h.Selesai, Akhiran_Nomor: h.Akhiran_Nomor, Nomor_Tender: h.Nomor_Tender, Deadline_Tender: isoTgl_(h.Deadline_Tender), Termin: h.Termin,
+    Lokasi_Pekerjaan: h.Lokasi_Pekerjaan, Mulai: h.Mulai, Selesai: h.Selesai, Nomor_Tender: h.Nomor_Tender, Deadline_Tender: isoTgl_(h.Deadline_Tender), Termin: h.Termin,
     Diskon_Persen: nomor_(h.Diskon_Persen), Diskon_Nominal: nomor_(h.Diskon_Nominal), Status_PPN: h.Status_PPN || 'Belum Termasuk PPN 11%', PPh_Persen: h.PPh_Persen,
     lokasi: json_aman_(h.Lokasi_Perusahaan_Json, []), ketentuan: json_aman_(h.Ketentuan_Json, []), variabel: json_aman_(h.Variabel_Json, {}),
     biayaInternal: json_aman_(h.Biaya_Internal_Json, []), lain: json_aman_(h.Lain_Json, []),
@@ -96,8 +96,6 @@ function cekIsiPenawaran_(q) {
     if (it.Tipe === 'Paket' && !it.ID_Paket) throw tolak_('Item "' + (it.Deskripsi || '-') + '" belum memilih paket jasa.');
   }); });
   if (!n) throw tolak_('Minimal 1 item pekerjaan.');
-  var akh = teks_(q.Akhiran_Nomor);
-  if (akh && !/^[A-Za-z0-9][A-Za-z0-9\-]{0,24}$/.test(akh)) throw galat_('VALIDATION', 'Akhiran nomor hanya huruf, angka, dan tanda minus (maks. 25), mis. SAI-IMIP.', { Akhiran_Nomor: 'Format tidak valid.' });
 }
 
 /** Daftar end-user (konsultan / multi cerobong) → Sub_Companies_Json Quotations. */
@@ -143,7 +141,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
         Notes: '[' + tglIndo_() + '] Auto-Generated dari Penawaran & RAB' + (ringkas ? ' | Lokasi: ' + ringkas : ''), Sales_Name: u.nama, Cabang: u.cabang }]);
       catat_(u.email, 'Auto-Create Lead: ' + nama + ' (ID: ' + leadId + ') dari Penawaran & RAB');
     }
-    nomor = nomorQLBaru_(kat, kodeCabang_(u.cabang), now) + (teks_(q.Akhiran_Nomor) ? '.' + teks_(q.Akhiran_Nomor).toUpperCase() : '');
+    nomor = nomorQLBaru_(kat, kodeCabang_(u.cabang), now);
     qlId = idBaru_('QL');
     DB.insert('Quotations', [{ QL_ID: qlId, Timestamp: ts, Nomor_QL: nomor, Lead_Cust_ID: leadId, Nama_Perusahaan: nama, Kategori_Layanan: kat, Kode_Cabang: kodeCabang_(u.cabang), Sales_Name: u.nama,
       Nilai_DPP: t.DPP, Status_PPN: stPpn, Nilai_Total: t.Total, Revisi_Ke: 0, Status_QL: 'Draft', Bulan_Tutup_Buku: bulanBuku_(now), FollowUp_Count: 0, Nama_Konsultan: kons,
@@ -171,7 +169,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
     Dibuat_Pada: lama ? lama.Dibuat_Pada : ts, Diperbarui_Pada: ts, Biaya_Internal_Json: q.biayaInternal || [], Lain_Json: q.lain || [], PPh_Persen: t.PPh_Persen,
     Lokasi_Pekerjaan: teks_(q.Lokasi_Pekerjaan), Mulai: teks_(q.Mulai), Selesai: teks_(q.Selesai), Approval_Tier_Perlu: t.Tier, Catatan_Status: catStatus, Variabel_Json: q.variabel || {},
     HPP_Kosong: c.hppKosong.length ? 'Y' : '', QL_ID: qlId, Lead_Cust_ID: leadId, Tipe_Penawaran: teks_(q.Tipe_Penawaran) === 'Tender' ? 'Tender' : 'RAB',
-    Akhiran_Nomor: teks_(q.Akhiran_Nomor).toUpperCase(), Nomor_Tender: teks_(q.Nomor_Tender), Deadline_Tender: isoTgl_(q.Deadline_Tender), Termin: teks_(q.Termin),
+    Nomor_Tender: teks_(q.Nomor_Tender), Deadline_Tender: isoTgl_(q.Deadline_Tender), Termin: teks_(q.Termin),
     Potongan_Maks_Persen: t.Potongan_Maks, Approval_Status: apr
   };
   if (lama) DB.update('Penawaran', id, kepala); else DB.insert('Penawaran', [kepala]);

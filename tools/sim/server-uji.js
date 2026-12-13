@@ -11,6 +11,8 @@ S.muatSpreadsheetJson('LAMAxxxxxxxxxxxxxxxxxxxxxxxxx', LAMA);
 S.jalankanFungsi(ctx, 'setupAplikasi');
 S.propStore().SUMBER_SPREADSHEET_ID = 'LAMAxxxxxxxxxxxxxxxxxxxxxxxxx';
 S.jalankanFungsi(ctx, 'migrasiSalin');
+const RABJ = process.env.RAB_JSON || '/tmp/simdata/rab.json';
+if (fs.existsSync(RABJ)) { S.muatSpreadsheetJson('RABxxxxxxxxxxxxxxxxxxxxxxxxxx', RABJ); S.propStore().RAB_SUMBER_ID = 'RABxxxxxxxxxxxxxxxxxxxxxxxxxx'; S.jalankanFungsi(ctx, 'migrasiRabSalin'); }
 S.resetCache();
 
 const log = [];

@@ -18,7 +18,7 @@ var LeadAksi = {
       UI.bidang('Tindak lanjut berikutnya', UI.input('nextAction', l.nextAction || tambahHari(3), { tipe: 'date' })) +
       UI.bidang(baru ? 'Catatan awal' : 'Catatan follow-up baru', UI.area('catatanBaru', '', { ph: 'Hasil komunikasi terbaru...' }), { penuh: true }) +
       (l.catatan ? UI.bidang('Riwayat catatan', '<div class="riwayat">' + esc(l.catatan) + '</div>', { penuh: true }) : '') + '</div>',
-      tombol: [{ label: 'Batal' }].concat(!baru ? [{ label: ikon('file') + ' Buat Penawaran', kelas: 'lembut', aksi: function (m) { m.tutup(); QLAksi.buat({ company: l.company, leadId: l.id }); } }] : [])
+      tombol: [{ label: 'Batal' }].concat(!baru ? [{ label: ikon('file') + ' Buat Penawaran', kelas: 'lembut', aksi: function (m) { m.tutup(); buatPenawaran({ company: l.company, leadId: l.id }); } }] : [])
         .concat([{ label: baru ? 'Simpan' : 'Simpan follow-up', kelas: 'utama', aksi: function (m, b) {
           var d = UI.dataForm(m.el); if (!baru) d.id = l.id;
           if (!d.company && !d.hp1) return UI.tandaiSalah(m.el, { company: 'Isi nama perusahaan atau nomor HP.' });
@@ -76,7 +76,7 @@ Router.daftar('leads', {
       var cari = function (id) { return data.filter(function (l) { return l.id === id; })[0]; };
       ctx.aksi('baru', function () { LeadAksi.form(); });
       ctx.on('click', 'tr[data-aksi="buka"]', function (tr, e) { if (e.target.closest('a,button')) return; LeadAksi.form(cari(tr.getAttribute('data-id'))); });
-      ctx.aksi('ql', function (id) { var l = cari(id); QLAksi.buat({ company: l.company, leadId: l.id }); });
+      ctx.aksi('ql', function (id) { var l = cari(id); buatPenawaran({ company: l.company, leadId: l.id }); });
       ctx.aksi('hapus', function (id, b) { LeadAksi.hapus(cari(id), b); });
       if (ctx.q.id) ctx.nanti(function () { var l = cari(ctx.q.id); if (l) LeadAksi.form(l); history.replaceState(null, '', '#/leads'); });
     });

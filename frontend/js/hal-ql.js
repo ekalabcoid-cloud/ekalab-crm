@@ -108,7 +108,7 @@ var QLAksi = {
   },
   revisi: function (q, btn) {
     UI.konfirmasi('Buat revisi dari ' + q.nomor + '? QL ini akan berstatus "Digantikan" dan draft baru ' + String(q.nomor).split('-R')[0] + '-R' + ((q.revisiKe || 0) + 1) + ' dibuat.', { label: 'Buat revisi' })
-      .then(function (y) { if (y) simpanLalu('ql.revisi', { id: q.id }, btn).then(function (r) { if (r) QLAksi.kirim({ id: r.id, nomor: r.nomor, company: q.company, dpp: q.dpp, statusPpn: q.statusPpn }); }).catch(function () { }); });
+      .then(function (y) { if (y) simpanLalu('ql.revisi', { id: q.id }, btn).then(function (r) { if (!r) return; if (r.rabId) Router.ke('rab', { ed: r.rabId }); else QLAksi.kirim({ id: r.id, nomor: r.nomor, company: q.company, dpp: q.dpp, statusPpn: q.statusPpn }); }).catch(function () { }); });
   },
   lost: function (q) {
     UI.modal({ judul: 'Tandai Lost', sub: q.nomor, isi: '<div class="form">' + UI.bidang('Alasan lost', UI.pilih('pilihan', ['Harga terlalu tinggi', 'Kalah dengan kompetitor', 'Proyek dibatalkan / ditunda', 'Tidak ada respon', 'Lainnya'], '', '-- Pilih alasan --')) +
@@ -192,9 +192,10 @@ var QLAksi = {
     if (q.lokasi) info.push(['Lokasi / cerobong', esc(q.lokasi)]);
     if (q.alasanLost) info.push(['Alasan lost', esc(q.alasanLost)]);
     if (q.basBerubah) info.push(['Titik BAS', '<span class="lencana kuning">Perlu penyesuaian</span> ' + esc(q.catatanTitik || q.statusTitik || '')]);
-    UI.modal({ judul: 'Detail Penawaran', sub: q.nomor, lebar: true, isi: '<table class="tb"><tbody>' + info.map(function (r) { return '<tr><td class="redup" style="width:170px">' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</tbody></table>' +
-      '<div class="baris" style="margin:14px 0">' + SLOT_DOK.map(function (s) { return linkDok(q[s[1]], s[2]); }).join('') + '</div>' +
+    var md = UI.modal({ judul: 'Detail Penawaran', sub: q.nomor, lebar: true, isi: '<table class="tb"><tbody>' + info.map(function (r) { return '<tr><td class="redup" style="width:170px">' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="baris" style="margin:14px 0">' + (q.rabId ? '<a class="btn kecil lembut" href="#/rab?ed=' + encodeURIComponent(q.rabId) + '" data-tutup-modal>' + ikon('calc') + ' Rincian RAB</a>' : '') + SLOT_DOK.map(function (s) { return linkDok(q[s[1]], s[2]); }).join('') + '</div>' +
       (q.catatan ? '<label class="kecil redup tebal">Riwayat follow-up</label><div class="riwayat">' + esc(q.catatan) + '</div>' : ''), tombol: [{ label: 'Tutup' }] });
+    md.el.addEventListener('click', function (e) { if (e.target.closest('[data-tutup-modal]')) md.tutup(); });
   }
 };
 
@@ -258,7 +259,7 @@ Router.daftar('ql', {
       html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari nomor QL, perusahaan, konsultan..." value="' + esc(s.cari) + '"></div>' +
         '<select class="in ringkas" data-f="kat">' + UI.pilihan([['ALL', 'Semua kategori']].concat(KATEGORI_QL), s.kat) + '</select>' + filterSalesHtml(s.sales) +
         (Sesi.hak('approverDok') ? '<button class="btn" data-aksi="tinjau">' + ikon('kunci') + ' Izin dokumen' + (Sesi.boot.badge && Sesi.boot.badge.pending ? ' <span class="lencana merah">' + Sesi.boot.badge.pending + '</span>' : '') + '</button>' : '') +
-        '<button class="btn utama" data-aksi="baru">' + ikon('plus') + ' Buat QL</button></div>' +
+        '<button class="btn utama" data-aksi="baru">' + ikon('plus') + ' Buat Penawaran</button></div>' +
         '<div style="margin-bottom:12px">' + pilPil([['AKTIF', 'Aktif', n.AKTIF], ['Terkirim', 'Terkirim', n.Terkirim], ['Draft', 'Draft', n.Draft], ['Won', 'Won', n.Won], ['Jadwal Kontrak', 'Jadwal Kontrak', n['Jadwal Kontrak']], ['Lost', 'Lost', n.Lost], ['ALL', 'Semua', n.ALL]], s.status, 'status') + '</div>';
       html += UI.tabelBertahap(ctx, 'utama', saring, function (q) {
         var h = q.status === 'Terkirim' && q.nextAction ? selisihHari(q.nextAction) : null, a = [];
@@ -270,11 +271,13 @@ Router.daftar('ql', {
           if (q.status === 'Draft' || q.status === 'Terkirim') a.push('<button class="btn kecil merah" data-aksi="lost" data-id="' + q.id + '">Lost</button>');
           if (q.status === 'Won') a.push('<button class="btn kecil" data-aksi="deal" data-id="' + q.id + '">' + ikon('kunci') + ' Dokumen</button><button class="btn kecil ' + (q.basBerubah ? 'lembut' : '') + '" data-aksi="edit" data-id="' + q.id + '">' + (q.basBerubah ? '⚠️ Sesuaikan BAS' : ikon('edit')) + '</button>');
           if (q.status === 'Jadwal Kontrak') a.push('<button class="btn kecil hijau" data-aksi="po" data-id="' + q.id + '">Turun PO</button>');
-          if (q.status === 'Draft') a.push('<button class="btn kecil" data-aksi="edit" data-id="' + q.id + '">' + ikon('edit') + '</button>');
+          if (q.status === 'Draft') a.push(q.rabId ? '<button class="btn kecil lembut" data-aksi="rab" data-id="' + q.id + '">' + ikon('calc') + ' Buka RAB</button>' : '<button class="btn kecil" data-aksi="edit" data-id="' + q.id + '">' + ikon('edit') + '</button>');
+          else if (q.rabId) a.push('<button class="btn kecil" data-aksi="rab" data-id="' + q.id + '" title="Lihat rincian RAB">' + ikon('calc') + '</button>');
         }
         if (Sesi.hak('hapusQL')) a.push('<button class="btn kecil merah" data-aksi="hapus" data-id="' + q.id + '">' + ikon('hapus') + '</button>');
         return '<tr class="klik ' + (h !== null ? (h < 0 ? 'telat' : h === 0 ? 'hari-ini' : '') : '') + '" data-aksi="buka" data-id="' + q.id + '">' +
-          '<td><div class="mono tebal">' + esc(q.nomor) + '</div><div class="sub">' + tglId(q.tanggal) + '</div></td>' +
+          '<td><div class="mono tebal">' + esc(q.nomor) + '</div><div class="sub">' + tglId(q.tanggal) + (q.rabId ? ' <span class="lencana biru">' + (q.rabTipe === 'Tender' ? 'Tender' : 'RAB') + '</span>' : '') +
+          (q.rabId && q.status === 'Draft' && q.aprTier && q.aprStatus !== 'Disetujui' ? ' <span class="lencana ' + (q.aprTier === 2 ? 'merah' : 'kuning') + '">perlu approval</span>' : '') + '</div></td>' +
           '<td><div class="judul">' + esc(q.company) + '</div><div class="sub">' + esc([q.konsultan ? 'via ' + q.konsultan : '', q.lokasi].filter(Boolean).join(' · ')) + '</div></td>' +
           '<td data-l="Kategori"><span class="lencana">' + esc(q.kategori) + '</span></td>' +
           (sensor ? '' : '<td data-l="Nilai"><div class="tebal">' + (q.total ? rp(q.total) : '-') + '</div><div class="sub">' + (q.status === 'Won' ? 'Buku ' + namaBulanBuku(q.bulanBuku) : esc(q.statusPpn || '')) + '</div></td>') +
@@ -286,7 +289,8 @@ Router.daftar('ql', {
       pasangAlat(ctx, s);
       var cari = function (id) { return data.filter(function (q) { return q.id === id; })[0]; };
       ctx.on('click', 'tr[data-aksi="buka"]', function (tr, e) { if (e.target.closest('a,button')) return; QLAksi.detail(cari(tr.getAttribute('data-id'))); });
-      ctx.aksi('baru', function () { QLAksi.buat(); });
+      ctx.aksi('baru', function () { buatPenawaran(); });
+      ctx.aksi('rab', function (id) { var q = cari(id); if (q && q.rabId) Router.ke('rab', { ed: q.rabId }); });
       ctx.aksi('tinjau', function () { DokKunci.tinjau(); });
       ctx.aksi('kirim', function (id) { QLAksi.kirim(cari(id)); });
       ctx.aksi('fu', function (id) { QLAksi.followUp(cari(id)); });

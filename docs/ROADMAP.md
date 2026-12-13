@@ -18,7 +18,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - Kepada = konsultan; daftar end-user + kode cerobong; qty stack otomatis
   - item operasional bisa "Ditanggung Pelanggan"
   - termin dan back-to-back
-  - akhiran nomor QL opsional (mis. SAI-IMIP)
+  - tanpa akhiran nomor QL: nomor otomatis sudah cukup karena perusahaan tercatat di data penawaran (keputusan 13 Des)
   - saat Deal, tiap end-user tercatat sebagai Customer via konsultan
 - Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (potongan ≤ 10% dari harga standar → SPV/Manajer Sales; > 10% → Direktur; angka bisa diubah di Pengaturan). Potongan setelah terkirim = revisi + approval.
 - MANAGER_TEKNIS: mengisi HPP + data teknis master (metode, pelaksana, lab subkon); TIDAK melihat/mengisi harga jual, harga standar, nilai penawaran, margin.

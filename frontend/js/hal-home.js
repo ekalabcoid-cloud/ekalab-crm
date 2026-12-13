@@ -23,7 +23,7 @@ Router.daftar('home', {
         '<p>' + (total ? 'Ada <b>' + total + '</b> tindak lanjut yang menunggu hari ini. Mulai dari yang paling lama terlewat.' : 'Semua tindak lanjut sudah beres. Waktunya mencari prospek baru!') + '</p></div>';
 
       if (k.pending) html += '<div class="banner kuning" style="margin-top:16px">' + ikon('kunci') + '<div class="isi-penuh"><b>' + k.pending + ' permintaan buka kunci dokumen</b> menunggu keputusan Anda.</div><button class="btn kecil utama" data-aksi="tinjau-kunci">Tinjau</button></div>';
-      if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x. Buka menu Penawaran untuk mengunggah ulang.</div><a class="btn kecil" href="#/ql">Buka</a></div>';
+      if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x. Buka menu Penawaran untuk mengunggah ulang.</div><a class="btn kecil" href="#/rab">Buka</a></div>';
 
       if (typeof widgetRencana === 'function') html += widgetRencana(d.rencana);
       html += '<div class="baris antara" style="margin:22px 0 12px"><h3 style="margin:0;font-size:17px">' + ikon('alarm') + ' Pusat Tindak Lanjut</h3>' + filterSalesHtml(s.sales) + '</div>';

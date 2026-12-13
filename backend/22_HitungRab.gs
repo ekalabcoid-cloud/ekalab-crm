@@ -145,7 +145,7 @@ function hitungPenawaran_(q, m, cfg) {
   return {
     sections: sections,
     totals: { Subtotal: subtotal, Diskon: diskon, DPP: dpp, PPN: ppn, Total: total, PPh: pphN, PPh_Persen: pph * 100, Penerimaan_Bersih: pb, Material: material, Operasional: operasional,
-      Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
+      Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Ada_Biaya: adaBiaya, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
     approval: { tier: tier, approver: tier === 2 ? 'Direktur' : tier === 1 ? 'SPV / Manajer Sales' : '', alasan: alasan, potonganItem: potItem },
     rab: { material: rabMat, operasional: rabOps, lain: rabLain },
     warnings: warnings, hppKosong: hppKosong, unverified: unverified

@@ -5,10 +5,9 @@ var MENU = [
   { id: 'home', label: 'Home', grup: 'utama', ikon: 'home', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'aktivitas', label: 'Aktivitas Harian', grup: 'utama', ikon: 'list', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'leads', label: 'My Leads', grup: 'utama', ikon: 'users', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
-  { id: 'ql', label: 'Penawaran (QL)', grup: 'utama', ikon: 'file', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
+  { id: 'rab', label: 'Penawaran & RAB', grup: 'utama', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
   { id: 'customers', label: 'Customers', grup: 'utama', ikon: 'building', badge: 'WON', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
   { id: 'tracking', label: 'Tracking & Planner', grup: 'utama', ikon: 'flask', badge: 'LAB', fase: 2, peran: null },
-  { id: 'rab', label: 'Penawaran & RAB', grup: 'utama', ikon: 'calc', fase: 4, peran: ['SALES', 'SPV_SALES', 'SPV', 'KEPALA_CABANG', 'MANAGER_SALES', 'DIREKTUR', 'MANAGER_TEKNIS', 'FINANCE', 'ADMIN', 'SUPERADMIN'] },
   { id: 'executive', label: 'Executive Summary', grup: 'laporan', ikon: 'briefcase', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'] },
@@ -28,7 +27,7 @@ function menuUntuk_(user) {
 function halamanAwal_(user, menu) {
   var ids = menu.map(function (m) { return m.id; });
   if (ids.indexOf('home') > -1) return 'home';
-  if (ids.indexOf('ql') > -1 && punyaPeran_(user, ['ADMIN_INPUT'])) return 'ql';
+  if (ids.indexOf('rab') > -1 && punyaPeran_(user, ['ADMIN_INPUT'])) return 'rab';
   return 'tracking';
 }
 

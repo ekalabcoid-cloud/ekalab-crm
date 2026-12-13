@@ -61,7 +61,7 @@ const reg = relasi[0], parReg = M.regParam.filter(x => x[0] === reg).map(x => x[
 const std = parReg.reduce((s, id) => s + (M.parameter.find(p => p.ID_Parameter === id) || {}).Harga_Standar, 0);
 const paketCems = M.paket.find(p => p.ID_Paket === 'PJ-RCA');
 const quote = {
-  Nama_Pelanggan: 'PT Uji Rab Sejahtera', Kategori_CRM: '01', Status_PPN: 'Belum Termasuk PPN 11%', Perihal: 'Penawaran Harga Pengujian', Akhiran_Nomor: 'sai-imip',
+  Nama_Pelanggan: 'PT Uji Rab Sejahtera', Kategori_CRM: '01', Status_PPN: 'Belum Termasuk PPN 11%', Perihal: 'Penawaran Harga Pengujian',
   Nama_Konsultan: 'PT Konsultan Uji', lokasi: [{ company: 'PT End User A', stack: 'Boiler 1' }, { company: 'PT End User B', stack: 'Genset 2' }],
   sections: [{ kode: 'A', judul: 'Pengujian', items: [
     { Tipe: 'Pengujian', ID_Regulasi: reg, Deskripsi: 'Uji parameter', Qty: 2, Satuan_Qty: 'Titik', Frek: 1, Satuan_Frek: 'Kali', Harga_Satuan: std, params: parReg.map(id => ({ id })) },
@@ -76,7 +76,7 @@ let res = ukur('pen.simpan (baru)', () => S.post(ctx, 'pen.simpan', { quote }, t
 cek('pen.simpan ok', res.ok, res.error && res.error.message);
 const simpan = res.data;
 console.log('    ' + simpan.pesan + ' DPP=' + simpan.calc.totals.DPP + ' margin=' + simpan.calc.totals.Margin + ' tier=' + simpan.calc.totals.Tier);
-cek('nomor QL resmi + akhiran', /^QL\.01\.[A-Z]{3}\.\d{4}\.[IVX]+\.\d{4}\.SAI-IMIP$/.test(simpan.nomor), simpan.nomor);
+cek('nomor QL resmi otomatis', /^QL\.01\.[A-Z]{3}\.\d{4}\.[IVX]+\.\d{4}$/.test(simpan.nomor), simpan.nomor);
 cek('total klien = total server (seketika tanpa server)', cKlien.totals.DPP === simpan.calc.totals.DPP && cKlien.totals.Total === simpan.calc.totals.Total, cKlien.totals.DPP + ' vs ' + simpan.calc.totals.DPP);
 cek('item ditanggung pelanggan tidak menambah harga', simpan.calc.sections[0].items[2].Harga_Total === 0);
 cek('respons sales tanpa HPP', JSON.stringify(simpan.calc).indexOf('HPP_Satuan') < 0 && simpan.calc.totals.Laba === undefined);
@@ -122,8 +122,6 @@ if (lain) {
 }
 res = S.post(ctx, 'pen.simpan', { quote: Object.assign({}, quote, { Nama_Pelanggan: '' }) }, tS);
 cek('validasi: nama wajib', !res.ok && res.error.fields && res.error.fields.Nama_Pelanggan);
-res = S.post(ctx, 'pen.simpan', { quote: Object.assign({}, quote, { Akhiran_Nomor: 'ab/cd' }) }, tS);
-cek('validasi: akhiran nomor', !res.ok && res.error.fields && res.error.fields.Akhiran_Nomor);
 const qlRev = S.post(ctx, 'ql.list', {}, tA).data.find(x => x.rabId === rev.data.quote.ID_Draft);
 res = S.post(ctx, 'ql.hapus', { id: qlRev.id }, tA);
 cek('hapus QL ikut menghapus rincian RAB', res.ok && !v4.getSheetByName('Penawaran').data.some(x => x[0] === rev.data.quote.ID_Draft));

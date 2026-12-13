@@ -1,0 +1,455 @@
+/* PENAWARAN & RAB (Fase 4a) — daftar penawaran (QL lama + RAB) dan editor penawaran berbasis RAB.
+ * Total, potongan, dan approval dihitung SEKETIKA di peramban (hitung-rab.js = mesin yang sama dengan server).
+ * Margin untuk peran tanpa hak HPP diminta ke server di latar (tanpa menahan ketikan). */
+aksiBaca('rab.master pen.get pen.hitung');
+
+var TIPE_ITEM = { Pengujian: 'Pengujian', Paket: 'Paket jasa', Operasional: 'Operasional' };
+var SATUAN_UMUM = ['Titik', 'Sampel', 'Stack', 'Unit', 'Paket', 'Lokasi', 'Orang', 'Hari', 'Kali', 'Mobil', 'Alat', 'Lot', 'Ls'];
+
+function masterRab() {
+  // katalog jarang berubah: setelah menyimpan penawaran tidak perlu diambil ulang (cukup segarkan di latar bila > 10 menit)
+  var e = Data.c[Data.kunci('rab.master', {})];
+  if (e && e.d) { if (Date.now() - e.t > 600000) Data._jaringan('rab.master', {}, Data.kunci('rab.master', {}), true); return Promise.resolve(e.d); }
+  return Q('rab.master', {}, { ttl: 600000 });
+}
+function angkaDesimal(v) { var n = parseFloat(String(v === undefined || v === null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; }
+function persen(n) { return (Math.round((Number(n) || 0) * 100) / 100).toLocaleString('id-ID') + '%'; }
+
+/* ------------------------------------------------------------ editor */
+var Pen = {
+  E: null,                                    // { id, q, M, calc, srv, dirty, statusQL }
+  kunci: function (ed) { return 'rab_ed_' + ed; },
+  akar: function () { return (Router.ctx && Router.ctx.el) || document; },
+
+  baru: function (M, awal) {
+    awal = awal || {};
+    var kat = awal.Kategori_CRM || '01';
+    return { ID_Draft: '', Tipe_Penawaran: awal.Tipe_Penawaran || 'RAB', Kategori_CRM: kat, Nama_Pelanggan: awal.company || '', Lead_Cust_ID: awal.leadId || '', Nama_Konsultan: awal.konsultan || '',
+      Kepada_Yth: '', Alamat: '', Perihal: 'Penawaran Harga', Lokasi_Pekerjaan: '', Nomor_Tender: '', Deadline_Tender: '', Termin: SKEMA_BAYAR[0],
+      Status_PPN: STATUS_PPN[0][0], Diskon_Persen: 0, Diskon_Nominal: 0, lokasi: [], variabel: { masa_berlaku: (Sesi.boot.pengaturan && Sesi.boot.pengaturan.qlBerlaku) || 30, periode_sampling: '', lama_analisa: 14 },
+      ketentuan: Pen.ketentuanAwal(M, kat), biayaInternal: [], lain: [], sections: [{ kode: 'A', judul: 'Lingkup Pekerjaan', items: [] }] };
+  },
+  ketentuanAwal: function (M, kat) { return (M.ketentuan || []).filter(function (k) { return k.Default && (k.Kategori_CRM === 'ALL' || k.Kategori_CRM === kat); }).map(function (k) { return k.Teks; }); },
+
+  /* salinan bersih untuk mesin hitung / server */
+  bersih: function () {
+    var el = Router.ctx && Router.ctx.el, nm = el && $('[name=company]', el), ks = el && $('[name=konsultan]', el);
+    if (nm && !nm.disabled) Pen.E.q.Nama_Pelanggan = nm.value.trim();       // nilai dari daftar saran diisi tanpa event input
+    if (ks && !ks.disabled) Pen.E.q.Nama_Konsultan = ks.value.trim();
+    var q = JSON.parse(JSON.stringify(Pen.E.q));
+    q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it._manual; delete it._buka; }); });
+    if (!Pen.E.M.lihatHpp) { delete q.lain; delete q.biayaInternal; }
+    return q;
+  },
+  hitung: function () { var E = Pen.E; E.calc = hitungPenawaran_(Pen.bersih(), E.M, E.M.cfg); return E.calc; },
+
+  /* harga standar bawaan per item (dari master) */
+  hargaStd: function (it) {
+    var M = Pen.E.M;
+    if (it.Tipe === 'Pengujian') {
+      var peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
+      return (it.params || []).reduce(function (s, p) { return s + (p.dipilih === false ? 0 : ((peta[p.id] || {}).Harga_Standar || 0)); }, 0);
+    }
+    if (it.Tipe === 'Paket') { var pk = M.paket.filter(function (x) { return x.ID_Paket === it.ID_Paket; })[0]; return pk ? pk.Harga_Standar : 0; }
+    var k = M.komponen.filter(function (x) { return x.Kode === it.Kode_Komponen; })[0]; return k ? k.Harga_Jual_Standar : 0;
+  },
+  paramReg: function (reg) {
+    var M = Pen.E.M, peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
+    return M.regParam.filter(function (x) { return x[0] === reg; }).sort(function (a, b) { return a[2] - b[2]; }).map(function (x) { return { rel: x, p: peta[x[1]] }; }).filter(function (x) { return x.p; });
+  },
+
+  /* ---------- tampilan ---------- */
+  render: function (ctx) {
+    var ed = ctx.q.ed, tunggu = [masterRab()];
+    if (ed !== 'baru') tunggu.push(Q('pen.get', { id: ed }, { ttl: 600000 }));
+    return Promise.all(tunggu).then(function (h) {
+      if (ctx.basi()) return;
+      var M = h[0], simpan = HST[Pen.kunci(ed)];
+      if (simpan && simpan.dirty) Pen.E = simpan;                                      // suntingan yang belum disimpan tidak hilang saat halaman digambar ulang
+      else {
+        var awal = ed === 'baru' ? (HST.rab_awal || {}) : null;
+        Pen.E = HST[Pen.kunci(ed)] = { id: ed === 'baru' ? '' : ed, M: M, q: ed === 'baru' ? Pen.baru(M, awal) : h[1].quote, statusQL: ed === 'baru' ? 'Draft' : h[1].statusQL, srv: ed === 'baru' ? null : h[1].calc, dirty: false };
+        delete HST.rab_awal;
+      }
+      Pen.E.M = M;
+      Data.prefetch([['ql.saran', {}]]);
+      Pen.hitung();
+      ctx.el.innerHTML = Pen.html();
+      Pen.pasang(ctx);
+      Pen.segarkanRingkas();
+      if (!M.lihatHpp && Pen.E.q.sections.some(function (s) { return s.items.length; }) && !Pen.E.srv) Pen.mintaMargin();
+    });
+  },
+  terkunci: function () { return Pen.E.statusQL && Pen.E.statusQL !== 'Draft'; },
+
+  html: function () {
+    var E = Pen.E, q = E.q, M = E.M, kunci = Pen.terkunci();
+    var kepala = '<div class="ed-atas"><button class="btn" data-aksi="kembali">' + ikon('kiri') + ' Daftar</button><div class="isi-penuh"><div class="tebal" style="font-size:17px">' +
+      (q.Nomor_QL ? '<span class="mono">' + esc(q.Nomor_QL) + '</span>' : 'Penawaran baru') + '</div><div class="kecil redup" data-ed-status>' + Pen.teksStatus() + '</div></div>' +
+      (kunci ? '' : '<button class="btn utama" data-aksi="simpan">' + ikon('cek') + ' Simpan draft</button>') +
+      (q.QL_ID && E.statusQL === 'Draft' ? '<button class="btn hijau" data-aksi="kirim">' + ikon('unggah') + ' Kirim</button>' : '') + '</div>';
+    if (M.kosong) kepala += '<div class="kartu isi peringatan" style="margin-bottom:14px">Katalog layanan belum ada. Minta Superadmin menjalankan <b>migrasiRabSalin()</b> di Apps Script.</div>';
+    if (kunci) kepala += '<div class="kartu isi peringatan" style="margin-bottom:14px">Penawaran ini sudah berstatus <b>' + esc(E.statusQL) + '</b>. Isinya hanya bisa dilihat. Untuk mengubah harga atau item, buat revisi dari daftar penawaran.</div>';
+    var tipe = '<div class="pil" data-pil-ed="Tipe_Penawaran">' + [['RAB', 'Penawaran biasa'], ['Tender', 'Tender']].map(function (x) { return '<button type="button" data-nilai="' + x[0] + '" class="' + (q.Tipe_Penawaran === x[0] ? 'aktif' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    var pelanggan = '<div class="kartu isi"><div class="baris antara" style="margin-bottom:12px"><h3 class="ed-judul">1. Pelanggan</h3>' + tipe + '</div><div class="form">' +
+      UI.bidang('Nama perusahaan', UI.input('company', q.Nama_Pelanggan, { ph: 'Ketik nama perusahaan, mis. PT Artolite', attr: ' data-f="Nama_Pelanggan"' }) + '<div class="status-pt" data-status-pt></div>', { wajib: true, penuh: true }) +
+      UI.bidang('Kategori layanan', UI.pilih('kategori', KATEGORI_QL, q.Kategori_CRM, undefined, ' data-f="Kategori_CRM"')) +
+      UI.bidang('Via konsultan (opsional)', UI.input('konsultan', q.Nama_Konsultan, { ph: 'Kosongkan bila langsung ke klien', attr: ' data-f="Nama_Konsultan"' })) +
+      UI.bidang('Kepada Yth.', UI.input('kepada', q.Kepada_Yth, { ph: 'Mis. Bapak Budi (Manajer HSE)', attr: ' data-f="Kepada_Yth"' })) +
+      UI.bidang('Perihal', UI.input('perihal', q.Perihal, { attr: ' data-f="Perihal"' })) +
+      UI.bidang('Alamat', UI.input('alamat', q.Alamat, { attr: ' data-f="Alamat"' }), { penuh: true }) +
+      UI.bidang('Lokasi pekerjaan', UI.input('lokasiKerja', q.Lokasi_Pekerjaan, { ph: 'Mis. Morowali, Sulawesi Tengah', attr: ' data-f="Lokasi_Pekerjaan"' })) +
+      '<div class="penuh ed-tender"' + (q.Tipe_Penawaran === 'Tender' ? '' : ' hidden') + '><div class="form">' +
+        UI.bidang('Nomor tender / paket', UI.input('noTender', q.Nomor_Tender, { attr: ' data-f="Nomor_Tender"' })) +
+        UI.bidang('Batas waktu pemasukan', UI.input('deadline', q.Deadline_Tender, { tipe: 'date', attr: ' data-f="Deadline_Tender"' })) + '</div></div>' +
+      '</div></div>';
+    var lokasi = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">2. End-user / cerobong <span class="redup kecil">(opsional, untuk pekerjaan via konsultan atau banyak cerobong)</span></h3>' +
+      (kunci ? '' : '<button class="btn kecil" data-aksi="tempel-lokasi">Tempel daftar</button>') + '</div><div data-lokasi>' + Pen.htmlLokasi() + '</div></div>';
+    var items = '<div class="kartu isi"><div class="baris antara" style="margin-bottom:6px"><h3 class="ed-judul">3. Item pekerjaan</h3>' +
+      (kunci ? '' : '<button class="btn kecil" data-aksi="tambah-bagian">' + ikon('plus') + ' Bagian</button>') + '</div><div data-items>' + Pen.htmlItems() + '</div></div>';
+    var harga = '<div class="kartu isi"><h3 class="ed-judul">4. Harga, pajak & pembayaran</h3><div class="form">' +
+      UI.bidang('Status PPN', UI.pilih('ppn', STATUS_PPN, q.Status_PPN, undefined, ' data-f="Status_PPN"')) +
+      UI.bidang('Termin pembayaran', UI.input('termin', q.Termin, { attr: ' data-f="Termin" list="daftar-termin"' }) + '<datalist id="daftar-termin">' + SKEMA_BAYAR.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>') +
+      UI.bidang('Diskon (%)', UI.input('diskonP', q.Diskon_Persen || '', { tipe: 'number', attr: ' step="0.01" min="0" max="100" data-f="Diskon_Persen"' }), { bantu: 'Diskon ikut dihitung sebagai potongan dari harga standar.' }) +
+      UI.bidang('atau diskon nominal (Rp)', '<input class="in" name="diskonN" inputmode="numeric" data-rupiah data-f="Diskon_Nominal" value="' + (q.Diskon_Nominal ? Math.round(q.Diskon_Nominal).toLocaleString('id-ID') : '') + '" placeholder="0">') +
+      (M.lihatHpp ? UI.bidang('PPh di RAB (%)', UI.input('pph', q.PPh_Persen === undefined || q.PPh_Persen === '' ? '' : q.PPh_Persen, { tipe: 'number', attr: ' step="0.01" data-f="PPh_Persen" placeholder="' + M.cfg.PPH_PERSEN + '"' })) : '') +
+      '</div></div>';
+    var ket = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">5. Ketentuan</h3>' + (kunci ? '' : '<div class="baris"><button class="btn kecil" data-aksi="ket-katalog">Muat dari katalog</button><button class="btn kecil" data-aksi="ket-tambah">' + ikon('plus') + ' Ketentuan</button></div>') + '</div>' +
+      '<div class="form" style="margin:10px 0">' +
+      UI.bidang('Masa berlaku (hari)', UI.input('vMasa', q.variabel.masa_berlaku, { tipe: 'number', attr: ' data-v="masa_berlaku"' })) +
+      UI.bidang('Periode sampling', UI.input('vPeriode', q.variabel.periode_sampling, { ph: 'Mis. Semester I 2027', attr: ' data-v="periode_sampling"' })) +
+      UI.bidang('Lama analisa (hari kerja)', UI.input('vLama', q.variabel.lama_analisa, { tipe: 'number', attr: ' data-v="lama_analisa"' })) +
+      '<div class="bantu penuh">Tulisan seperti {masa_berlaku}, {periode_sampling}, {lama_analisa}, {termin}, {rekening} otomatis diganti saat dokumen dibuat.</div></div>' +
+      '<div data-ket>' + Pen.htmlKetentuan() + '</div></div>';
+    var internal = M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
+    return kepala + '<div class="ed-kisi"><div class="ed-kolom' + (kunci ? ' ed-baca' : '') + '">' + pelanggan + lokasi + items + harga + ket + internal + '</div><aside class="ed-ringkas kartu isi" data-ringkas></aside></div>';
+  },
+  teksStatus: function () {
+    var E = Pen.E, s = [];
+    s.push(E.q.Tipe_Penawaran === 'Tender' ? 'Tender' : 'Penawaran');
+    s.push(E.statusQL || 'Draft');
+    if (E.q.Sales_Nama) s.push(esc(E.q.Sales_Nama));
+    return s.join(' · ') + (E.dirty ? ' · <span style="color:var(--kuning)">ada perubahan belum disimpan</span>' : (E.q.ID_Draft ? ' · tersimpan' : ''));
+  },
+  htmlLokasi: function () {
+    var L = Pen.E.q.lokasi, kunci = Pen.terkunci();
+    if (!L.length) return '<div class="kecil redup" style="margin-top:6px">Belum ada. Tambahkan bila penawaran mencakup beberapa perusahaan atau cerobong (mis. pekerjaan dari konsultan). Saat Deal, tiap end-user otomatis tercatat sebagai Customer via konsultan.</div>' +
+      (kunci ? '' : '<button class="btn kecil" style="margin-top:8px" data-aksi="tambah-lokasi">' + ikon('plus') + ' End-user</button>');
+    return '<table class="tb ed-tb"><thead><tr><th style="width:36px">#</th><th>Perusahaan end-user</th><th>Kode / nama cerobong</th><th></th></tr></thead><tbody>' + L.map(function (l, i) {
+      return '<tr><td class="redup">' + (i + 1) + '</td><td><input class="in" data-lok="' + i + '" data-k="company" value="' + esc(l.company) + '" placeholder="PT ..."></td>' +
+        '<td><input class="in" data-lok="' + i + '" data-k="stack" value="' + esc(l.stack) + '" placeholder="Mis. Boiler 1 / S-03"></td>' +
+        '<td>' + (kunci ? '' : '<button class="btn kecil merah" data-aksi="hapus-lokasi" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</td></tr>';
+    }).join('') + '</tbody></table><div class="baris" style="margin-top:8px">' + (kunci ? '' : '<button class="btn kecil" data-aksi="tambah-lokasi">' + ikon('plus') + ' End-user</button>') +
+      '<span class="kecil redup">' + L.length + ' lokasi/cerobong. Item bersatuan Stack otomatis memakai jumlah ini.</span></div>';
+  },
+  htmlItems: function () {
+    var q = Pen.E.q, kunci = Pen.terkunci();
+    return q.sections.map(function (s, si) {
+      return '<div class="ed-bagian"><div class="baris" style="margin:12px 0 8px"><span class="lencana biru">' + esc(s.kode) + '</span><input class="in isi-penuh" data-bag="' + si + '" value="' + esc(s.judul) + '" placeholder="Judul bagian">' +
+        (q.sections.length > 1 && !kunci ? '<button class="btn kecil merah" data-aksi="hapus-bagian" data-id="' + si + '">' + ikon('hapus') + '</button>' : '') + '</div>' +
+        s.items.map(function (it, ii) { return Pen.htmlItem(it, si, ii); }).join('') +
+        (s.items.length ? '' : '<div class="kecil redup" style="padding:6px 2px">Belum ada item di bagian ini.</div>') +
+        (kunci ? '' : '<div class="baris" style="margin-top:8px">' + Object.keys(TIPE_ITEM).map(function (t) { return '<button class="btn kecil lembut" data-aksi="tambah-item" data-id="' + si + ':' + t + '">' + ikon('plus') + ' ' + TIPE_ITEM[t] + '</button>'; }).join('') + '</div>') +
+        '</div>';
+    }).join('');
+  },
+  htmlItem: function (it, si, ii) {
+    var M = Pen.E.M, k = si + '.' + ii, pilihUtama = '';
+    if (it.Tipe === 'Pengujian') {
+      var regs = M.regulasi.filter(function (r) { return !it.Kode_Matriks || r.Kode_Matriks === it.Kode_Matriks; });
+      pilihUtama = '<select class="in" data-it="' + k + '" data-k="Kode_Matriks">' + UI.pilihan(M.matriks.map(function (m) { return [m.Kode_Matriks, m.Nama_Matriks]; }), it.Kode_Matriks, '-- Matriks --') + '</select>' +
+        '<select class="in" data-it="' + k + '" data-k="ID_Regulasi">' + UI.pilihan(regs.map(function (r) { return [r.ID_Regulasi, r.Nama_Sheet_LHU || r.Judul_Regulasi]; }), it.ID_Regulasi, '-- Regulasi / baku mutu --') + '</select>';
+    } else if (it.Tipe === 'Paket') {
+      pilihUtama = '<select class="in" data-it="' + k + '" data-k="ID_Paket">' + UI.pilihan(M.paket.map(function (p) { return [p.ID_Paket, p.Nama_Paket]; }), it.ID_Paket, '-- Paket jasa --') + '</select>';
+    } else {
+      pilihUtama = '<select class="in" data-it="' + k + '" data-k="Kode_Komponen">' + UI.pilihan(M.komponen.filter(function (x) { return x.Kelompok !== 'Lain-lain'; }).map(function (x) { return [x.Kode, x.Nama]; }), it.Kode_Komponen, '-- Komponen --') + '</select>' +
+        '<label class="cek kecil"><input type="checkbox" data-it="' + k + '" data-k="Ditanggung"' + (it.Ditanggung ? ' checked' : '') + '> Ditanggung pelanggan</label>';
+    }
+    var sat = function (nama, v) { return '<input class="in" data-it="' + k + '" data-k="' + nama + '" value="' + esc(v || '') + '" list="daftar-satuan" placeholder="Satuan">'; };
+    var params = '';
+    if (it.Tipe === 'Pengujian' && it.ID_Regulasi) {
+      var daftar = Pen.paramReg(it.ID_Regulasi), dipilih = {}; (it.params || []).forEach(function (p) { if (p.dipilih !== false) dipilih[p.id] = 1; });
+      var n = daftar.filter(function (x) { return dipilih[x.p.ID_Parameter]; }).length;
+      params = '<details class="ed-param"' + (it._buka ? ' open' : '') + ' data-buka="' + k + '"><summary>Parameter: <b>' + n + '</b> dari ' + daftar.length + ' dipilih</summary>' +
+        '<div class="baris" style="margin:8px 0"><button class="btn kecil" data-aksi="param-semua" data-id="' + k + '">Pilih semua</button><button class="btn kecil" data-aksi="param-wajib" data-id="' + k + '">Wajib saja</button></div><div class="param-daftar">' +
+        daftar.map(function (x) {
+          var p = x.p; return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b>' +
+            (x.rel[5] === 'Y' ? ' <span class="lencana kuning">wajib</span>' : '') + '<small>' + esc([p.Satuan, x.rel[4] ? 'BM ' + x.rel[4] : '', p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + (p.Harga_Standar ? rp(p.Harga_Standar) : '-') + '</span></label>';
+        }).join('') + '</div></details>';
+    }
+    return '<div class="item-rab" data-item="' + k + '"><div class="item-kepala"><span class="lencana">' + TIPE_ITEM[it.Tipe] + '</span>' + pilihUtama +
+      '<button class="btn kecil merah" data-aksi="hapus-item" data-id="' + k + '" title="Hapus item">' + ikon('hapus') + '</button></div>' +
+      '<div class="item-isi"><div class="item-desk"><input class="in" data-it="' + k + '" data-k="Deskripsi" value="' + esc(it.Deskripsi) + '" placeholder="Uraian pekerjaan"><input class="in" data-it="' + k + '" data-k="Lokasi_Titik" value="' + esc(it.Lokasi_Titik) + '" placeholder="Lokasi / titik (opsional)"></div>' +
+      '<div class="item-angka"><div><label>Qty</label><input class="in" type="number" step="any" min="0" data-it="' + k + '" data-k="Qty" value="' + esc(it.Qty) + '"></div><div><label>Satuan</label>' + sat('Satuan_Qty', it.Satuan_Qty) + '</div>' +
+      '<div><label>Frek</label><input class="in" type="number" step="any" min="0" data-it="' + k + '" data-k="Frek" value="' + esc(it.Frek) + '"></div><div><label>Satuan</label>' + sat('Satuan_Frek', it.Satuan_Frek) + '</div>' +
+      '<div class="harga"><label>Harga satuan</label><input class="in" inputmode="numeric" data-rupiah data-it="' + k + '" data-k="Harga_Satuan" value="' + (it.Harga_Satuan ? Math.round(it.Harga_Satuan).toLocaleString('id-ID') : '') + '" placeholder="0"></div>' +
+      '<div class="harga"><label>Jumlah</label><div class="in statis tebal" data-total="' + k + '">-</div></div></div>' +
+      '<div class="item-info kecil" data-info="' + k + '"></div></div>' + params + '</div>';
+  },
+  htmlKetentuan: function () {
+    var K = Pen.E.q.ketentuan, kunci = Pen.terkunci();
+    if (!K.length) return '<div class="kecil redup">Belum ada ketentuan.</div>';
+    return K.map(function (t, i) { return '<div class="baris ed-ket"><span class="redup tebal">' + (i + 1) + '.</span><textarea class="in isi-penuh" rows="' + Math.min(4, Math.max(1, Math.ceil(String(t).length / 90))) + '" data-ket="' + i + '">' + esc(t) + '</textarea>' +
+      (kunci ? '' : '<button class="btn kecil merah" data-aksi="ket-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</div>'; }).join('');
+  },
+  htmlInternal: function () {
+    var q = Pen.E.q, M = Pen.E.M, kunci = Pen.terkunci(), fee = M.komponen.filter(function (k) { return k.Kelompok === 'Lain-lain'; });
+    var bi = '<label class="kecil redup tebal">Biaya operasional tambahan (manual)</label><table class="tb ed-tb"><thead><tr><th>Uraian</th><th>Vol</th><th>Stn</th><th>Qty</th><th>Stn</th><th>Harga satuan</th><th></th></tr></thead><tbody>' +
+      q.biayaInternal.map(function (b, i) {
+        var f = function (kk, tipe) { return '<td><input class="in" data-bi="' + i + '" data-k="' + kk + '" ' + (tipe === 'rp' ? 'inputmode="numeric" data-rupiah value="' + (b[kk] ? Math.round(b[kk]).toLocaleString('id-ID') : '') + '"' : (tipe === 'n' ? 'type="number" step="any" ' : '') + 'value="' + esc(b[kk] === undefined ? '' : b[kk]) + '"') + '></td>'; };
+        return '<tr>' + f('Uraian') + f('Vol', 'n') + f('Stn') + f('Qty', 'n') + f('Stn2') + f('Harga_Satuan', 'rp') + '<td>' + (kunci ? '' : '<button class="btn kecil merah" data-aksi="bi-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</td></tr>';
+      }).join('') + '</tbody></table>' + (kunci ? '' : '<button class="btn kecil" style="margin:6px 0 14px" data-aksi="bi-tambah">' + ikon('plus') + ' Baris biaya</button>');
+    var ln = '<label class="kecil redup tebal">Fee & biaya lain-lain</label><table class="tb ed-tb"><thead><tr><th>Uraian</th><th>Tipe</th><th>Nilai</th><th></th></tr></thead><tbody>' +
+      q.lain.map(function (l, i) {
+        return '<tr><td><input class="in" data-ln="' + i + '" data-k="Uraian" value="' + esc(l.Uraian) + '" list="daftar-fee"></td><td><select class="in" data-ln="' + i + '" data-k="Tipe">' + UI.pilihan([['Persen', '% dari penerimaan bersih'], ['Nominal', 'Nominal (Rp)']], l.Tipe) + '</select></td>' +
+          '<td><input class="in" type="number" step="any" data-ln="' + i + '" data-k="Nilai" value="' + esc(l.Nilai) + '"></td><td>' + (kunci ? '' : '<button class="btn kecil merah" data-aksi="ln-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</td></tr>';
+      }).join('') + '</tbody></table><datalist id="daftar-fee">' + fee.map(function (k) { return '<option value="' + esc(k.Nama) + '">'; }).join('') + '</datalist>' +
+      (kunci ? '' : '<button class="btn kecil" style="margin-top:6px" data-aksi="ln-tambah">' + ikon('plus') + ' Fee</button>');
+    return bi + ln;
+  },
+
+  /* ---------- ringkasan & angka per item (diperbarui tanpa menggambar ulang form) ---------- */
+  segarkanRingkas: function () {
+    var E = Pen.E, c = E.calc, t = c.totals, M = E.M, el = $('[data-ringkas]', Pen.akar());
+    if (!el) return;
+    c.sections.forEach(function (s, si) { s.items.forEach(function (it, ii) {
+      var k = si + '.' + ii, tot = $('[data-total="' + k + '"]', Pen.akar()), inf = $('[data-info="' + k + '"]', Pen.akar());
+      if (tot) tot.textContent = it.Ditanggung ? 'Ditanggung pelanggan' : rp(it.Harga_Total);
+      if (inf) {
+        var b = [];
+        if (it.Harga_Standar) b.push('Harga standar ' + rp(it.Harga_Standar));
+        if (it.Potongan_Persen > 0) b.push('<span class="lencana ' + (it.Potongan_Persen > M.cfg.POTONGAN_SPV_MAKS ? 'merah' : 'kuning') + '">potongan ' + persen(it.Potongan_Persen) + '</span>');
+        if (M.lihatHpp && it.HPP_Satuan !== undefined) b.push('HPP ' + rp(it.HPP_Satuan) + (it.Margin_Item_Persen !== '' ? ' · margin ' + persen(it.Margin_Item_Persen) : ''));
+        if (it.Harga_Batas_Bawah) b.push('batas bawah ' + rp(it.Harga_Batas_Bawah));
+        inf.innerHTML = b.join(' · ');
+      }
+    }); });
+    var srv = E.srv && E.srv.totals, margin = M.lihatHpp ? t.Margin : (srv ? srv.Margin : null), tierM = M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
+    var tier = Math.max(t.Tier_Potongan, tierM || 0), baris = function (l, v, kelas) { return '<div class="baris antara ' + (kelas || '') + '"><span>' + l + '</span><span>' + v + '</span></div>'; };
+    var h = '<h3 class="ed-judul">Ringkasan</h3>' + baris('Subtotal', rp(t.Subtotal)) + (t.Diskon ? baris('Diskon', '− ' + rp(t.Diskon)) : '') + baris('DPP', rp(t.DPP), 'tebal') +
+      baris('PPN', rp(t.PPN)) + '<div class="ed-total">' + baris('Total', rp(t.Total)) + '</div>';
+    if (margin !== null) {
+      var adaBiaya = M.lihatHpp ? t.Ada_Biaya : srv.Ada_Biaya;
+      h += '<div class="ed-sekat"></div>' + baris('Margin', !t.DPP ? '<span class="redup">-</span>' : adaBiaya ? '<b style="color:' + (margin >= M.cfg.MARGIN_MIN ? 'var(--hijau)' : margin >= M.cfg.MARGIN_TIER2 ? 'var(--kuning)' : 'var(--merah)') + '">' + persen(margin) + '</b>' : '<span class="redup">HPP belum ada</span>');
+      if (M.lihatHpp) h += baris('Penerimaan bersih', rp(t.Penerimaan_Bersih), 'kecil redup') + baris('Biaya (HPP + operasional + fee)', rp(t.Pengeluaran), 'kecil redup') + baris('Laba', rp(t.Laba), 'kecil');
+    } else if (!M.lihatHpp && E.q.sections.some(function (s) { return s.items.length; })) h += '<div class="ed-sekat"></div>' + baris('Margin', '<span class="redup">menghitung…</span>');
+    h += '<div class="ed-sekat"></div>';
+    if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Tidak perlu approval</div>';
+    else {
+      var alasan = [];
+      if (t.Tier_Potongan) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
+      if (tierM) alasan.push('Margin di bawah ' + (tierM === 2 ? M.cfg.MARGIN_TIER2 : M.cfg.MARGIN_MIN) + '%');
+      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' +
+        '<div class="kecil redup" style="margin-top:6px">Batas: potongan sampai ' + M.cfg.POTONGAN_SPV_MAKS + '% cukup SPV/Manajer, di atasnya Direktur. Pengajuan approval aktif di tahap berikutnya.</div>';
+    }
+    var peringatan = (M.lihatHpp ? c.warnings : c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; }));
+    if (peringatan.length) h += '<div class="ed-sekat"></div>' + peringatan.map(function (w) { return '<div class="kecil" style="color:var(--kuning);margin-bottom:4px">⚠ ' + esc(w) + '</div>'; }).join('');
+    var nItem = E.q.sections.reduce(function (s, x) { return s + x.items.length; }, 0);
+    h += '<div class="kecil redup" style="margin-top:10px">' + nItem + ' item · ' + E.q.lokasi.length + ' end-user</div>';
+    el.innerHTML = h;
+    var stEl = $('[data-ed-status]', Pen.akar()); if (stEl) stEl.innerHTML = Pen.teksStatus();
+  },
+  mintaMargin: debounce(function () {
+    var E = Pen.E; if (!E || E.M.lihatHpp) return;
+    var kirim = Pen.bersih(), cap = hashData(kirim);
+    API.panggil('pen.hitung', { quote: kirim }, { diam: true }).then(function (r) { if (Pen.E === E && hashData(Pen.bersih()) === cap) { E.srv = r; Pen.segarkanRingkas(); } }).catch(function () { });
+  }, 900),
+  ubah: function (opsi) {
+    var E = Pen.E; E.dirty = true; if (!E.M.lihatHpp) E.srv = null;
+    Pen.hitung(); Pen.segarkanRingkas(); if (!E.M.lihatHpp) Pen.mintaMargin();
+    if (opsi && opsi.items) { var a = $('[data-items]', Pen.akar()); if (a) { a.innerHTML = Pen.htmlItems(); Pen.segarkanRingkas(); } }
+  },
+  item: function (k) { var p = String(k).split('.'); return Pen.E.q.sections[+p[0]].items[+p[1]]; },
+  jumlahStack: function () { return Math.max(1, Pen.E.q.lokasi.filter(function (l) { return l.company; }).length); },
+  setDefaultItem: function (it) {
+    var M = Pen.E.M;
+    if (it.Tipe === 'Pengujian') {
+      var mt = M.matriks.filter(function (m) { return m.Kode_Matriks === it.Kode_Matriks; })[0], rg = M.regulasi.filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0];
+      if (!it._manualDesk) it.Deskripsi = [mt ? mt.Nama_Matriks : '', rg ? (rg.Nama_Sheet_LHU || '') : ''].filter(Boolean).join(' — ');
+      if (mt && !it.Satuan_Qty) it.Satuan_Qty = mt.Satuan_Default || 'Titik';
+    } else if (it.Tipe === 'Paket') {
+      var pk = M.paket.filter(function (p) { return p.ID_Paket === it.ID_Paket; })[0];
+      if (pk) { if (!it._manualDesk) it.Deskripsi = pk.Nama_Paket; it.Satuan_Qty = pk.Satuan || it.Satuan_Qty; if (/stack/i.test(pk.Satuan || '') && Pen.E.q.lokasi.length) it.Qty = Pen.jumlahStack(); }
+    } else {
+      var km = M.komponen.filter(function (x) { return x.Kode === it.Kode_Komponen; })[0];
+      if (km) { if (!it._manualDesk) it.Deskripsi = km.Nama; it.Satuan_Qty = km.Satuan_1 || it.Satuan_Qty; it.Satuan_Frek = km.Satuan_2 || it.Satuan_Frek; }
+    }
+    if (!it._manual) it.Harga_Satuan = Pen.hargaStd(it);
+  },
+
+  /* ---------- perilaku ---------- */
+  pasang: function (ctx) {
+    var E = Pen.E, q = E.q, el = ctx.el;
+    if (!$('#daftar-satuan')) document.body.insertAdjacentHTML('beforeend', '<datalist id="daftar-satuan">' + SATUAN_UMUM.map(function (s) { return '<option value="' + s + '">'; }).join('') + '</datalist>');
+    if (Pen.terkunci()) { $$('.ed-kolom input, .ed-kolom select, .ed-kolom textarea', el).forEach(function (x) { x.disabled = true; }); }
+    else pasangSaranQL(el, {});
+    var nama = $('[name=company]', el), kons = $('[name=konsultan]', el);
+    // kolom kepala
+    ctx.on('input', '[data-f]', function (inp) {
+      var k = inp.getAttribute('data-f'), v = inp.hasAttribute('data-rupiah') ? angka(inp.value) : inp.type === 'number' ? angkaDesimal(inp.value) : inp.value;
+      if (inp.hasAttribute('data-rupiah')) inp.value = v ? v.toLocaleString('id-ID') : '';
+      if (k === 'PPh_Persen' && inp.value === '') v = '';
+      q[k] = v;
+      if (k === 'Diskon_Persen' && v) { q.Diskon_Nominal = 0; var dn = $('[data-f=Diskon_Nominal]', el); if (dn) dn.value = ''; }
+      if (k === 'Diskon_Nominal' && v) { q.Diskon_Persen = 0; var dp = $('[data-f=Diskon_Persen]', el); if (dp) dp.value = ''; }
+      if (k === 'Nama_Konsultan' && !q.Kepada_Yth) { /* biarkan kosong: PDF memakai konsultan bila Kepada kosong */ }
+      Pen.ubah();
+    });
+    ctx.on('change', 'select[data-f]', function (s) {
+      q[s.getAttribute('data-f')] = s.value;
+      if (s.getAttribute('data-f') === 'Kategori_CRM' && !q.ketentuan.length) { q.ketentuan = Pen.ketentuanAwal(E.M, s.value); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); }
+      Pen.ubah();
+    });
+    if (nama) nama.addEventListener('change', function () { q.Nama_Pelanggan = nama.value.trim(); Pen.ubah(); });
+    if (kons) kons.addEventListener('change', function () { q.Nama_Konsultan = kons.value.trim(); Pen.ubah(); });
+    ctx.on('click', '[data-pil-ed] button', function (b) {
+      q.Tipe_Penawaran = b.getAttribute('data-nilai');
+      $$('[data-pil-ed] button', el).forEach(function (x) { x.classList.toggle('aktif', x === b); });
+      $('.ed-tender', el).hidden = q.Tipe_Penawaran !== 'Tender'; Pen.ubah();
+    });
+    ctx.on('input', '[data-v]', function (inp) { q.variabel[inp.getAttribute('data-v')] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
+    // lokasi / end-user
+    ctx.on('input', '[data-lok]', function (inp) { q.lokasi[+inp.getAttribute('data-lok')][inp.getAttribute('data-k')] = inp.value; Pen.ubah(); });
+    var gambarLokasi = function () { $('[data-lokasi]', el).innerHTML = Pen.htmlLokasi(); Pen.ubah(); };
+    ctx.aksi('tambah-lokasi', function () { q.lokasi.push({ company: q.lokasi.length ? q.lokasi[q.lokasi.length - 1].company : '', stack: '' }); gambarLokasi(); var x = $$('[data-lok][data-k=stack]', el).pop(); if (x) x.focus(); });
+    ctx.aksi('hapus-lokasi', function (i) { q.lokasi.splice(+i, 1); gambarLokasi(); });
+    ctx.aksi('tempel-lokasi', function () {
+      UI.modal({ judul: 'Tempel daftar end-user / cerobong', isi: '<p class="redup" style="margin-top:0">Satu baris per cerobong. Format: <b>Nama perusahaan (kode cerobong)</b>. Bisa disalin dari Excel atau PO.</p>' +
+        UI.area('daftar', '', { ph: 'PT Indonesia Morowali (S-01)\nPT Indonesia Morowali (S-02)\nPT Huadi Nickel (Boiler 3)', baris: 8 }),
+        tombol: [{ label: 'Batal' }, { label: 'Tambahkan', kelas: 'utama', aksi: function (m) {
+          String($('[name=daftar]', m.el).value).split(/\r?\n/).forEach(function (ln) {
+            ln = ln.replace(/\t+/g, ' ').trim(); if (!ln) return;
+            var mm = ln.match(/^(.*?)\s*\(([^()]+)\)\s*$/); q.lokasi.push(mm ? { company: mm[1].trim(), stack: mm[2].trim() } : { company: ln, stack: '' });
+          });
+          m.tutup(); gambarLokasi();
+        } }] });
+    });
+    // bagian & item
+    ctx.on('input', '[data-bag]', function (inp) { q.sections[+inp.getAttribute('data-bag')].judul = inp.value; E.dirty = true; Pen.segarkanRingkas(); });
+    ctx.aksi('tambah-bagian', function () { q.sections.push({ kode: String.fromCharCode(65 + q.sections.length), judul: '', items: [] }); Pen.ubah({ items: true }); });
+    ctx.aksi('hapus-bagian', function (si) {
+      var s = q.sections[+si];
+      var jalan = function () { q.sections.splice(+si, 1); q.sections.forEach(function (x, i) { x.kode = String.fromCharCode(65 + i); }); Pen.ubah({ items: true }); };
+      if (s.items.length) UI.konfirmasi('Hapus bagian ' + s.kode + ' beserta ' + s.items.length + ' item?', { bahaya: true, label: 'Hapus' }).then(function (y) { if (y) jalan(); }); else jalan();
+    });
+    ctx.aksi('tambah-item', function (id) {
+      var p = id.split(':'), s = q.sections[+p[0]], it = { Tipe: p[1], Qty: 1, Frek: 1, Satuan_Qty: p[1] === 'Paket' ? 'Paket' : '', Satuan_Frek: 'Kali', Harga_Satuan: 0, params: [], Deskripsi: '', Lokasi_Titik: '', _buka: true };
+      if (p[1] === 'Pengujian' && E.M.matriks.length === 1) it.Kode_Matriks = E.M.matriks[0].Kode_Matriks;
+      s.items.push(it); Pen.ubah({ items: true });
+      var baru = $('[data-item="' + p[0] + '.' + (s.items.length - 1) + '"] select', el); if (baru) baru.focus();
+    });
+    ctx.aksi('hapus-item', function (k) { var p = k.split('.'); q.sections[+p[0]].items.splice(+p[1], 1); Pen.ubah({ items: true }); });
+    ctx.on('change', 'select[data-it], input[type=checkbox][data-it]', function (inp) {
+      var it = Pen.item(inp.getAttribute('data-it')), k = inp.getAttribute('data-k');
+      if (inp.type === 'checkbox') { it[k] = inp.checked; Pen.ubah(); return; }
+      it[k] = inp.value;
+      if (k === 'Kode_Matriks') { it.ID_Regulasi = ''; it.params = []; }
+      if (k === 'ID_Regulasi') {
+        var daftar = Pen.paramReg(it.ID_Regulasi), adaWajib = daftar.some(function (x) { return x.rel[5] === 'Y'; });
+        it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !adaWajib || x.rel[5] === 'Y' }; });
+        it._buka = true;
+        var rg = E.M.regulasi.filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0]; if (rg && !it.Kode_Matriks) it.Kode_Matriks = rg.Kode_Matriks;
+      }
+      Pen.setDefaultItem(it); Pen.ubah({ items: true });
+    });
+    ctx.on('input', 'input[data-it]:not([type=checkbox])', function (inp) {
+      var it = Pen.item(inp.getAttribute('data-it')), k = inp.getAttribute('data-k');
+      if (k === 'Harga_Satuan') { var n = angka(inp.value); inp.value = n ? n.toLocaleString('id-ID') : ''; it.Harga_Satuan = n; it._manual = true; }
+      else if (k === 'Qty' || k === 'Frek') it[k] = angkaDesimal(inp.value);
+      else { it[k] = inp.value; if (k === 'Deskripsi') it._manualDesk = true; }
+      Pen.ubah();
+    });
+    ctx.on('change', 'input[data-param]', function (cb) {
+      var it = Pen.item(cb.getAttribute('data-param')), id = cb.value;
+      (it.params || []).forEach(function (p) { if (p.id === id) p.dipilih = cb.checked; });
+      Pen.setDefaultItem(it); Pen.ubah();
+      var hs = $('[data-it="' + cb.getAttribute('data-param') + '"][data-k=Harga_Satuan]', el); if (hs && !it._manual) hs.value = it.Harga_Satuan ? it.Harga_Satuan.toLocaleString('id-ID') : '';
+      var sm = cb.closest('details').querySelector('summary b'); if (sm) sm.textContent = it.params.filter(function (p) { return p.dipilih !== false; }).length;
+    });
+    el.addEventListener('toggle', function (e) { var d = e.target; if (d.matches && d.matches('details[data-buka]')) { var it = Pen.item(d.getAttribute('data-buka')); if (it) it._buka = d.open; } }, true);
+    var pilihParam = function (k, wajibSaja) {
+      var it = Pen.item(k), daftar = Pen.paramReg(it.ID_Regulasi), wajib = {}; daftar.forEach(function (x) { if (x.rel[5] === 'Y') wajib[x.p.ID_Parameter] = 1; });
+      it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !wajibSaja || !!wajib[x.p.ID_Parameter] }; });
+      it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
+    };
+    ctx.aksi('param-semua', function (k) { pilihParam(k, false); });
+    ctx.aksi('param-wajib', function (k) { pilihParam(k, true); });
+    // ketentuan
+    ctx.on('input', 'textarea[data-ket]', function (ta) { q.ketentuan[+ta.getAttribute('data-ket')] = ta.value; E.dirty = true; Pen.segarkanRingkas(); });
+    ctx.aksi('ket-hapus', function (i) { q.ketentuan.splice(+i, 1); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); Pen.ubah(); });
+    ctx.aksi('ket-tambah', function () { q.ketentuan.push(''); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); var t = $$('textarea[data-ket]', el).pop(); if (t) t.focus(); Pen.ubah(); });
+    ctx.aksi('ket-katalog', function () {
+      UI.konfirmasi('Ganti daftar ketentuan dengan ketentuan bawaan kategori ' + q.Kategori_CRM + ' dari katalog?', { label: 'Ganti' }).then(function (y) {
+        if (!y) return; q.ketentuan = Pen.ketentuanAwal(E.M, q.Kategori_CRM); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); Pen.ubah();
+      });
+    });
+    // biaya internal (hanya peran ber-HPP)
+    var gambarInternal = function () { var a = $('[data-internal]', el); if (a) a.innerHTML = Pen.htmlInternal(); Pen.ubah(); };
+    ctx.on('input', '[data-bi]', function (inp) { var b = q.biayaInternal[+inp.getAttribute('data-bi')], k = inp.getAttribute('data-k');
+      if (inp.hasAttribute('data-rupiah')) { var n = angka(inp.value); inp.value = n ? n.toLocaleString('id-ID') : ''; b[k] = n; } else b[k] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
+    ctx.on('input', '[data-ln]', function (inp) { var l = q.lain[+inp.getAttribute('data-ln')]; l[inp.getAttribute('data-k')] = inp.getAttribute('data-k') === 'Nilai' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
+    ctx.on('change', 'select[data-ln]', function (s) { q.lain[+s.getAttribute('data-ln')].Tipe = s.value; Pen.ubah(); });
+    ctx.aksi('bi-tambah', function () { q.biayaInternal.push({ Uraian: '', Vol: 1, Stn: '', Qty: 1, Stn2: '', Harga_Satuan: 0 }); gambarInternal(); });
+    ctx.aksi('bi-hapus', function (i) { q.biayaInternal.splice(+i, 1); gambarInternal(); });
+    ctx.aksi('ln-tambah', function () { q.lain.push({ Uraian: '', Tipe: 'Persen', Nilai: 0 }); gambarInternal(); });
+    ctx.aksi('ln-hapus', function (i) { q.lain.splice(+i, 1); gambarInternal(); });
+    // tombol atas
+    ctx.aksi('kembali', function () {
+      if (!E.dirty) { Router.ke('rab'); return; }
+      UI.konfirmasi('Ada perubahan yang belum disimpan. Tinggalkan halaman ini?', { label: 'Tinggalkan', batal: 'Tetap di sini' }).then(function (y) { if (y) { E.dirty = false; Router.ke('rab'); } });
+    });
+    ctx.aksi('simpan', function (_, b) { Pen.simpan(b); });
+    ctx.aksi('kirim', function () {
+      var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, statusPpn: q.Status_PPN }); };
+      if (E.dirty) Pen.simpan(null).then(function (ok) { if (ok) go(); }); else go();
+    });
+  },
+  simpan: function (btn) {
+    var E = Pen.E, q = E.q, el = Router.ctx && Router.ctx.el;
+    if (!String(q.Nama_Pelanggan || '').trim()) { if (el) UI.tandaiSalah(el, { company: 'Nama perusahaan wajib diisi.' }); UI.toast('Nama perusahaan wajib diisi.', 'galat'); return Promise.resolve(false); }
+    var kirim = Pen.bersih();
+    return UI.proses(btn, function () { return T('pen.simpan', { quote: kirim }, { sesudah: [['ql.list', {}], ['dok.kunciList', {}]] }); }).then(function (r) {
+      var baru = !q.ID_Draft;
+      q.ID_Draft = r.id; q.QL_ID = r.qlId; q.Nomor_QL = r.nomor; q.Approval_Status = r.approvalStatus;
+      E.id = r.id; E.dirty = false; E.srv = r.calc; E.statusQL = 'Draft';
+      if (baru) { HST[Pen.kunci(r.id)] = E; delete HST[Pen.kunci('baru')]; history.replaceState(null, '', '#/rab?ed=' + encodeURIComponent(r.id)); Router.ctx.q = { ed: r.id }; }
+      Data.c[Data.kunci('pen.get', { id: r.id })] = { d: { quote: JSON.parse(JSON.stringify(q)), statusQL: 'Draft', calc: r.calc }, t: Date.now(), h: 0 };
+      UI.toast(r.pesan + (r.catatanStatus ? ' ' + r.catatanStatus : ''), 'ok');
+      if (baru) Router.ctx.muatUlang(); else Pen.segarkanRingkas();
+      return true;
+    }, function (e) {
+      if (e.code === 'KONFLIK') { OwnAksi.tawarkan(e); return false; }
+      if (e.fields && el) UI.tandaiSalah(el, { company: e.fields.Nama_Pelanggan });
+      UI.galat(e); return false;
+    });
+  }
+};
+
+window.addEventListener('beforeunload', function (e) { if (Pen.E && Pen.E.dirty && Router.aktif === 'rab' && Router.urai().q.ed) { e.preventDefault(); e.returnValue = ''; } });
+
+/* Pilihan cara membuat penawaran (dipanggil dari daftar). */
+function buatPenawaran(awal) {
+  awal = awal || {};
+  var m = UI.modal({ judul: 'Buat Penawaran', isi: '<div class="pilih-cara">' +
+    '<button class="kartu cara" data-cara="rab">' + ikon('calc') + '<b>Dengan RAB</b><span>Pilih layanan dari katalog. Harga, potongan, margin, dan nomor QL dihitung otomatis.</span></button>' +
+    '<button class="kartu cara" data-cara="manual">' + ikon('file') + '<b>Manual (unggah PDF)</b><span>Untuk penawaran yang dibuat di luar aplikasi atau input data lama. Nilai DPP diisi sendiri.</span></button></div>' });
+  m.el.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cara]'); if (!b) return;
+    m.tutup();
+    if (b.getAttribute('data-cara') === 'manual') QLAksi.buat(awal);
+    else { delete HST[Pen.kunci('baru')]; HST.rab_awal = awal; Router.ke('rab', { ed: 'baru' }); }
+  });
+}
+
+Router.daftar('rab', {
+  muat: function (q) {
+    q = q || {};
+    if (q.ed) return [['rab.master', {}]].concat(q.ed !== 'baru' ? [['pen.get', { id: q.ed }]] : []);
+    return Halaman.ql.muat(q);
+  },
+  render: function (ctx) {
+    if (ctx.q.ed) return Pen.render(ctx);
+    Data.prefetch([['rab.master', {}]]);
+    return Halaman.ql.render(ctx);
+  }
+});

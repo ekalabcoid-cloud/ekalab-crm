@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f3c';
+var VERSI_APP = '4.0.0-f4a';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -254,7 +254,7 @@ var Router = {
   urai: function () {
     var h = location.hash.replace(/^#\/?/, ''), bag = h.split('?'), q = {};
     (bag[1] || '').split('&').forEach(function (x) { if (!x) return; var kv = x.split('='); q[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || ''); });
-    return { id: bag[0] || '', q: q };
+    return { id: bag[0] === 'ql' ? 'rab' : (bag[0] || ''), q: q };   // tautan lama #/ql → menu Penawaran & RAB
   },
   ke: function (id, q) { var s = '#/' + id + (q ? '?' + Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&') : ''); if (location.hash === s) this.tampilkan(); else location.hash = s; },
   bolehBuka: function (id) { var m = (Sesi.boot && Sesi.boot.menu) || []; return m.some(function (x) { return x.id === id; }); },
@@ -513,7 +513,7 @@ var Shell = {
     var kunci = b.badge || {};
     (b.menu || []).forEach(function (m) {
       if (m.grup !== g0) { g0 = m.grup; html += '<div class="grup-menu">' + esc(grup[m.grup] || m.grup) + '</div>'; }
-      var nTitik = m.id === 'ql' ? kunci.ql : m.id === 'tracking' ? kunci.tracking : 0;
+      var nTitik = (m.id === 'ql' || m.id === 'rab') ? kunci.ql : m.id === 'tracking' ? kunci.tracking : 0;
       var titik = nTitik ? '<span class="titik" title="Permintaan buka kunci dokumen">' + nTitik + '</span>' : '';
       var tag = m.segera ? '<span class="tag segera">Segera</span>' : m.badge ? '<span class="tag ' + (m.badge === 'LAB' ? 'lab' : m.badge === 'MGR' ? 'mgr' : '') + '">' + esc(m.badge) + '</span>' : '';
       html += '<a class="menu" href="#/' + m.id + '" data-menu="' + m.id + '" title="' + esc(m.label) + '">' + ikon(m.ikon) + '<span class="lbl">' + esc(m.label) + '</span>' + titik + tag + '</a>';
@@ -616,6 +616,5 @@ Router.daftar('segera', {
       '<p class="redup" style="max-width:520px;margin:0 auto">Modul ini sedang dibangun dan akan aktif pada <b>Fase ' + fase + '</b>. Data lama tetap aman dan akan langsung tampil di sini saat modulnya siap.</p></div>';
   }
 });
-['rab'].forEach(function (id) { if (!Halaman[id]) Router.daftar(id, Halaman.segera); });
 
 document.addEventListener('DOMContentLoaded', mulaiApp);
