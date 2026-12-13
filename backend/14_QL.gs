@@ -110,8 +110,13 @@ aksi('ql.buat', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
 /** Kirim: unggah PDF QL + DPP + PPN → status Terkirim. */
 aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
   pra: function (ctx, p) {
-    var q = ambilQLBoleh_(ctx, p.id), out = { urlBaru: [] };
-    if (p.file && p.file.data) {
+    var q = ambilQLBoleh_(ctx, p.id), out = { urlBaru: [] }, pen = penawaranDariQL_(p.id);
+    if (pen && !(p.file && p.file.data)) {                       // penawaran RAB: PDF dibuat otomatis dari isi penawaran
+      if (teks_(q.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + q.Nomor_QL + ' sudah berstatus ' + q.Status_QL + '.');
+      cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);
+      var d = pdfPenawaran_(ctx.user, pen, 'penawaran'), fo = folderQL_(q.Nama_Perusahaan, tahunQL_(q.Nomor_QL)), fl = fo.createFile(d.blob);
+      out.url = fl.getUrl(); out.folder = fo.getId(); out.urlBaru.push(out.url); out.otomatis = true;
+    } else if (p.file && p.file.data) {
       cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);
       var f = folderQL_(q.Nama_Perusahaan, String(q.Nomor_QL).split('.')[5]);
       var s = simpanBerkas_(f, p.file, q.Nomor_QL + ' - ' + q.Nama_Perusahaan + ' - ' + capWaktu_());
@@ -120,8 +125,9 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
     return out;
   },
   fn: function (ctx, p) {
-    var q = ambilQLBoleh_(ctx, p.id), pr = p._pra || {}, peta = petaKunci_();
+    var q = ambilQLBoleh_(ctx, p.id), pr = p._pra || {}, peta = petaKunci_(), pen = penawaranDariQL_(p.id);
     var dpp = angka_(p.dpp), st = teks_(p.statusPpn) || 'Belum Termasuk PPN 11%', total = totalPlusPpn_(dpp, st);
+    if (pen) { dpp = nomor_(pen.DPP); st = teks_(pen.Status_PPN) || st; total = nomor_(pen.Total) || totalPlusPpn_(dpp, st); }   // nilai resmi = hasil hitung RAB
     if (!dpp) throw tolak_('Nilai DPP wajib diisi.');
     var fu = new Date(); fu.setDate(fu.getDate() + 3);
     var patch = { Nilai_DPP: dpp, Status_PPN: st, Nilai_Total: total, Status_QL: 'Terkirim', Next_Action_Date: fmtTgl_(fu), FollowUp_Count: 0,
@@ -133,9 +139,10 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
       patch.Link_PDF = pr.url; patch.Folder_ID = pr.folder;
     }
     DB.update('Quotations', p.id, patch);
+    if (pen) DB.update('Penawaran', pen.ID_Draft, { Status: 'Terkirim', Link_PDF: pr.url || pen.Link_PDF || '' });
     if (q.Lead_Cust_ID && DB.get('Leads', q.Lead_Cust_ID)) majukanLead_(q.Lead_Cust_ID, 'Penawaran ' + q.Nomor_QL + ' dikirim ke klien.');
     catat_(ctx.user.email, 'Kirim QL: ' + q.Nomor_QL + ' (DPP Rp ' + dpp.toLocaleString('id-ID') + ' | Total Rp ' + total.toLocaleString('id-ID') + ')');
-    return { pesan: 'Penawaran tersimpan' + (pr.url ? ' dan PDF diarsipkan ke Google Drive.' : '.') };
+    return { pesan: 'Penawaran tersimpan' + (pr.otomatis ? '. PDF dibuat otomatis dan diarsipkan ke Google Drive.' : pr.url ? ' dan PDF diarsipkan ke Google Drive.' : '.'), url: pr.url || '' };
   } });
 
 aksi('ql.followUp', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {

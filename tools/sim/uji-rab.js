@@ -10,6 +10,7 @@ const cek = (nama, kondisi, info) => { console.log((kondisi ? '  ✓ ' : '  ✗ 
 function ukur(label, fn) { const r0 = S.statistik.baca, w0 = S.statistik.tulis, t0 = Date.now(); const res = fn(); console.log(`  · ${label}: baca=${S.statistik.baca - r0} tulis=${S.statistik.tulis - w0} ${Date.now() - t0}ms${res && res.cached ? ' (cache)' : ''}`); return res; }
 
 console.log('0. Mesin hitung identik di backend & frontend');
+cek('dok-penawaran.js = 24_DokPenawaran.gs', fs.readFileSync(path.join(__dirname, '../../backend/24_DokPenawaran.gs'), 'utf8') === fs.readFileSync(path.join(__dirname, '../../frontend/js/dok-penawaran.js'), 'utf8'));
 cek('hitung-rab.js = 22_HitungRab.gs', fs.readFileSync(path.join(__dirname, '../../backend/22_HitungRab.gs'), 'utf8') === fs.readFileSync(path.join(__dirname, '../../frontend/js/hitung-rab.js'), 'utf8'));
 
 console.log('1. Setup + migrasi CRM + migrasi master RAB');
@@ -105,9 +106,27 @@ cek('superadmin melihat HPP & margin', gA.ok && gA.data.calc.totals.Laba !== und
 res = S.post(ctx, 'pen.hitung', { quote: q2 }, tS);
 cek('pen.hitung (tanpa simpan) ok', res.ok && res.data.totals.DPP > 0);
 
+console.log('4b. Dokumen PDF');
+const dokKlien = (() => { const vm = require('vm'), c = {}; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '../../frontend/js/dok-penawaran.js'), 'utf8'), c); return c.dokPenawaran_; })();
+const mS2 = S.post(ctx, 'rab.master', {}, tS).data;
+cek('rab.master membawa kop dokumen', mS2.dok && mS2.dok.NAMA_PERUSAHAAN && 'KOP_ALAMAT' in mS2.dok && mS2.dok.matriks && Object.keys(mS2.dok.matriks).length === 12);
+const qDok = S.post(ctx, 'pen.get', { id: simpan.id }, tS).data;
+const htmlP = dokKlien('penawaran', qDok.quote, qDok.calc, mS2.dok), htmlS = dokKlien('scope', qDok.quote, qDok.calc, mS2.dok);
+cek('pratinjau surat: nomor, pelanggan, total', htmlP.indexOf(simpan.nomor) > -1 && htmlP.indexOf(qDok.quote.Nama_Pelanggan) > -1 && htmlP.indexOf(String(qDok.calc.totals.Total).replace(/\B(?=(\d{3})+(?!\d))/g, '.')) > -1, qDok.quote.Nama_Pelanggan + ' ' + qDok.calc.totals.Total);
+cek('pratinjau lingkup teknis tanpa harga', htmlS.indexOf('LINGKUP TEKNIS') > -1 && htmlS.indexOf(String(qDok.calc.totals.Total).replace(/\B(?=(\d{3})+(?!\d))/g, '.')) < 0 && htmlS.indexOf('Harga') < 0);
+cek('variabel ketentuan diganti', !/\{(masa_berlaku|rekening|lama_analisa)\}/.test(htmlP));
+res = S.post(ctx, 'pen.pdf', { id: simpan.id, jenis: 'rab' }, tS);
+cek('sales tidak bisa membuat PDF RAB', !res.ok && res.error.code === 'FORBIDDEN', res.ok ? 'lolos' : res.error.code);
+res = S.post(ctx, 'pen.pdf', { id: simpan.id, jenis: 'scope' }, tS);
+cek('arsip PDF lingkup teknis ke Drive', res.ok && /drive\.google\.com\/file/.test(res.data.url) && /QL_Tanpa_Nominal/.test(res.data.nama), res.ok ? res.data.nama : res.error.message);
+res = S.post(ctx, 'pen.pdf', { id: simpan.id, jenis: 'rab' }, tA);
+cek('superadmin arsip PDF RAB', res.ok, res.error && res.error.message);
+
 console.log('5. Kirim → revisi → hak akses → hapus');
-res = S.post(ctx, 'ql.kirim', { id: simpan.qlId, dpp: res.data.totals.DPP, statusPpn: 'Belum Termasuk PPN 11%' }, tS);
-cek('kirim ok', res.ok, res.error && res.error.message);
+res = S.post(ctx, 'ql.kirim', { id: simpan.qlId }, tS);
+cek('kirim ok tanpa ketik DPP & tanpa unggah (PDF otomatis)', res.ok && /otomatis/.test(res.data.pesan), res.ok ? res.data.pesan : res.error.message);
+const qlKirim = S.post(ctx, 'ql.list', {}, tS).data.find(x => x.id === simpan.qlId);
+cek('QL Terkirim dengan PDF & DPP dari RAB', qlKirim.status === 'Terkirim' && /drive\.google\.com\/file/.test(qlKirim.linkPdf) && qlKirim.dpp === qDok.calc.totals.DPP, qlKirim.status + ' ' + qlKirim.dpp);
 res = S.post(ctx, 'pen.simpan', { quote: q2 }, tS);
 cek('penawaran terkirim tidak bisa diubah langsung', !res.ok && /revisi/i.test(res.error.message));
 res = S.post(ctx, 'ql.revisi', { id: simpan.qlId }, tS);

@@ -125,5 +125,6 @@ aksi('rab.master', { cache: true, roles: PERAN_RAB, fn: function (ctx) {
   m.cfg = cfgRab_();
   m.lihatHpp = lihatHpp_(ctx.user);
   m.kosong = !m.regulasi.length && !m.paket.length;
+  m.dok = dokSt_(false);
   return m;
 } });

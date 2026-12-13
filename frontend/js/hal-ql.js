@@ -83,6 +83,7 @@ var QLAksi = {
     pasangSaranQL(m.el, awal);
   },
   kirim: function (q) {
+    if (q.rabId) return QLAksi.kirimRab(q);
     var m = UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p><div class="form">' +
       UI.bidang('Nilai DPP (sebelum pajak)', inputRupiah('dpp', q.dpp), { wajib: true }) + UI.bidang('Status PPN', UI.pilih('statusPpn', STATUS_PPN, q.statusPpn || STATUS_PPN[0][0])) +
       '<div class="penuh pratinjau" data-pratinjau></div>' +
@@ -95,6 +96,21 @@ var QLAksi = {
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
       } }] });
     pasangRupiah(m.el, function () { pratinjauPpn(m); }); pratinjauPpn(m);
+  },
+  /* Penawaran RAB: nilai & PDF diambil dari isi penawaran, tidak perlu mengetik DPP atau mengunggah berkas. */
+  kirimRab: function (q) {
+    var perlu = q.aprTier > 0 && q.aprStatus !== 'Disetujui';
+    UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p>' +
+      (q.total ? '<div class="kartu isi" style="margin-bottom:12px"><div class="baris antara"><span>Nilai DPP</span><b>' + rp(q.dpp) + '</b></div><div class="baris antara"><span>Total</span><b>' + rp(q.total) + '</b></div></div>' : '') +
+      (perlu ? '<div class="kartu isi peringatan" style="margin-bottom:12px">Harga di bawah batas dan perlu approval ' + (q.aprTier > 1 ? 'Direktur' : 'SPV/Manajer Sales') + '. Fitur pengajuan approval sedang disiapkan; untuk sementara pastikan sudah disetujui secara langsung.</div>' : '') +
+      '<p style="margin:0 0 10px">PDF penawaran dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
+      '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
+      tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
+        UI.berkas($('[name=file]', m.el)).then(function (f) {
+          var d = { id: q.id }; if (f) d.file = f;
+          return simpanLalu('ql.kirim', d, b, { modal: m });
+        }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
+      } }] });
   },
   followUp: function (q) {
     UI.modal({ judul: 'Follow Up Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company || '') + '</p><div class="form">' +

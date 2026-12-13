@@ -86,6 +86,7 @@ var Pen = {
     var E = Pen.E, q = E.q, M = E.M, kunci = Pen.terkunci();
     var kepala = '<div class="ed-atas"><button class="btn" data-aksi="kembali">' + ikon('kiri') + ' Daftar</button><div class="isi-penuh"><div class="tebal" style="font-size:17px">' +
       (q.Nomor_QL ? '<span class="mono">' + esc(q.Nomor_QL) + '</span>' : 'Penawaran baru') + '</div><div class="kecil redup" data-ed-status>' + Pen.teksStatus() + '</div></div>' +
+      '<button class="btn" data-aksi="pratinjau">' + ikon('file') + ' Pratinjau</button>' +
       (kunci ? '' : '<button class="btn utama" data-aksi="simpan">' + ikon('cek') + ' Simpan draft</button>') +
       (q.QL_ID && E.statusQL === 'Draft' ? '<button class="btn hijau" data-aksi="kirim">' + ikon('unggah') + ' Kirim</button>' : '') + '</div>';
     if (M.kosong) kepala += '<div class="kartu isi peringatan" style="margin-bottom:14px">Katalog layanan belum ada. Minta Superadmin menjalankan <b>migrasiRabSalin()</b> di Apps Script.</div>';
@@ -399,11 +400,40 @@ var Pen = {
       UI.konfirmasi('Ada perubahan yang belum disimpan. Tinggalkan halaman ini?', { label: 'Tinggalkan', batal: 'Tetap di sini' }).then(function (y) { if (y) { E.dirty = false; Router.ke('rab'); } });
     });
     ctx.aksi('simpan', function (_, b) { Pen.simpan(b); });
+    ctx.aksi('pratinjau', function () { Pen.pratinjau('penawaran'); });
     ctx.aksi('kirim', function () {
-      var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, statusPpn: q.Status_PPN }); };
+      var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, total: E.calc.totals.Total, statusPpn: q.Status_PPN, rabId: E.id, aprTier: E.calc.totals.Tier, aprStatus: q.Approval_Status }); };
       if (E.dirty) Pen.simpan(null).then(function (ok) { if (ok) go(); }); else go();
     });
   },
+  /* ---------- pratinjau dokumen: dirakit di peramban (0 panggilan), sama dengan PDF yang diarsipkan server ---------- */
+  docQ: function () {
+    var E = Pen.E, q = JSON.parse(JSON.stringify(E.q));
+    q.Tanggal = q.Tanggal || new Date().toISOString().slice(0, 10);
+    q.Sales_Nama = q.Sales_Nama || (Sesi.me && Sesi.me.nama) || '';
+    return q;
+  },
+  pratinjau: function (jenis) {
+    var E = Pen.E, M = E.M, c = Pen.hitung(), st = Object.assign({}, M.dok || {}), daftar = [['penawaran', 'Surat penawaran'], ['scope', 'Lingkup teknis (tanpa harga)']];
+    if (M.lihatHpp) daftar.push(['rab', 'RAB internal']);
+    var bisaArsip = E.id && !E.dirty, jenisNow = jenis || 'penawaran';
+    var m = UI.modal({ judul: 'Pratinjau dokumen', sub: E.q.Nomor_QL || 'Draft', lebar: true, tanpaFokus: true,
+      isi: '<div class="baris antara" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="pil" data-jenis>' + daftar.map(function (x) { return '<button type="button" data-nilai="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<span class="kecil redup">' + (st.KOP_ALAMAT ? '' : 'Kop alamat belum diisi di Pengaturan. ') + (bisaArsip ? '' : 'Simpan draft dulu untuk mengarsipkan PDF.') + '</span></div>' +
+        '<iframe class="pratinjau-dok" title="Pratinjau dokumen"></iframe>',
+      tombol: [{ label: 'Tutup' }, { label: ikon('file') + ' Cetak / simpan PDF', id: 'cetak', aksi: function () { var w = $('iframe', m.el).contentWindow; w.focus(); w.print(); } }]
+        .concat(bisaArsip ? [{ label: ikon('unggah') + ' Arsipkan ke Drive', kelas: 'utama', id: 'arsip', aksi: function (m2, b) {
+          UI.proses(b, function () { return T('pen.pdf', { id: E.id, jenis: jenisNow }); }).then(function (r) { UI.toast(r.pesan, 'ok'); if (r.url) window.open(r.url, '_blank', 'noopener'); }).catch(function (e) { UI.galat(e); });
+        } }] : []) });
+    function tampil(j) {
+      jenisNow = j;
+      $$('[data-jenis] button', m.el).forEach(function (b) { b.classList.toggle('aktif', b.getAttribute('data-nilai') === j); });
+      $('iframe', m.el).srcdoc = dokPenawaran_(j, Pen.docQ(), c, st);
+    }
+    $('[data-jenis]', m.el).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) tampil(b.getAttribute('data-nilai')); });
+    tampil(jenisNow);
+  },
+
   simpan: function (btn) {
     var E = Pen.E, q = E.q, el = Router.ctx && Router.ctx.el;
     if (!String(q.Nama_Pelanggan || '').trim()) { if (el) UI.tandaiSalah(el, { company: 'Nama perusahaan wajib diisi.' }); UI.toast('Nama perusahaan wajib diisi.', 'galat'); return Promise.resolve(false); }

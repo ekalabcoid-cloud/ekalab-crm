@@ -65,6 +65,19 @@ const hasil = [], galat = [];
     const badge = await page.$$eval('#isi tr', trs => trs.filter(t => /Uji Browser Rab/.test(t.textContent)).map(t => t.textContent.includes('RAB')).join());
     hasil.push({ peran: 'SALES', langkah: 'Daftar: baris baru berpenanda RAB', ms: 0, panggilan: 0, aksi: badge });
     await langkah('Buka RAB lagi (dari cache)', () => page.click('#isi tr:has-text("Uji Browser Rab") [data-aksi="rab"]'), ada(page, '#isi [data-ringkas] .ed-total'));
+    await langkah('Pratinjau surat penawaran (lokal)', () => page.click('#isi [data-aksi="pratinjau"]'),
+      () => page.waitForFunction(() => { const f = document.querySelector('.modal iframe.pratinjau-dok'); return f && f.contentDocument && /Lampiran Penawaran/.test(f.contentDocument.body.textContent); }));
+    const isiDok = await page.evaluate(() => document.querySelector('.modal iframe.pratinjau-dok').contentDocument.body.textContent);
+    hasil.push({ peran: 'SALES', langkah: 'Isi pratinjau memuat nomor & pelanggan', ms: 0, panggilan: 0, aksi: String(isiDok.indexOf(nomor) > -1 && /Uji Browser Rab/i.test(isiDok)) });
+    await langkah('Ganti ke Lingkup teknis', () => page.click('.modal [data-jenis] [data-nilai="scope"]'),
+      () => page.waitForFunction(() => /LINGKUP TEKNIS/.test(document.querySelector('.modal iframe.pratinjau-dok').contentDocument.body.textContent)));
+    const tab = await page.$$eval('.modal [data-jenis] button', b => b.map(x => x.textContent).join(','));
+    hasil.push({ peran: 'SALES', langkah: 'Tab dokumen untuk sales', ms: 0, panggilan: 0, aksi: tab });
+    await page.screenshot({ path: OUT + '/f4-pratinjau.png' });
+    await page.click('.modal [data-tutup]');
+    await page.click('#isi .ed-atas [data-aksi="kirim"]'); await page.waitForSelector('.modal .mf .btn.utama');
+    await page.screenshot({ path: OUT + '/f4-kirim.png' });
+    await langkah('Kirim: PDF otomatis + status Terkirim', () => page.click('.modal .mf .btn.utama'), () => page.waitForFunction(() => /Terkirim/.test((document.querySelector('#isi .ed-atas') || {}).textContent || '') || /Terkirim/.test((document.querySelector('#isi .peringatan') || {}).textContent || ''), null, { timeout: 30000 }));
   });
   await sesi('SALES', { width: 390, height: 844 }, async (page, langkah) => {
     await page.goto(URL0 + '#/rab?ed=baru'); await page.waitForSelector('#isi [data-ringkas] .ed-total');

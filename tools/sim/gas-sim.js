@@ -109,7 +109,8 @@ const Utilities = {
   base64EncodeWebSafe: a => buf(typeof a === 'string' ? Buffer.from(a) : a).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
   base64Decode: s => bytes(Buffer.from(String(s), 'base64')),
   base64DecodeWebSafe: s => bytes(Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
-  newBlob: (data, mime, name) => ({ data, mime, name, getDataAsString: () => buf(data).toString('utf8'), getBytes: () => data })
+  newBlob: function nb(data, mime, name) { const b = { data, mime, name, getDataAsString: () => buf(data).toString('utf8'), getBytes: () => (typeof data === 'string' ? bytes(Buffer.from(data)) : data), getContentType: () => b.mime };
+    b.getAs = m => { const x = nb(data, m, name); x.dariHtml = mime === 'text/html'; return x; }; b.setName = n => { b.name = n; return b; }; return b; }
 };
 
 // ---------------- Drive ----------------
@@ -122,7 +123,7 @@ class Folder {
   getFolders() { const l = this.sub.slice(); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
   getParents() { const l = this.parent ? [this.parent] : []; let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
   getFoldersByName(n) { const l = this.sub.filter(f => f.name === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
-  createFile(blob) { const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false }; f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; }; this.files.push(f); DRIVE[f.id] = f; return f; }
+  createFile(blob) { const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false, blob }; f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; }; this.files.push(f); DRIVE[f.id] = f; return f; }
 }
 const DriveApp = {
   createFolder: n => new Folder(n), getRootFolder: () => DRIVE.root || (DRIVE.root = new Folder('root')),

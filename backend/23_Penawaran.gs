@@ -237,3 +237,59 @@ function petaRabQL_() {
   try { DB.all('Penawaran').forEach(function (r) { if (r.QL_ID) m[r.QL_ID] = { id: r.ID_Draft, apr: teks_(r.Approval_Status), tier: nomor_(r.Approval_Tier_Perlu), tipe: r.Tipe_Penawaran }; }); } catch (e) { }
   return m;
 }
+
+/* ---------------------------------------------------------------------------
+ * DOKUMEN PDF (penawaran / lingkup teknis / RAB) — HTML dari 24_DokPenawaran.gs
+ * ------------------------------------------------------------------------- */
+var DOK_KOLOM = { penawaran: 'Link_PDF', scope: 'Link_QL_Tanpa_Nominal', rab: 'Link_RAB_PDF' };
+
+/** Logo kop sebagai data URL (dicache 6 jam). Kosong bila LOGO_FILE_ID belum diisi atau gagal dibaca. */
+function logoDataUrl_() {
+  var id = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
+  if (!id) return '';
+  var c = CacheService.getScriptCache(), k = 'logo_' + hashPendek_(id), ada = c.get(k);
+  if (ada !== null && ada !== undefined) return ada;
+  var url = '';
+  try { var b = DriveApp.getFileById(id).getBlob(); if (b.getBytes().length < 70000) url = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); } catch (e) { }
+  try { c.put(k, url, 21600); } catch (e) { }
+  return url;
+}
+
+/** Pengaturan kop & teks dokumen. Tidak memuat rahasia; boleh dikirim ke klien untuk pratinjau. */
+function dokSt_(denganLogo) {
+  var st = {}, mat = {};
+  ['NAMA_PERUSAHAAN', 'KOP_ALAMAT', 'KOTA_SURAT', 'PENANDATANGAN_DEFAULT', 'REKENING_TEXT', 'KONTAK_MARKETING', 'PPN_PERSEN', 'LAMA_ANALISA_HARI'].forEach(function (k) { st[k] = pengaturan_(k, ''); });
+  DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = r.Nama_Matriks; });
+  st.matriks = mat;
+  var lid = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
+  st.LOGO = denganLogo ? logoDataUrl_() : (lid ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lid) + '&sz=w200' : '');
+  return st;
+}
+
+/** Rakit PDF satu jenis dokumen dari penawaran tersimpan. */
+function pdfPenawaran_(u, h, jenis) {
+  if (jenis === 'rab' && !lihatHpp_(u)) throw galat_('FORBIDDEN', 'RAB lengkap hanya untuk SPV ke atas.');
+  var q = bacaPenawaran_(h), c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), st = dokSt_(true);
+  if (jenis === 'rab') { var m = /Disetujui oleh (.+)$/.exec(teks_(h.Catatan_Status)); st.approver = m ? m[1] : ''; }
+  var nama = dokNamaBerkas_(jenis, q);
+  return { blob: Utilities.newBlob(dokPenawaran_(jenis, q, c, st), 'text/html', 'dok.html').getAs('application/pdf').setName(nama), nama: nama };
+}
+function tahunQL_(nomor) { var t = parseInt(String(nomor || '').split('.')[5], 10); return isNaN(t) ? new Date().getFullYear() : t; }
+
+/** Arsipkan PDF ke Drive (folder QL perusahaan/tahun) dan catat tautannya. */
+aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
+  pra: function (ctx, p) {
+    var h = DB.get('Penawaran', p.id); if (!h) throw tolak_('Penawaran tidak ditemukan.');
+    if (!bolehPenawaran_(ctx.user, h)) throw galat_('FORBIDDEN', 'Anda tidak berwenang atas penawaran ini.');
+    var jenis = DOK_KOLOM[p.jenis] ? p.jenis : 'penawaran', d = pdfPenawaran_(ctx.user, h, jenis);
+    var f = folderQL_(h.Nama_Pelanggan, tahunQL_(h.Nomor_QL)).createFile(d.blob);
+    return { url: f.getUrl(), folder: '', jenis: jenis, nama: d.nama, urlBaru: [f.getUrl()] };
+  },
+  fn: function (ctx, p) {
+    var h = DB.get('Penawaran', p.id), pr = p._pra, kol = DOK_KOLOM[pr.jenis], patch = {};
+    if (h[kol]) { var lama = h[kol]; ctx.setelah.push(function () { buangBerkasUrl_(lama); }); }
+    patch[kol] = pr.url;
+    DB.update('Penawaran', h.ID_Draft, patch);
+    catat_(ctx.user.email, 'Arsip PDF ' + pr.jenis + ' ' + (h.Nomor_QL || h.ID_Draft));
+    return { pesan: 'PDF diarsipkan ke Google Drive.', url: pr.url, nama: pr.nama };
+  } });
