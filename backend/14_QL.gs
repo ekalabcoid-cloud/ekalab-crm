@@ -16,7 +16,7 @@ function basBerubah_(s) {
   return /tambah|kurang|perubahan|addendum|beda/.test(s);
 }
 
-function objQL_(r, bas) {
+function objQL_(r, bas, rab) {
   var dpp = angka_(r.Nilai_DPP), awal = angka_(r.Nilai_DPP_Awal), b = bas || {};
   return { id: r.QL_ID, tanggal: r.Timestamp, nomor: r.Nomor_QL, leadId: r.Lead_Cust_ID, company: r.Nama_Perusahaan, kategori: kodeKategori_(r.Kategori_Layanan),
     cabang: r.Kode_Cabang, sales: r.Sales_Name, dpp: dpp, statusPpn: r.Status_PPN, total: angka_(r.Nilai_Total), revisiKe: +r.Revisi_Ke || 0, status: r.Status_QL,
@@ -24,7 +24,8 @@ function objQL_(r, bas) {
     followUp: +r.FollowUp_Count || 0, catatan: r.Catatan_FollowUp, tanggalWon: r.Tanggal_Won, linkSpk: r.Link_SPK, skema: r.Skema_Kontrak_Bayar, dppAwal: awal,
     catatanTitik: r.Catatan_Perubahan_Titik, linkScope: r.Link_QL_Tanpa_Nominal, konsultan: r.Nama_Konsultan, lokasi: r.Rincian_Lokasi_Perusahaan,
     subJson: r.Sub_Companies_Json, statusTitik: b.statusTitik || '', catatanBas: b.catatan || '',
-    basBerubah: !!(b.berubah || teks_(r.Catatan_Perubahan_Titik) || (awal > 0 && awal !== dpp)) };
+    basBerubah: !!(b.berubah || teks_(r.Catatan_Perubahan_Titik) || (awal > 0 && awal !== dpp)),
+    rabId: rab ? rab.id : '', rabTipe: rab ? rab.tipe : '', aprTier: rab ? rab.tier : 0, aprStatus: rab ? rab.apr : '' };
 }
 
 function petaBas_() {
@@ -41,13 +42,13 @@ function petaBas_() {
 }
 
 aksi('ql.list', { cache: true, roles: PERAN_QL, fn: function (ctx) {
-  var u = ctx.user, lk = lingkup_(u, ['FINANCE']), bas = petaBas_(), kodeSaya = kodeCabang_(u.cabang), nm = String(u.nama).toUpperCase();
+  var u = ctx.user, lk = lingkup_(u, ['FINANCE']), bas = petaBas_(), rab = petaRabQL_(), kodeSaya = kodeCabang_(u.cabang), nm = String(u.nama).toUpperCase();
   return DB.all('Quotations').filter(function (r) {
     if (!r.QL_ID) return false;
     if (lk === 'global') return true;
     if (lk === 'cabang') return teks_(r.Kode_Cabang || 'PST').toUpperCase() === kodeSaya || teks_(r.Sales_Name).toUpperCase() === nm;
     return teks_(r.Sales_Name).toUpperCase() === nm;
-  }).map(function (r) { return objQL_(r, bas[r.QL_ID]); }).reverse();
+  }).map(function (r) { return objQL_(r, bas[r.QL_ID], rab[r.QL_ID]); }).reverse();
 } });
 
 function ambilQLBoleh_(ctx, id, ekstraGlobal) {
@@ -132,6 +133,7 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
       patch.Link_PDF = pr.url; patch.Folder_ID = pr.folder;
     }
     DB.update('Quotations', p.id, patch);
+    if (q.Lead_Cust_ID && DB.get('Leads', q.Lead_Cust_ID)) majukanLead_(q.Lead_Cust_ID, 'Penawaran ' + q.Nomor_QL + ' dikirim ke klien.');
     catat_(ctx.user.email, 'Kirim QL: ' + q.Nomor_QL + ' (DPP Rp ' + dpp.toLocaleString('id-ID') + ' | Total Rp ' + total.toLocaleString('id-ID') + ')');
     return { pesan: 'Penawaran tersimpan' + (pr.url ? ' dan PDF diarsipkan ke Google Drive.' : '.') };
   } });
@@ -150,15 +152,19 @@ aksi('ql.revisi', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
   DB.update('Quotations', p.id, { Status_QL: 'Digantikan', Next_Action_Date: '' });
   DB.insert('Quotations', [{ QL_ID: id, Timestamp: sekarang_(), Nomor_QL: nomor, Lead_Cust_ID: q.Lead_Cust_ID, Nama_Perusahaan: q.Nama_Perusahaan, Kategori_Layanan: q.Kategori_Layanan,
     Kode_Cabang: q.Kode_Cabang, Sales_Name: ctx.user.nama, Revisi_Ke: ke, Status_QL: 'Draft', Folder_ID: q.Folder_ID, Revisi_Dari_ID: p.id, Bulan_Tutup_Buku: q.Bulan_Tutup_Buku,
-    FollowUp_Count: 0, Nama_Konsultan: q.Nama_Konsultan, Rincian_Lokasi_Perusahaan: q.Rincian_Lokasi_Perusahaan, Sub_Companies_Json: q.Sub_Companies_Json }]);
-  catat_(ctx.user.email, 'Buat Revisi QL: ' + nomor);
-  return { pesan: 'Draft revisi dibuat: ' + nomor, id: id, nomor: nomor };
+    FollowUp_Count: 0, Nama_Konsultan: q.Nama_Konsultan, Rincian_Lokasi_Perusahaan: q.Rincian_Lokasi_Perusahaan, Sub_Companies_Json: q.Sub_Companies_Json,
+    Nilai_DPP: q.Nilai_DPP, Status_PPN: q.Status_PPN, Nilai_Total: q.Nilai_Total }]);
+  var rabId = salinPenawaranRevisi_(p.id, { QL_ID: id, Nomor_QL: nomor, Revisi_Ke: ke }, ctx.user);
+  catat_(ctx.user.email, 'Buat Revisi QL: ' + nomor + (rabId ? ' (rincian RAB ikut disalin)' : ''));
+  return { pesan: 'Draft revisi dibuat: ' + nomor, id: id, nomor: nomor, rabId: rabId || '' };
 } });
 
 aksi('ql.lost', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
   var q = ambilQLBoleh_(ctx, p.id);
   if (!teks_(p.alasan)) throw tolak_('Alasan Lost wajib diisi.');
   DB.update('Quotations', p.id, { Status_QL: 'Lost', Alasan_Lost: teks_(p.alasan), Next_Action_Date: '' });
+  var ld = q.Lead_Cust_ID && DB.get('Leads', q.Lead_Cust_ID);
+  if (ld) DB.update('Leads', q.Lead_Cust_ID, { Last_FollowUp: sekarang_(), Notes: catatanBaru_(ld.Notes, '[' + tglIndo_() + '] Penawaran ' + q.Nomor_QL + ' Lost: ' + teks_(p.alasan)) });
   catat_(ctx.user.email, 'QL Lost: ' + q.Nomor_QL + ' (' + teks_(p.alasan) + ')');
   return { pesan: 'Status QL diubah menjadi Lost.' };
 } });
@@ -166,6 +172,7 @@ aksi('ql.lost', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
 aksi('ql.hapus', { tulis: true, roles: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES'], fn: function (ctx, p) {
   var q = DB.get('Quotations', p.id); if (!q) throw tolak_('Data penawaran tidak ditemukan.');
   DB.hapus('Quotations', p.id);
+  hapusPenawaranQL_(p.id);
   catat_(ctx.user.email, 'Delete QL (Permanen): ' + q.Nomor_QL);
   return { pesan: 'Penawaran ' + q.Nomor_QL + ' dihapus permanen.' };
 } });

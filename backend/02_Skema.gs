@@ -1,5 +1,5 @@
 /**
- * SKEMA DATABASE — 11 sheet baku (nama kolom sama persis dengan CRM v3.7).
+ * SKEMA DATABASE — 11 sheet baku CRM (nama kolom sama persis dengan CRM v3.7) + tabel Penawaran & RAB (Fase 4).
  * Kolom baru selalu additive di sisi kanan. Kolom `teks` diformat '@' agar nol di depan No. HP tidak hilang.
  */
 var SKEMA = {
@@ -13,7 +13,30 @@ var SKEMA = {
   OwnershipRequests: { pk: 'Request_ID', kolom: ['Request_ID', 'Timestamp', 'Company', 'Requester_Name', 'Requester_Email', 'Current_Owner', 'Status'], teks: [] },
   Activity_Log: { pk: 'Timestamp', kolom: ['Timestamp', 'Email', 'Activity'], teks: [], tanpaCache: true },
   Pengaturan: { pk: 'Setting_Key', kolom: ['Setting_Key', 'Setting_Value', 'Keterangan'], teks: ['Setting_Value'] },
-  Sales_Evaluations: { pk: 'Eval_ID', kolom: ['Eval_ID', 'Timestamp', 'Periode_Tipe', 'Periode_Label', 'Tgl_Mulai', 'Tgl_Selesai', 'Sales_Name', 'Cabang', 'Evaluator_Name', 'Evaluator_Role', 'AI_Provider', 'Skor_Performa', 'Ringkasan_Eksekutif', 'Pencapaian_Kunci_Json', 'Hambatan_Json', 'Action_Plan_Json', 'Catatan_Coaching', 'Status_Eval', 'Last_Updated'], teks: [] }
+  Sales_Evaluations: { pk: 'Eval_ID', kolom: ['Eval_ID', 'Timestamp', 'Periode_Tipe', 'Periode_Label', 'Tgl_Mulai', 'Tgl_Selesai', 'Sales_Name', 'Cabang', 'Evaluator_Name', 'Evaluator_Role', 'AI_Provider', 'Skor_Performa', 'Ringkasan_Eksekutif', 'Pencapaian_Kunci_Json', 'Hambatan_Json', 'Action_Plan_Json', 'Catatan_Coaching', 'Status_Eval', 'Last_Updated'], teks: [] },
+
+  // ---------- Fase 4: master katalog (dari DB Penawaran & RAB) ----------
+  M_Matriks: { pk: 'Kode_Matriks', kolom: ['Kode_Matriks', 'Nama_Matriks', 'Kategori_CRM_Default', 'Metode_Sampling', 'Satuan_Default', 'Aktif'], teks: ['Kode_Matriks', 'Kategori_CRM_Default'] },
+  M_Regulasi: { pk: 'ID_Regulasi', kolom: ['ID_Regulasi', 'Nama_Sheet_LHU', 'Kode_Matriks', 'Judul_Regulasi', 'Lampiran_Tabel', 'Wilayah', 'Catatan_Baku_Mutu', 'Aktif', 'Status_Impor'], teks: ['Lampiran_Tabel'] },
+  M_Parameter: { pk: 'ID_Parameter', kolom: ['ID_Parameter', 'Nama_Parameter', 'Satuan', 'Metode_Analisis', 'Terakreditasi', 'Insitu', 'Pelaksana', 'Lab_Subkon', 'HPP', 'Harga_Standar', 'Lama_Uji_Hari', 'Sumber', 'Aktif', 'Diperbarui_Oleh', 'Diperbarui_Pada', 'Kunci_Impor'], teks: ['Satuan', 'Metode_Analisis'] },
+  M_Regulasi_Parameter: { pk: 'ID_Regulasi', kunci: ['ID_Regulasi', 'ID_Parameter'], kolom: ['ID_Regulasi', 'ID_Parameter', 'Urutan', 'Waktu_Pengukuran', 'Baku_Mutu', 'Wajib'], teks: ['Waktu_Pengukuran', 'Baku_Mutu'] },
+  M_Paket_Jasa: { pk: 'ID_Paket', kolom: ['ID_Paket', 'Kategori_CRM', 'Nama_Paket', 'Deskripsi_Default', 'Satuan', 'HPP', 'Harga_Standar', 'Aktif', 'Siklus_Bulan'], teks: ['Kategori_CRM'] },
+  M_Komponen_Biaya: { pk: 'Kode', kolom: ['Kode', 'Nama', 'Kelompok', 'Satuan_1', 'Satuan_2', 'Tarif_HPP', 'Harga_Jual_Standar', 'Tipe', 'Aktif'], teks: [] },
+  M_Ketentuan: { pk: 'ID', kolom: ['ID', 'Kategori_CRM', 'Urutan', 'Teks', 'Default'], teks: ['Kategori_CRM'] },
+  M_Lab_Subkon: { pk: 'ID', kolom: ['ID', 'Nama_Lab', 'Kontak', 'Catatan'], teks: ['Kontak'] },
+  Usulan_Parameter: { pk: 'ID', kolom: ['ID', 'Tanggal', 'Pengusul', 'Nama_Parameter', 'Regulasi_Terkait', 'Satuan', 'Metode', 'Alasan', 'Status', 'Diverifikasi_Oleh', 'Catatan_Teknis', 'ID_Parameter_Baru'], teks: [] },
+
+  // ---------- Fase 4: penawaran berbasis RAB (tertaut ke Quotations lewat QL_ID) ----------
+  Penawaran: { pk: 'ID_Draft', kolom: ['ID_Draft', 'Nomor_QL', 'Revisi_Ke', 'Revisi_Dari_ID', 'Tanggal', 'Kategori_CRM', 'Kode_Cabang', 'Sales_Email', 'Sales_Nama', 'Nama_Pelanggan', 'ID_Customer_CRM', 'Alamat', 'Kepada_Yth', 'Nama_Konsultan',
+    'Lokasi_Perusahaan_Json', 'Perihal', 'Paragraf_Pembuka', 'Ketentuan_Json', 'Diskon_Persen', 'Diskon_Nominal', 'Status_PPN', 'Subtotal', 'DPP', 'PPN', 'Total', 'Total_HPP', 'Margin_Persen', 'Status', 'Alasan_Lost', 'Link_PDF',
+    'Link_QL_Tanpa_Nominal', 'Link_RAB_PDF', 'Folder_ID', 'Dibuat_Pada', 'Diperbarui_Pada', 'Biaya_Internal_Json', 'Lain_Json', 'PPh_Persen', 'Lokasi_Pekerjaan', 'Mulai', 'Selesai', 'Approval_Margin', 'Approval_Tier_Perlu',
+    'Catatan_Status', 'Variabel_Json', 'HPP_Kosong', 'QL_ID', 'Lead_Cust_ID', 'Tipe_Penawaran', 'Akhiran_Nomor', 'Nomor_Tender', 'Deadline_Tender', 'Hasil_Tender', 'Termin', 'Potongan_Maks_Persen', 'Approval_Status'], teks: ['Kategori_CRM', 'Nomor_Tender'] },
+  Penawaran_Item: { pk: 'ID_Item', kolom: ['ID_Item', 'ID_Draft', 'Bagian', 'Judul_Bagian', 'Urutan', 'Tipe', 'Kode_Matriks', 'ID_Regulasi', 'Deskripsi', 'Lokasi_Titik', 'Qty', 'Satuan_Qty', 'Frek', 'Satuan_Frek', 'Harga_Satuan', 'Harga_Total',
+    'HPP_Satuan', 'Harga_Batas_Bawah', 'Harga_Rekomendasi', 'Margin_Item_Persen', 'Catatan_Item', 'Parameter_Json', 'ID_Paket', 'Kode_Komponen', 'Ditanggung', 'Status_Approval_Item', 'Harga_Standar', 'Potongan_Persen'], teks: [] },
+  RAB: { pk: 'ID_RAB', kolom: ['ID_RAB', 'ID_Draft', 'Nilai_Invoice', 'PPN', 'DPP', 'PPh_Persen', 'PPh_Nominal', 'Penerimaan_Bersih', 'Total_Material', 'Total_Operasional', 'Total_Lain_Lain', 'Total_Pengeluaran', 'Laba', 'Margin_Persen',
+    'Lokasi', 'Mulai', 'Selesai', 'Diajukan_Oleh', 'Disetujui_Oleh', 'Versi', 'Diperbarui_Pada', 'Detail_Json'], teks: [] },
+  Approval: { pk: 'ID_Approval', kolom: ['ID_Approval', 'ID_Draft', 'ID_Item', 'Tingkat', 'Margin_Diminta', 'Harga_Diminta', 'Harga_Batas_Bawah', 'Kategori_Alasan', 'Alasan_Detail', 'Lampiran_URL', 'Pemohon', 'Tanggal_Ajukan', 'Status',
+    'Approver', 'Catatan_Approver', 'Tanggal_Putus', 'Kode_Cabang', 'Keputusan_Item_Json', 'Jenis', 'Potongan_Persen'], teks: [] }
 };
 
 /** Nilai bawaan sheet Pengaturan (Kelas C — boleh terlihat). Tidak menimpa nilai yang sudah ada. */
@@ -33,7 +56,23 @@ var PENGATURAN_BAWAAN = [
   ['QL_VALID_DAYS', '30', 'Masa berlaku harga penawaran (hari)'],
   ['CABANG_KODE_JSON', '{"SEMARANG":"SMG","DEPOK":"DPK"}', 'Pemetaan nama cabang → kode QL (selain itu PST)'],
   ['DOC_UNLOCK_REQUESTS_JSON', '{}', 'Antrean izin buka kunci dokumen 1x pakai'],
-  ['SOP_TEXT', '', 'Teks Panduan SOP (Markdown)']
+  ['SOP_TEXT', '', 'Teks Panduan SOP (Markdown)'],
+  // Fase 4 — Penawaran & RAB (nilai diambil dari DB RAB saat migrasiRabSalin bila masih kosong)
+  ['MARGIN_MIN', '40', 'Margin minimal (%) tanpa approval (berlaku bila HPP terisi)'],
+  ['MARGIN_TIER2', '35', 'Margin di bawah angka ini perlu approval Direktur'],
+  ['MARGIN_TARGET', '50', 'Margin target untuk harga rekomendasi bila harga standar kosong'],
+  ['POTONGAN_SPV_MAKS', '10', 'Potongan dari harga standar (%) yang cukup disetujui SPV/Manajer Sales; di atasnya Direktur'],
+  ['PPN_PERSEN', '11', 'Tarif PPN (%)'],
+  ['PPH_PERSEN', '2', 'Tarif PPh 23 di RAB (%)'],
+  ['FEE_DEFAULT_PERSEN', '0', 'Total fee persen default (branch/marketing/management fee)'],
+  ['LAMA_ANALISA_HARI', '14', 'Lama analisa default (hari kerja)'],
+  ['NAMA_PERUSAHAAN', 'PT Eka Akurasi Envitama', 'Nama perusahaan di PDF penawaran'],
+  ['KOP_ALAMAT', '', 'Alamat pada kop PDF'],
+  ['KOTA_SURAT', '', 'Kota pada tanggal surat'],
+  ['PENANDATANGAN_DEFAULT', '', 'Nama penanda tangan PDF penawaran'],
+  ['REKENING_TEXT', '', 'Rekening pembayaran (dicetak di ketentuan)'],
+  ['KONTAK_MARKETING', '', 'Kontak tim marketing (dicetak di ketentuan)'],
+  ['LOGO_FILE_ID', '', 'ID berkas logo di Google Drive untuk kop PDF']
 ];
 
 /**

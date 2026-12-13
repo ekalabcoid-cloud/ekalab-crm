@@ -1,0 +1,133 @@
+/* Uji Fase 4a: migrasi master RAB + penawaran berbasis RAB. Data asli hanya di /tmp/simdata (tidak di-commit). */
+'use strict';
+const S = require('./gas-sim'), path = require('path'), fs = require('fs');
+const LAMA = process.env.LAMA_JSON || '/tmp/simdata/lama.json', RABJ = process.env.RAB_JSON || '/tmp/simdata/rab.json';
+const ctx = S.buatKonteks(path.join(__dirname, '../../backend'));
+S.muatSpreadsheetJson('LAMAxxxxxxxxxxxxxxxxxxxxxxxxx', LAMA);
+S.muatSpreadsheetJson('RABxxxxxxxxxxxxxxxxxxxxxxxxxx', RABJ);
+let gagal = 0;
+const cek = (nama, kondisi, info) => { console.log((kondisi ? '  ✓ ' : '  ✗ ') + nama + (info ? '  ' + info : '')); if (!kondisi) gagal++; };
+function ukur(label, fn) { const r0 = S.statistik.baca, w0 = S.statistik.tulis, t0 = Date.now(); const res = fn(); console.log(`  · ${label}: baca=${S.statistik.baca - r0} tulis=${S.statistik.tulis - w0} ${Date.now() - t0}ms${res && res.cached ? ' (cache)' : ''}`); return res; }
+
+console.log('0. Mesin hitung identik di backend & frontend');
+cek('hitung-rab.js = 22_HitungRab.gs', fs.readFileSync(path.join(__dirname, '../../backend/22_HitungRab.gs'), 'utf8') === fs.readFileSync(path.join(__dirname, '../../frontend/js/hitung-rab.js'), 'utf8'));
+
+console.log('1. Setup + migrasi CRM + migrasi master RAB');
+S.jalankanFungsi(ctx, 'setupAplikasi');
+S.propStore().SUMBER_SPREADSHEET_ID = 'LAMAxxxxxxxxxxxxxxxxxxxxxxxxx';
+S.jalankanFungsi(ctx, 'migrasiSalin');
+S.propStore().RAB_SUMBER_ID = 'RABxxxxxxxxxxxxxxxxxxxxxxxxxx';
+const rabSrc = S.SPREADSHEETS['RABxxxxxxxxxxxxxxxxxxxxxxxxxx'], snap = JSON.stringify(rabSrc.sheets.map(s => s.data));
+let r = S.jalankanFungsi(ctx, 'migrasiRabPindai');
+r.hasil.forEach(l => console.log('    ' + JSON.stringify(l)));
+r = S.jalankanFungsi(ctx, 'migrasiRabSalin');
+r.log.forEach(l => console.log('    ' + l));
+cek('DB RAB tidak berubah', JSON.stringify(rabSrc.sheets.map(s => s.data)) === snap);
+const v4 = S.SPREADSHEETS[S.propStore().SPREADSHEET_ID];
+const jml = t => v4.getSheetByName(t).data.length - 1;
+cek('master tersalin (12 matriks, 73 regulasi, 334 parameter, 1185 relasi)', jml('M_Matriks') === 12 && jml('M_Regulasi') === 73 && jml('M_Parameter') === 334 && jml('M_Regulasi_Parameter') === 1185,
+  ['M_Matriks', 'M_Regulasi', 'M_Parameter', 'M_Regulasi_Parameter', 'M_Paket_Jasa', 'M_Komponen_Biaya', 'M_Ketentuan'].map(t => t + '=' + jml(t)).join(' '));
+const kat = v4.getSheetByName('M_Paket_Jasa').data; cek('kategori paket jadi kode 2 digit', kat.slice(1).every(x => /^\d\d$/.test(String(x[1]))), kat.slice(1).map(x => x[1]).join(','));
+r = S.jalankanFungsi(ctx, 'migrasiRabSalin');
+cek('migrasi RAB ulang idempoten', r.log.filter(l => /: \+0 baru, 0 diperbarui/.test(l)).length >= 7, r.log.filter(l => !/\+0 baru, 0 diperbarui/.test(l)).join(' | '));
+// HPP diisi di v4 → tidak ditimpa sumber
+const shP = v4.getSheetByName('M_Parameter'), hP = shP.data[0], iH = hP.indexOf('HPP'), iId = hP.indexOf('ID_Parameter');
+const barisUji = shP.data.find((x, i) => i > 0 && !Number(x[iH])); barisUji[iH] = 12345;
+S.resetCache(); S.jalankanFungsi(ctx, 'migrasiRabSalin');
+cek('HPP yang diisi di v4 tidak ditimpa sumber', Number(shP.data.find(x => x[iId] === barisUji[iId])[iH]) === 12345);
+barisUji[iH] = ''; S.resetCache();
+const peng = v4.getSheetByName('Pengaturan').data, ambilP = k => (peng.find(x => x[0] === k) || [])[1];
+cek('pengaturan RAB terisi (kop & rekening)', !!ambilP('KOP_ALAMAT') && !!ambilP('REKENING_TEXT') && String(ambilP('MARGIN_MIN')) === '40');
+
+console.log('2. Login & master');
+const lamaU = S.SPREADSHEETS['LAMAxxxxxxxxxxxxxxxxxxxxxxxxx'].getSheetByName('Users').data;
+const adm = lamaU.find(u => String(u[4]).toUpperCase().includes('SUPERADMIN'));
+const tA = S.post(ctx, 'auth.login', { email: adm[2], password: String(adm[3]) }).data.token;
+const salesU = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'SALES' && u[3]);
+const lsS = S.post(ctx, 'auth.login', { email: salesU[2], password: String(salesU[3]) }), tS = lsS.data.token, namaS = lsS.data.me.nama;
+let m = ukur('rab.master superadmin (dingin)', () => S.post(ctx, 'rab.master', {}, tA));
+cek('rab.master ok', m.ok, m.error && m.error.message);
+console.log('    ukuran:', Math.round(JSON.stringify(m.data).length / 1024) + ' KB', 'regulasi', m.data.regulasi.length, 'param', m.data.parameter.length, 'relasi', m.data.regParam.length);
+cek('rab.master ulang dari cache', ukur('rab.master ulang', () => S.post(ctx, 'rab.master', {}, tA)).cached === true);
+const mS = S.post(ctx, 'rab.master', {}, tS).data;
+cek('sales tidak menerima HPP & fee', mS.parameter.every(p => p.HPP === undefined) && mS.paket.every(p => p.HPP === undefined) && mS.komponen.every(k => k.Tarif_HPP === undefined && k.Kelompok !== 'Lain-lain'));
+cek('sales tetap menerima harga standar', mS.parameter.some(p => p.Harga_Standar > 0));
+const M = m.data;
+
+console.log('3. Simpan penawaran RAB (sales)');
+const parHpp = M.parameter.filter(p => p.HPP > 0).map(p => p.ID_Parameter);
+const relasi = M.regParam.filter(x => parHpp.indexOf(x[1]) > -1)[0];
+const reg = relasi[0], parReg = M.regParam.filter(x => x[0] === reg).map(x => x[1]).slice(0, 6);
+const std = parReg.reduce((s, id) => s + (M.parameter.find(p => p.ID_Parameter === id) || {}).Harga_Standar, 0);
+const paketCems = M.paket.find(p => p.ID_Paket === 'PJ-RCA');
+const quote = {
+  Nama_Pelanggan: 'PT Uji Rab Sejahtera', Kategori_CRM: '01', Status_PPN: 'Belum Termasuk PPN 11%', Perihal: 'Penawaran Harga Pengujian', Akhiran_Nomor: 'sai-imip',
+  Nama_Konsultan: 'PT Konsultan Uji', lokasi: [{ company: 'PT End User A', stack: 'Boiler 1' }, { company: 'PT End User B', stack: 'Genset 2' }],
+  sections: [{ kode: 'A', judul: 'Pengujian', items: [
+    { Tipe: 'Pengujian', ID_Regulasi: reg, Deskripsi: 'Uji parameter', Qty: 2, Satuan_Qty: 'Titik', Frek: 1, Satuan_Frek: 'Kali', Harga_Satuan: std, params: parReg.map(id => ({ id })) },
+    { Tipe: 'Paket', ID_Paket: 'PJ-RCA', Deskripsi: paketCems.Nama_Paket, Qty: 2, Satuan_Qty: 'Stack', Frek: 1, Satuan_Frek: 'Kali', Harga_Satuan: paketCems.Harga_Standar },
+    { Tipe: 'Operasional', Kode_Komponen: 'TRA', Deskripsi: 'Transportasi dan Akomodasi', Qty: 1, Satuan_Qty: 'Hari', Frek: 1, Satuan_Frek: 'Paket', Harga_Satuan: 700000, Ditanggung: true }
+  ] }]
+};
+// angka di klien (tanpa HPP) = angka di server
+const hitungKlien = (() => { const vm = require('vm'), c = {}; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '../../frontend/js/hitung-rab.js'), 'utf8'), c); return c.hitungPenawaran_; })();
+const cKlien = hitungKlien(JSON.parse(JSON.stringify(quote)), mS, mS.cfg);
+let res = ukur('pen.simpan (baru)', () => S.post(ctx, 'pen.simpan', { quote }, tS));
+cek('pen.simpan ok', res.ok, res.error && res.error.message);
+const simpan = res.data;
+console.log('    ' + simpan.pesan + ' DPP=' + simpan.calc.totals.DPP + ' margin=' + simpan.calc.totals.Margin + ' tier=' + simpan.calc.totals.Tier);
+cek('nomor QL resmi + akhiran', /^QL\.01\.[A-Z]{3}\.\d{4}\.[IVX]+\.\d{4}\.SAI-IMIP$/.test(simpan.nomor), simpan.nomor);
+cek('total klien = total server (seketika tanpa server)', cKlien.totals.DPP === simpan.calc.totals.DPP && cKlien.totals.Total === simpan.calc.totals.Total, cKlien.totals.DPP + ' vs ' + simpan.calc.totals.DPP);
+cek('item ditanggung pelanggan tidak menambah harga', simpan.calc.sections[0].items[2].Harga_Total === 0);
+cek('respons sales tanpa HPP', JSON.stringify(simpan.calc).indexOf('HPP_Satuan') < 0 && simpan.calc.totals.Laba === undefined);
+cek('harga standar → tidak perlu approval', simpan.calc.totals.Tier_Potongan === 0);
+const ql = S.post(ctx, 'ql.list', {}, tS).data.find(x => x.id === simpan.qlId);
+cek('muncul di daftar penawaran dengan penanda RAB', ql && ql.rabId === simpan.id && ql.status === 'Draft');
+cek('Quotations: DPP & konsultan & lokasi terisi', ql && ql.dpp === simpan.calc.totals.DPP && ql.konsultan === 'PT Konsultan Uji' && /End User A \(Boiler 1\)/.test(ql.lokasi), ql && ql.lokasi);
+const leadBaru = S.post(ctx, 'lead.list', {}, tS).data.find(l => l.company === 'PT Uji Rab Sejahtera');
+cek('Lead dibuat otomatis berstatus Negotiation', leadBaru && leadBaru.status === 'Negotiation', leadBaru && leadBaru.status);
+
+console.log('4. Ubah: potongan → approval');
+const g = S.post(ctx, 'pen.get', { id: simpan.id }, tS);
+cek('pen.get ok + tanpa HPP untuk sales', g.ok && JSON.stringify(g.data).indexOf('"hpp"') < 0, g.error && g.error.message);
+const q2 = g.data.quote; q2.sections[0].items[0].Harga_Satuan = Math.round(std * 0.95);
+res = S.post(ctx, 'pen.simpan', { quote: q2 }, tS);
+cek('potongan 5% → approval SPV', res.ok && res.data.calc.totals.Tier_Potongan === 1 && res.data.calc.approval.approver === 'SPV / Manajer Sales', res.ok ? JSON.stringify(res.data.calc.approval) : res.error.message);
+q2.sections[0].items[0].Harga_Satuan = Math.round(std * 0.8);
+res = S.post(ctx, 'pen.simpan', { quote: q2 }, tS);
+cek('potongan 20% → approval Direktur', res.ok && res.data.calc.totals.Tier === 2, res.ok ? JSON.stringify(res.data.calc.approval.alasan) : '');
+cek('item dihapus/diganti tetap konsisten (3 item)', v4.getSheetByName('Penawaran_Item').data.filter(x => x[1] === simpan.id).length === 3);
+q2.sections[0].items.splice(2, 1);
+res = S.post(ctx, 'pen.simpan', { quote: q2 }, tS);
+cek('hapus 1 item → 2 baris item', res.ok && v4.getSheetByName('Penawaran_Item').data.filter(x => x[1] === simpan.id).length === 2);
+const gA = S.post(ctx, 'pen.get', { id: simpan.id }, tA);
+cek('superadmin melihat HPP & margin', gA.ok && gA.data.calc.totals.Laba !== undefined && gA.data.calc.sections[0].items[0].HPP_Satuan !== undefined, gA.ok ? 'margin ' + gA.data.calc.totals.Margin + '%' : gA.error.message);
+res = S.post(ctx, 'pen.hitung', { quote: q2 }, tS);
+cek('pen.hitung (tanpa simpan) ok', res.ok && res.data.totals.DPP > 0);
+
+console.log('5. Kirim → revisi → hak akses → hapus');
+res = S.post(ctx, 'ql.kirim', { id: simpan.qlId, dpp: res.data.totals.DPP, statusPpn: 'Belum Termasuk PPN 11%' }, tS);
+cek('kirim ok', res.ok, res.error && res.error.message);
+res = S.post(ctx, 'pen.simpan', { quote: q2 }, tS);
+cek('penawaran terkirim tidak bisa diubah langsung', !res.ok && /revisi/i.test(res.error.message));
+res = S.post(ctx, 'ql.revisi', { id: simpan.qlId }, tS);
+cek('revisi menyalin rincian RAB', res.ok && res.data.rabId, res.error && res.error.message);
+const rev = S.post(ctx, 'pen.get', { id: res.data.rabId }, tS);
+cek('revisi: nomor -R1, item ikut', rev.ok && /-R1$/.test(rev.data.quote.Nomor_QL) && rev.data.quote.sections[0].items.length === 2, rev.ok && rev.data.quote.Nomor_QL);
+const lain = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'SALES' && u[3] && u[2] !== salesU[2]);
+if (lain) {
+  const t2 = S.post(ctx, 'auth.login', { email: lain[2], password: String(lain[3]) }).data.token;
+  res = S.post(ctx, 'pen.get', { id: simpan.id }, t2);
+  cek('sales lain tidak bisa membuka penawaran ini', !res.ok && res.error.code === 'FORBIDDEN');
+}
+res = S.post(ctx, 'pen.simpan', { quote: Object.assign({}, quote, { Nama_Pelanggan: '' }) }, tS);
+cek('validasi: nama wajib', !res.ok && res.error.fields && res.error.fields.Nama_Pelanggan);
+res = S.post(ctx, 'pen.simpan', { quote: Object.assign({}, quote, { Akhiran_Nomor: 'ab/cd' }) }, tS);
+cek('validasi: akhiran nomor', !res.ok && res.error.fields && res.error.fields.Akhiran_Nomor);
+const qlRev = S.post(ctx, 'ql.list', {}, tA).data.find(x => x.rabId === rev.data.quote.ID_Draft);
+res = S.post(ctx, 'ql.hapus', { id: qlRev.id }, tA);
+cek('hapus QL ikut menghapus rincian RAB', res.ok && !v4.getSheetByName('Penawaran').data.some(x => x[0] === rev.data.quote.ID_Draft));
+
+console.log('\nStatistik Sheets: baca=' + S.statistik.baca + ' tulis=' + S.statistik.tulis);
+console.log(gagal ? `\n${gagal} UJI GAGAL` : '\nSEMUA UJI LULUS');
+process.exit(gagal ? 1 : 0);

@@ -1,0 +1,241 @@
+/**
+ * PENAWARAN BERBASIS RAB (Fase 4a)
+ * Satu penawaran RAB = satu baris Quotations (nomor QL resmi) + rincian di Penawaran / Penawaran_Item / RAB.
+ * Semua alur lanjutan (kirim, follow-up, revisi, Deal/Won → Customer & Tracking, Lost) tetap memakai aksi ql.*,
+ * sehingga penawaran manual (unggah PDF) dan penawaran RAB tampil di daftar yang sama.
+ *
+ * Status Lead ikut otomatis: draft dibuat → Lead "Negotiation"; dikirim → Last_FollowUp; Lost → catatan di Lead.
+ */
+
+/** Sensor hasil hitung untuk peran tanpa hak HPP: HPP, rincian RAB, laba, dan fee tidak dikirim. */
+function sensorHitung_(u, c) {
+  if (lihatHpp_(u)) return c;
+  c.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Satuan; delete it.HPP_Manual; (it.params || []).forEach(function (p) { delete p.hpp; }); }); });
+  var t = c.totals;
+  c.totals = { Subtotal: t.Subtotal, Diskon: t.Diskon, DPP: t.DPP, PPN: t.PPN, Total: t.Total, PPh: t.PPh, PPh_Persen: t.PPh_Persen, Penerimaan_Bersih: t.Penerimaan_Bersih,
+    Margin: t.Margin, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Potongan_Maks: t.Potongan_Maks };
+  c.rab = { operasional: c.rab.operasional.filter(function (r) { return r.Sumber === 'Manual'; }) };
+  c.warnings = c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; });
+  delete c.hppKosong;
+  return c;
+}
+
+function json_aman_(v, def) { if (v && typeof v === 'object') return v; try { var o = JSON.parse(String(v || '')); return o === null || o === undefined ? def : o; } catch (e) { return def; } }
+
+/** Peran tanpa hak HPP tidak boleh mengatur fee/biaya internal: selalu pakai nilai tersimpan di server. */
+function terapkanBiayaServer_(u, q, lama) {
+  if (lihatHpp_(u)) return q;
+  q.lain = lama ? json_aman_(lama.Lain_Json, []) : [];
+  q.biayaInternal = lama ? json_aman_(lama.Biaya_Internal_Json, []) : [];
+  (q.sections || []).forEach(function (s) { (s.items || []).forEach(function (it) { delete it.HPP_Manual; }); });
+  if (lama) {
+    var hppLama = {};
+    DB.all('Penawaran_Item').forEach(function (r) { if (r.ID_Draft === lama.ID_Draft) { var pj = json_aman_(r.Parameter_Json, {}); if (pj.hppManual !== undefined && pj.hppManual !== '') hppLama[r.ID_Item] = pj.hppManual; } });
+    (q.sections || []).forEach(function (s) { (s.items || []).forEach(function (it) { if (it.ID_Item && hppLama[it.ID_Item] !== undefined) it.HPP_Manual = hppLama[it.ID_Item]; }); });
+  }
+  return q;
+}
+
+function penawaranDariQL_(qlId) { return qlId ? DB.find('Penawaran', function (r) { return r.QL_ID === qlId; }) : null; }
+
+/** Bentuk objek editor dari baris tersimpan. */
+function bacaPenawaran_(h) {
+  var bag = {}, urut = [];
+  DB.all('Penawaran_Item').filter(function (r) { return r.ID_Draft === h.ID_Draft; }).sort(function (a, b) { return nomor_(a.Urutan) - nomor_(b.Urutan); }).forEach(function (r) {
+    var k = teks_(r.Bagian) || 'A';
+    if (!bag[k]) { bag[k] = { kode: k, judul: r.Judul_Bagian || '', items: [] }; urut.push(k); }
+    var pj = json_aman_(r.Parameter_Json, {}), it = { ID_Item: r.ID_Item, Tipe: r.Tipe, Kode_Matriks: r.Kode_Matriks, ID_Regulasi: r.ID_Regulasi, ID_Paket: r.ID_Paket, Kode_Komponen: r.Kode_Komponen,
+      Deskripsi: r.Deskripsi, Lokasi_Titik: r.Lokasi_Titik, Qty: nomor_(r.Qty), Satuan_Qty: r.Satuan_Qty, Frek: nomor_(r.Frek), Satuan_Frek: r.Satuan_Frek, Harga_Satuan: nomor_(r.Harga_Satuan),
+      Ditanggung: teks_(r.Ditanggung) === 'Y', Catatan_Item: r.Catatan_Item };
+    if (r.Tipe === 'Pengujian') { it.params = (pj.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih !== false }; }); it.paramsSnapshot = pj.params || []; }
+    else { if (pj.hppManual !== undefined && pj.hppManual !== '') it.HPP_Manual = pj.hppManual; if (pj.deskripsiPanjang) it.Deskripsi_Panjang = pj.deskripsiPanjang; }
+    bag[k].items.push(it);
+  });
+  return {
+    ID_Draft: h.ID_Draft, QL_ID: h.QL_ID, Nomor_QL: h.Nomor_QL, Revisi_Ke: nomor_(h.Revisi_Ke), Tanggal: h.Tanggal, Kategori_CRM: teks_(h.Kategori_CRM) || '01', Tipe_Penawaran: h.Tipe_Penawaran || 'RAB',
+    Nama_Pelanggan: h.Nama_Pelanggan, Lead_Cust_ID: h.Lead_Cust_ID, Alamat: h.Alamat, Kepada_Yth: h.Kepada_Yth, Nama_Konsultan: h.Nama_Konsultan, Perihal: h.Perihal, Paragraf_Pembuka: h.Paragraf_Pembuka,
+    Lokasi_Pekerjaan: h.Lokasi_Pekerjaan, Mulai: h.Mulai, Selesai: h.Selesai, Akhiran_Nomor: h.Akhiran_Nomor, Nomor_Tender: h.Nomor_Tender, Deadline_Tender: isoTgl_(h.Deadline_Tender), Termin: h.Termin,
+    Diskon_Persen: nomor_(h.Diskon_Persen), Diskon_Nominal: nomor_(h.Diskon_Nominal), Status_PPN: h.Status_PPN || 'Belum Termasuk PPN 11%', PPh_Persen: h.PPh_Persen,
+    lokasi: json_aman_(h.Lokasi_Perusahaan_Json, []), ketentuan: json_aman_(h.Ketentuan_Json, []), variabel: json_aman_(h.Variabel_Json, {}),
+    biayaInternal: json_aman_(h.Biaya_Internal_Json, []), lain: json_aman_(h.Lain_Json, []),
+    sections: urut.map(function (k) { return bag[k]; }),
+    Sales_Nama: h.Sales_Nama, Approval_Status: h.Approval_Status || '', Catatan_Status: h.Catatan_Status || ''
+  };
+}
+
+function bolehPenawaran_(u, h) {
+  if (lingkup_(u, ['FINANCE']) !== 'sendiri') {
+    if (lingkup_(u, ['FINANCE']) === 'cabang' && teks_(h.Kode_Cabang).toUpperCase() !== kodeCabang_(u.cabang) && teks_(h.Sales_Nama).toUpperCase() !== String(u.nama).toUpperCase()) return false;
+    return true;
+  }
+  return teks_(h.Sales_Nama).toUpperCase() === String(u.nama).toUpperCase() || teks_(h.Sales_Email).toLowerCase() === String(u.email).toLowerCase();
+}
+
+aksi('pen.hitung', { roles: PERAN_RAB, fn: function (ctx, p) {
+  var q = p.quote || {}, lama = q.ID_Draft ? DB.get('Penawaran', q.ID_Draft) : null;
+  terapkanBiayaServer_(ctx.user, q, lama);
+  return sensorHitung_(ctx.user, hitungPenawaran_(q, masterRab_(), cfgRab_()));
+} });
+
+aksi('pen.get', { roles: PERAN_RAB, fn: function (ctx, p) {
+  var h = p.id ? DB.get('Penawaran', p.id) : penawaranDariQL_(p.qlId);
+  if (!h) throw tolak_('Penawaran RAB tidak ditemukan.');
+  if (!bolehPenawaran_(ctx.user, h)) throw galat_('FORBIDDEN', 'Anda tidak berwenang membuka penawaran ini.');
+  var q = bacaPenawaran_(h), ql = h.QL_ID ? DB.get('Quotations', h.QL_ID) : null;
+  if (!lihatHpp_(ctx.user)) { delete q.lain; delete q.biayaInternal; q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Manual; }); }); }
+  return { quote: q, statusQL: ql ? ql.Status_QL : 'Draft', linkPdf: ql ? ql.Link_PDF : '', calc: sensorHitung_(ctx.user, hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_())) };
+} });
+
+function cekIsiPenawaran_(q) {
+  if (!teks_(q.Nama_Pelanggan)) throw galat_('VALIDATION', 'Nama perusahaan wajib diisi.', { Nama_Pelanggan: 'Wajib diisi.' });
+  var n = 0;
+  (q.sections || []).forEach(function (s) { (s.items || []).forEach(function (it) {
+    n++;
+    if (!(nomor_(it.Qty) > 0) || !(nomor_(it.Frek) > 0)) throw tolak_('Qty dan frekuensi pada item "' + (it.Deskripsi || '-') + '" harus lebih dari 0.');
+    if (it.Tipe === 'Pengujian' && !it.ID_Regulasi) throw tolak_('Item "' + (it.Deskripsi || '-') + '" belum memilih regulasi.');
+    if (it.Tipe === 'Paket' && !it.ID_Paket) throw tolak_('Item "' + (it.Deskripsi || '-') + '" belum memilih paket jasa.');
+  }); });
+  if (!n) throw tolak_('Minimal 1 item pekerjaan.');
+  var akh = teks_(q.Akhiran_Nomor);
+  if (akh && !/^[A-Za-z0-9][A-Za-z0-9\-]{0,24}$/.test(akh)) throw galat_('VALIDATION', 'Akhiran nomor hanya huruf, angka, dan tanda minus (maks. 25), mis. SAI-IMIP.', { Akhiran_Nomor: 'Format tidak valid.' });
+}
+
+/** Daftar end-user (konsultan / multi cerobong) → Sub_Companies_Json Quotations. */
+function lokasiKeSub_(lokasi, konsultan, kat) {
+  var cm = metaSiklus_('', kat);
+  return (lokasi || []).filter(function (l) { return l && teks_(l.company); }).map(function (l) {
+    return { company: normalNamaPT_(l.company), stack: teks_(l.stack), konsultan: konsultan ? normalNamaPT_(konsultan) : '', layanan: teks_(l.layanan), siklusCode: cm.code, siklusLabel: cm.label };
+  });
+}
+
+/** Lead terkait ikut bergerak: draft penawaran → Negotiation (kecuali sudah Won/Lost). */
+function majukanLead_(leadId, catatan) {
+  var l = leadId && DB.get('Leads', leadId); if (!l) return;
+  var st = teks_(l.Status), patch = { Last_FollowUp: sekarang_() };
+  if (['Won', 'Lost', 'Negotiation'].indexOf(st) < 0) patch.Status = 'Negotiation';
+  if (catatan) patch.Notes = catatanBaru_(l.Notes, '[' + tglIndo_() + '] ' + catatan);
+  DB.update('Leads', leadId, patch);
+}
+
+aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
+  var u = ctx.user, q = p.quote || {}, now = new Date(), ts = sekarang_();
+  cekIsiPenawaran_(q);
+  var lama = q.ID_Draft ? DB.get('Penawaran', q.ID_Draft) : null;
+  if (q.ID_Draft && !lama) throw tolak_('Penawaran tidak ditemukan. Muat ulang halaman.');
+  if (lama && !bolehPenawaran_(u, lama)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengubah penawaran ini.');
+  var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
+  if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
+  terapkanBiayaServer_(u, q, lama);
+
+  var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
+  var nama = normalNamaPT_(q.Nama_Pelanggan), kat = kodeKategori_(q.Kategori_CRM), kons = teks_(q.Nama_Konsultan) ? normalNamaPT_(q.Nama_Konsultan) : '';
+  var sub = lokasiKeSub_(q.lokasi, kons, kat), ringkas = ringkasLokasi_(sub);
+  var stPpn = teks_(q.Status_PPN) || 'Belum Termasuk PPN 11%';
+
+  // 1) Quotations (nomor QL resmi + Lead otomatis) — dibuat saat simpan pertama
+  var qlId = lama ? lama.QL_ID : '', nomor = lama ? lama.Nomor_QL : '', leadId = lama ? lama.Lead_Cust_ID : '', leadBaru = false;
+  if (!ql) {
+    leadId = teks_(q.Lead_Cust_ID) || cekPemilikPT_(u, nama);
+    if (q.Lead_Cust_ID) cekPemilikPT_(u, nama);
+    if (!leadId) {
+      leadId = idBaru_('LD'); leadBaru = true;
+      DB.insert('Leads', [{ ID: leadId, Date: ts, Company_Name: nama, Source: 'Penawaran Langsung (QL)', Needs: 'Penawaran: ' + (KATEGORI[kat] || kat), Status: 'Negotiation', Last_FollowUp: ts,
+        Notes: '[' + tglIndo_() + '] Auto-Generated dari Penawaran & RAB' + (ringkas ? ' | Lokasi: ' + ringkas : ''), Sales_Name: u.nama, Cabang: u.cabang }]);
+      catat_(u.email, 'Auto-Create Lead: ' + nama + ' (ID: ' + leadId + ') dari Penawaran & RAB');
+    }
+    nomor = nomorQLBaru_(kat, kodeCabang_(u.cabang), now) + (teks_(q.Akhiran_Nomor) ? '.' + teks_(q.Akhiran_Nomor).toUpperCase() : '');
+    qlId = idBaru_('QL');
+    DB.insert('Quotations', [{ QL_ID: qlId, Timestamp: ts, Nomor_QL: nomor, Lead_Cust_ID: leadId, Nama_Perusahaan: nama, Kategori_Layanan: kat, Kode_Cabang: kodeCabang_(u.cabang), Sales_Name: u.nama,
+      Nilai_DPP: t.DPP, Status_PPN: stPpn, Nilai_Total: t.Total, Revisi_Ke: 0, Status_QL: 'Draft', Bulan_Tutup_Buku: bulanBuku_(now), FollowUp_Count: 0, Nama_Konsultan: kons,
+      Rincian_Lokasi_Perusahaan: ringkas, Sub_Companies_Json: sub.length ? JSON.stringify(sub) : '' }]);
+    if (!leadBaru) majukanLead_(leadId, 'Penawaran ' + nomor + ' dibuat (Penawaran & RAB).');
+    catat_(u.email, 'Create Draft QL (RAB): ' + nomor + ' untuk ' + nama);
+  } else {
+    DB.update('Quotations', qlId, { Nama_Perusahaan: nama, Kategori_Layanan: kat, Nilai_DPP: t.DPP, Status_PPN: stPpn, Nilai_Total: t.Total, Nama_Konsultan: kons,
+      Rincian_Lokasi_Perusahaan: ringkas, Sub_Companies_Json: sub.length ? JSON.stringify(sub) : '' });
+  }
+
+  // 2) Penawaran (kepala)
+  var id = lama ? lama.ID_Draft : idBaru_('PNW'), status = lama ? teks_(lama.Status) || 'Draft' : 'Draft', catStatus = lama ? teks_(lama.Catatan_Status) : '';
+  var apr = lama ? teks_(lama.Approval_Status) : '';
+  if (apr === 'Disetujui' && (t.Tier > nomor_(lama.Approval_Tier_Perlu) || (t.Tier_Margin && t.Margin < nomor_(lama.Approval_Margin) - 0.001) || t.Potongan_Maks > nomor_(lama.Potongan_Maks_Persen) + 0.001)) {
+    apr = ''; catStatus = 'Harga berubah setelah disetujui. Ajukan approval ulang.';
+  }
+  if (apr === 'Menunggu') { apr = ''; catStatus = 'Approval dibatalkan karena penawaran diubah. Ajukan ulang bila perlu.'; }
+  var kepala = {
+    ID_Draft: id, Nomor_QL: nomor, Revisi_Ke: lama ? lama.Revisi_Ke : 0, Revisi_Dari_ID: lama ? lama.Revisi_Dari_ID : '', Tanggal: lama ? lama.Tanggal : hariIni_(), Kategori_CRM: kat,
+    Kode_Cabang: lama ? lama.Kode_Cabang : kodeCabang_(u.cabang), Sales_Email: lama ? lama.Sales_Email : u.email, Sales_Nama: lama ? lama.Sales_Nama : u.nama,
+    Nama_Pelanggan: nama, ID_Customer_CRM: leadId, Alamat: teks_(q.Alamat), Kepada_Yth: teks_(q.Kepada_Yth), Nama_Konsultan: kons, Lokasi_Perusahaan_Json: q.lokasi || [],
+    Perihal: teks_(q.Perihal), Paragraf_Pembuka: teks_(q.Paragraf_Pembuka), Ketentuan_Json: q.ketentuan || [], Diskon_Persen: nomor_(q.Diskon_Persen), Diskon_Nominal: nomor_(q.Diskon_Nominal),
+    Status_PPN: stPpn, Subtotal: t.Subtotal, DPP: t.DPP, PPN: t.PPN, Total: t.Total, Total_HPP: t.Pengeluaran, Margin_Persen: t.Margin, Status: status,
+    Dibuat_Pada: lama ? lama.Dibuat_Pada : ts, Diperbarui_Pada: ts, Biaya_Internal_Json: q.biayaInternal || [], Lain_Json: q.lain || [], PPh_Persen: t.PPh_Persen,
+    Lokasi_Pekerjaan: teks_(q.Lokasi_Pekerjaan), Mulai: teks_(q.Mulai), Selesai: teks_(q.Selesai), Approval_Tier_Perlu: t.Tier, Catatan_Status: catStatus, Variabel_Json: q.variabel || {},
+    HPP_Kosong: c.hppKosong.length ? 'Y' : '', QL_ID: qlId, Lead_Cust_ID: leadId, Tipe_Penawaran: teks_(q.Tipe_Penawaran) === 'Tender' ? 'Tender' : 'RAB',
+    Akhiran_Nomor: teks_(q.Akhiran_Nomor).toUpperCase(), Nomor_Tender: teks_(q.Nomor_Tender), Deadline_Tender: isoTgl_(q.Deadline_Tender), Termin: teks_(q.Termin),
+    Potongan_Maks_Persen: t.Potongan_Maks, Approval_Status: apr
+  };
+  if (lama) DB.update('Penawaran', id, kepala); else DB.insert('Penawaran', [kepala]);
+
+  // 3) Item: perbarui yang ada, tambah yang baru, hapus yang dibuang
+  var adaLama = {}, dipakai = {}, urut = 0, baru = [];
+  if (lama) DB.all('Penawaran_Item').forEach(function (r) { if (r.ID_Draft === id) adaLama[r.ID_Item] = 1; });
+  c.sections.forEach(function (s) { s.items.forEach(function (it) {
+    urut++;
+    var iid = it.ID_Item && adaLama[it.ID_Item] ? it.ID_Item : 'IT-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+    var pj = it.Tipe === 'Pengujian' ? { params: (it.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih, nama: p.nama, satuan: p.satuan, metode: p.metode, akr: p.akr, baku: p.baku, waktu: p.waktu, urut: p.urut }; }),
+      regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '' };
+    var row = { ID_Item: iid, ID_Draft: id, Bagian: s.kode, Judul_Bagian: s.judul, Urutan: urut, Tipe: it.Tipe, Kode_Matriks: it.Kode_Matriks || '', ID_Regulasi: it.ID_Regulasi || '',
+      Deskripsi: it.Deskripsi || '', Lokasi_Titik: it.Lokasi_Titik || '', Qty: it.Qty, Satuan_Qty: it.Satuan_Qty || '', Frek: it.Frek, Satuan_Frek: it.Satuan_Frek || '', Harga_Satuan: it.Harga_Satuan,
+      Harga_Total: it.Harga_Total, HPP_Satuan: it.HPP_Satuan === undefined ? '' : it.HPP_Satuan, Harga_Batas_Bawah: it.Harga_Batas_Bawah, Harga_Rekomendasi: it.Harga_Rekomendasi,
+      Margin_Item_Persen: it.Margin_Item_Persen, Catatan_Item: it.Catatan_Item || '', Parameter_Json: pj, ID_Paket: it.ID_Paket || '', Kode_Komponen: it.Kode_Komponen || '',
+      Ditanggung: it.Ditanggung ? 'Y' : '', Status_Approval_Item: '', Harga_Standar: it.Harga_Standar || 0, Potongan_Persen: it.Potongan_Persen || 0 };
+    dipakai[iid] = 1;
+    if (adaLama[iid]) DB.update('Penawaran_Item', iid, row); else baru.push(row);
+  }); });
+  if (baru.length) DB.insert('Penawaran_Item', baru);
+  Object.keys(adaLama).forEach(function (iid) { if (!dipakai[iid]) DB.hapus('Penawaran_Item', iid); });
+
+  // 4) RAB (ringkasan + rincian)
+  var rab = DB.find('RAB', function (r) { return r.ID_Draft === id; }), rRow = { ID_Draft: id, Nilai_Invoice: t.Total, PPN: t.PPN, DPP: t.DPP, PPh_Persen: t.PPh_Persen, PPh_Nominal: t.PPh,
+    Penerimaan_Bersih: t.Penerimaan_Bersih, Total_Material: t.Material, Total_Operasional: t.Operasional, Total_Lain_Lain: t.Lain_Lain, Total_Pengeluaran: t.Pengeluaran, Laba: t.Laba,
+    Margin_Persen: t.Margin, Lokasi: teks_(q.Lokasi_Pekerjaan), Mulai: teks_(q.Mulai), Selesai: teks_(q.Selesai), Diajukan_Oleh: u.nama, Diperbarui_Pada: ts, Detail_Json: c.rab };
+  if (rab) DB.update('RAB', rab.ID_RAB, rRow); else { rRow.ID_RAB = idBaru_('RAB'); rRow.Versi = 1; DB.insert('RAB', [rRow]); }
+
+  catat_(u.email, (lama ? 'Ubah' : 'Buat') + ' Penawaran RAB ' + nomor + ' (DPP Rp ' + t.DPP.toLocaleString('id-ID') + ')');
+  return { pesan: (lama ? 'Penawaran ' + nomor + ' disimpan.' : 'Draft ' + nomor + ' dibuat.') + (leadBaru ? ' Lead baru dibuat otomatis.' : ''),
+    id: id, qlId: qlId, nomor: nomor, leadBaru: leadBaru, approvalStatus: apr, catatanStatus: catStatus, calc: sensorHitung_(u, c) };
+} });
+
+/** Salin penawaran RAB saat QL direvisi (dipanggil dari ql.revisi). */
+function salinPenawaranRevisi_(qlLamaId, qlBaru, u) {
+  var h = penawaranDariQL_(qlLamaId); if (!h) return null;
+  var id = idBaru_('PNW'), ts = sekarang_(), kepala = {};
+  Object.keys(h).forEach(function (k) { if (k.charAt(0) !== '_') kepala[k] = h[k]; });
+  kepala.ID_Draft = id; kepala.QL_ID = qlBaru.QL_ID; kepala.Nomor_QL = qlBaru.Nomor_QL; kepala.Revisi_Ke = qlBaru.Revisi_Ke; kepala.Revisi_Dari_ID = h.ID_Draft;
+  kepala.Status = 'Draft'; kepala.Approval_Status = ''; kepala.Catatan_Status = ''; kepala.Tanggal = hariIni_(); kepala.Dibuat_Pada = ts; kepala.Diperbarui_Pada = ts; kepala.Link_PDF = ''; kepala.Link_RAB_PDF = '';
+  kepala.Sales_Nama = u.nama; kepala.Sales_Email = u.email;
+  DB.insert('Penawaran', [kepala]);
+  var items = DB.all('Penawaran_Item').filter(function (r) { return r.ID_Draft === h.ID_Draft; }).map(function (r) {
+    var o = {}; Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = r[k]; });
+    o.ID_Item = 'IT-' + Utilities.getUuid().slice(0, 8).toUpperCase(); o.ID_Draft = id; o.Status_Approval_Item = ''; return o;
+  });
+  if (items.length) DB.insert('Penawaran_Item', items);
+  var rab = DB.find('RAB', function (r) { return r.ID_Draft === h.ID_Draft; });
+  if (rab) { var r2 = {}; Object.keys(rab).forEach(function (k) { if (k.charAt(0) !== '_') r2[k] = rab[k]; }); r2.ID_RAB = idBaru_('RAB'); r2.ID_Draft = id; r2.Versi = (nomor_(rab.Versi) || 1) + 1; r2.Disetujui_Oleh = ''; DB.insert('RAB', [r2]); }
+  return id;
+}
+
+/** Hapus rincian RAB saat QL dihapus permanen. */
+function hapusPenawaranQL_(qlId) {
+  var h = penawaranDariQL_(qlId); if (!h) return;
+  DB.all('Penawaran_Item').forEach(function (r) { if (r.ID_Draft === h.ID_Draft) DB.hapus('Penawaran_Item', r.ID_Item); });
+  DB.all('RAB').forEach(function (r) { if (r.ID_Draft === h.ID_Draft) DB.hapus('RAB', r.ID_RAB); });
+  DB.hapus('Penawaran', h.ID_Draft);
+}
+
+/** Peta QL_ID → ID_Draft untuk daftar penawaran (penanda "RAB"). Aman bila tab belum dibuat. */
+function petaRabQL_() {
+  var m = {};
+  try { DB.all('Penawaran').forEach(function (r) { if (r.QL_ID) m[r.QL_ID] = { id: r.ID_Draft, apr: teks_(r.Approval_Status), tier: nomor_(r.Approval_Tier_Perlu), tipe: r.Tipe_Penawaran }; }); } catch (e) { }
+  return m;
+}

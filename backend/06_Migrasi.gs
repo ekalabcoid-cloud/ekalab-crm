@@ -13,6 +13,8 @@
 var URUTAN_MIGRASI = ['Pengaturan', 'Users', 'Leads', 'Customers', 'Layanan_Customer', 'Daily_Activities', 'Quotations', 'Job_Tracking', 'OwnershipRequests', 'Sales_Evaluations', 'Activity_Log'];
 /** Kolom yang TIDAK ditimpa oleh data lama (keputusan di v4 menang). */
 var KOLOM_DIJAGA = { Users: ['Pass_Hash', 'Pass_Salt', 'Last_Login', 'Password'] };
+/** Kolom yang hanya diisi dari sumber selama di v4 masih kosong (setelah diisi di v4, nilai v4 menang). */
+var JAGA_BILA_ISI = {};
 
 function sumber_() {
   var id = String(prop_('SUMBER_SPREADSHEET_ID')).trim(), m = id.match(/\/d\/([A-Za-z0-9_-]{20,})/); if (m) id = m[1];
@@ -37,6 +39,7 @@ function bacaSumber_(ss, t) {
 
 function kunciMigrasi_(t, r) {
   if (t === 'Activity_Log') return [r.Timestamp, r.Email, r.Activity].join('|');
+  if (SKEMA[t] && SKEMA[t].kunci) { var kk = SKEMA[t].kunci.map(function (c) { return teks_(r[c]); }); return kk.every(String) ? kk.join('|') : ''; }
   var k = teks_(r[pk_(t)]);
   return t === 'Users' ? k.toLowerCase() : k;
 }
@@ -58,6 +61,7 @@ function rencanaTab_(t, src) {
     if (t === 'Users') { bersih.Email = k; if (String(s.Password || '') !== '') bersih._passLama = String(s.Password); }
     if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
     var r = tgt.rows[idx[k]], beda = false;
+    (JAGA_BILA_ISI[t] || []).forEach(function (h) { if (teks_(r[h]) !== '') delete bersih[h]; });
     Object.keys(bersih).forEach(function (h) { if (h.charAt(0) !== '_' && String(r[h] === undefined ? '' : r[h]) !== String(bersih[h])) beda = true; });
     if (beda) { ubah.push({ i: idx[k], data: bersih }); lap.ubah++; } else lap.sama++;
   });
@@ -83,23 +87,7 @@ function migrasiSalin() {
     var src = sumber_(), lapAll = [];
     URUTAN_MIGRASI.forEach(function (t) {
       var s = bacaSumber_(src, t); if (!s) return;
-      var rc = rencanaTab_(t, s), tgt = muatTabel_(t);
-      rc.ubah.forEach(function (u) { var r = tgt.rows[u.i]; Object.keys(u.data).forEach(function (h) { if (h.charAt(0) !== '_') r[h] = u.data[h]; }); });
-      rc.tambah.forEach(function (r) {
-        if (t === 'Users') {
-          if (r._passLama) { r.Pass_Salt = Utilities.getUuid(); r.Pass_Hash = hashPass_(r._passLama.trim(), r.Pass_Salt); }
-          r.Password = ''; delete r._passLama;
-        }
-        tgt.rows.push(r);
-      });
-      if (t === 'Activity_Log') tgt.rows.sort(function (a, b) { return String(a.Timestamp) < String(b.Timestamp) ? -1 : 1; });
-      if (rc.tambah.length || rc.ubah.length) {
-        var sh = sheet_(t), head = tgt.head, data = tgt.rows.filter(function (r) { return !r.__kosong; }).map(function (r) { return head.map(function (h) { return h ? sel_(r[h]) : ''; }); });
-        if (sh.getMaxRows() < data.length + 1) sh.insertRowsAfter(sh.getMaxRows(), data.length + 1 - sh.getMaxRows());
-        if (data.length) sh.getRange(2, 1, data.length, head.length).setValues(data);
-      }
-      lapAll.push(rc.lap);
-      Logger.log(t + ': +' + rc.lap.tambah + ' baru, ' + rc.lap.ubah + ' diperbarui, ' + rc.lap.sama + ' sama, ' + rc.lap.lewatTanpaKunci + ' tanpa kunci (dilewati).');
+      lapAll.push(tulisRencana_(t, s));
     });
     setPengaturanLangsung_('MIGRASI_TERAKHIR', sekarang_());
     bersihkanCache();
@@ -107,6 +95,27 @@ function migrasiSalin() {
     return lapAll;
   } finally { l.releaseLock(); }
 }
+/** Terapkan rencana upsert satu tab: ubah di memori, lalu tulis seluruh isi tab dengan 1 setValues. */
+function tulisRencana_(t, s) {
+  var rc = rencanaTab_(t, s), tgt = muatTabel_(t);
+  rc.ubah.forEach(function (u) { var r = tgt.rows[u.i]; Object.keys(u.data).forEach(function (h) { if (h.charAt(0) !== '_') r[h] = u.data[h]; }); });
+  rc.tambah.forEach(function (r) {
+    if (t === 'Users') {
+      if (r._passLama) { r.Pass_Salt = Utilities.getUuid(); r.Pass_Hash = hashPass_(r._passLama.trim(), r.Pass_Salt); }
+      r.Password = ''; delete r._passLama;
+    }
+    tgt.rows.push(r);
+  });
+  if (t === 'Activity_Log') tgt.rows.sort(function (a, b) { return String(a.Timestamp) < String(b.Timestamp) ? -1 : 1; });
+  if (rc.tambah.length || rc.ubah.length) {
+    var sh = sheet_(t), head = tgt.head, data = tgt.rows.filter(function (r) { return !r.__kosong; }).map(function (r) { return head.map(function (h) { return h ? sel_(r[h]) : ''; }); });
+    if (sh.getMaxRows() < data.length + 1) sh.insertRowsAfter(sh.getMaxRows(), data.length + 1 - sh.getMaxRows());
+    if (data.length) sh.getRange(2, 1, data.length, head.length).setValues(data);
+  }
+  Logger.log(t + ': +' + rc.lap.tambah + ' baru, ' + rc.lap.ubah + ' diperbarui, ' + rc.lap.sama + ' sama, ' + rc.lap.lewatTanpaKunci + ' tanpa kunci (dilewati).');
+  return rc.lap;
+}
+
 function setPengaturanLangsung_(k, v) {
   var sh = sheet_('Pengaturan'), vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) if (String(vals[i][0]) === k) { sh.getRange(i + 1, 2).setValue(v); return; }

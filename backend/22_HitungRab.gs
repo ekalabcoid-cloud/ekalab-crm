@@ -1,0 +1,153 @@
+/**
+ * MESIN HITUNG PENAWARAN & RAB — fungsi murni (tanpa API Google).
+ * Berkas ini SAMA PERSIS dengan frontend/js/hitung-rab.js (disalin oleh tools/salin-hitung.sh),
+ * sehingga total di layar muncul seketika tanpa menunggu server. Server tetap menghitung ulang saat simpan.
+ *
+ *   Margin %          = Laba ÷ Penerimaan Bersih × 100
+ *   Penerimaan Bersih = DPP × (1 − PPh%)
+ *   Potongan item %   = (Harga standar − Harga jual setelah diskon) ÷ Harga standar × 100
+ *   Tingkat approval  = maks(tingkat margin, tingkat potongan): 0 tidak perlu, 1 SPV/Manajer Sales, 2 Direktur
+ *
+ * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
+ * m   : master { parameter, regulasi, regParam, paket, komponen, matriks }
+ * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
+ */
+function hitungPenawaran_(q, m, cfg) {
+  function bil(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+  function bulat(n) { return Math.round(bil(n)); }
+  function ribuan(n) { return Math.ceil(bil(n) / 1000) * 1000; }
+  function unik(a) { var s = {}; return a.filter(function (x) { if (s[x]) return false; s[x] = 1; return true; }); }
+  function salin(o) { return JSON.parse(JSON.stringify(o)); }
+
+  var ix = { par: {}, reg: {}, rp: {}, paket: {}, komp: {} };
+  (m.parameter || []).forEach(function (p) { ix.par[String(p.ID_Parameter)] = p; });
+  (m.regulasi || []).forEach(function (r) { ix.reg[String(r.ID_Regulasi)] = r; });
+  (m.paket || []).forEach(function (p) { ix.paket[String(p.ID_Paket)] = p; });
+  (m.komponen || []).forEach(function (k) { ix.komp[String(k.Kode)] = k; });
+  (m.regParam || []).forEach(function (r) { (ix.rp[r[0]] = ix.rp[r[0]] || {})[r[1]] = { urut: r[2], waktu: r[3], baku: r[4], wajib: r[5] }; });
+
+  var pph = (q.PPh_Persen !== undefined && q.PPh_Persen !== '' && q.PPh_Persen !== null ? bil(q.PPh_Persen) : bil(cfg.PPH_PERSEN)) / 100;
+  var ppnR = bil(cfg.PPN_PERSEN) / 100;
+  var mMin = bil(cfg.MARGIN_MIN) / 100, mT2 = bil(cfg.MARGIN_TIER2) / 100, mTarget = bil(cfg.MARGIN_TARGET || 50) / 100;
+  var potSpv = cfg.POTONGAN_SPV_MAKS === undefined ? 10 : bil(cfg.POTONGAN_SPV_MAKS);
+  var lain = (q.lain || []).filter(function (l) { return l && bil(l.Nilai) !== 0; });
+  var feePct = 0;
+  if (q.lain && q.lain.length) lain.forEach(function (l) { if (l.Tipe === 'Persen') feePct += bil(l.Nilai) / 100; });
+  else feePct = bil(cfg.FEE_DEFAULT_PERSEN) / 100;
+  var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct);
+
+  var sections = [], warnings = [], hppKosong = [], unverified = [];
+  var subtotal = 0, material = 0, operasional = 0, rabMat = [], rabOps = [], dasarStd = [];
+
+  (q.sections || []).forEach(function (sec, si) {
+    var so = { kode: sec.kode || String.fromCharCode(65 + si), judul: sec.judul || '', items: [], subtotal: 0 };
+    (sec.items || []).forEach(function (it) {
+      var o = salin(it);
+      o.Qty = bil(o.Qty); o.Frek = bil(o.Frek); o.Harga_Satuan = bulat(o.Harga_Satuan);
+      o.Ditanggung = (o.Ditanggung === true || o.Ditanggung === 'Y');
+      var hpp = 0, std = 0, params = [], adaHpp = true;
+      if (o.Tipe === 'Pengujian') {
+        var rp = ix.rp[String(o.ID_Regulasi)] || {}, reg = ix.reg[String(o.ID_Regulasi)] || {}, snap = {};
+        o.Regulasi_Judul = reg.Judul_Regulasi || o.Regulasi_Judul || '';
+        o.Regulasi_Sheet = reg.Nama_Sheet_LHU || o.Regulasi_Sheet || '';
+        (o.paramsSnapshot || []).forEach(function (x) { snap[x.id] = x; });
+        (o.params || []).forEach(function (pp) {
+          var id = String(pp.id || pp), pm = ix.par[id], sn = snap[id] || {}, r = rp[id] || {};
+          var po = pm ? { id: id, nama: pm.Nama_Parameter, satuan: pm.Satuan, metode: pm.Metode_Analisis, akr: pm.Terakreditasi === 'Y', ins: pm.Insitu === 'Y', pel: pm.Pelaksana || '', lab: pm.Lab_Subkon || '',
+            hpp: pm.HPP === undefined ? undefined : bil(pm.HPP), harga: bil(pm.Harga_Standar), usulan: pm.Aktif === 'Usulan',
+            baku: r.baku !== undefined ? r.baku : (pp.baku || sn.baku || ''), waktu: r.waktu || sn.waktu || '', wajib: r.wajib || 'Opsional', urut: r.urut || 999 } : sn;
+          if (!po || !po.id) return;
+          if (pp.dipilih === false) { po.dipilih = false; params.push(po); return; }
+          po.dipilih = true;
+          if (po.hpp === undefined) adaHpp = false; else hpp += bil(po.hpp);
+          std += bil(po.harga);
+          if (po.hpp !== undefined && !(bil(po.hpp) > 0)) hppKosong.push(po.nama);
+          if (po.usulan) unverified.push(po.nama);
+          params.push(po);
+        });
+        params.sort(function (a, b) { return (a.urut || 999) - (b.urut || 999); });
+        o.params = params; delete o.paramsSnapshot;
+        if (!params.filter(function (x) { return x.dipilih; }).length) warnings.push('Item "' + (o.Deskripsi || '-') + '" belum memiliki parameter.');
+      } else if (o.Tipe === 'Paket') {
+        var pk = ix.paket[String(o.ID_Paket)] || {};
+        if (o.HPP_Manual !== undefined && o.HPP_Manual !== '' && o.HPP_Manual !== null) hpp = bil(o.HPP_Manual);
+        else if (pk.HPP === undefined) adaHpp = false; else hpp = bil(pk.HPP);
+        std = bil(pk.Harga_Standar);
+        if (adaHpp && !(hpp > 0)) hppKosong.push(o.Deskripsi || pk.Nama_Paket || 'Paket');
+      } else {
+        var kp = ix.komp[String(o.Kode_Komponen)] || {};
+        if (o.HPP_Manual !== undefined && o.HPP_Manual !== '' && o.HPP_Manual !== null) hpp = bil(o.HPP_Manual);
+        else if (kp.Tarif_HPP === undefined) adaHpp = false; else hpp = bil(kp.Tarif_HPP);
+        std = bil(kp.Harga_Jual_Standar);
+      }
+      o.HPP_Satuan = adaHpp ? bulat(hpp) : undefined;
+      o.Harga_Standar = bulat(std);
+      o.Harga_Rekomendasi = std > 0 ? bulat(std) : (adaHpp && hpp > 0 && denomTarget > 0 ? ribuan(hpp / denomTarget) : 0);
+      o.Harga_Batas_Bawah = adaHpp && hpp > 0 && denomMin > 0 ? ribuan(hpp / denomMin) : 0;
+      var n = o.Qty * o.Frek;
+      o.Harga_Total = o.Ditanggung ? 0 : bulat(n * o.Harga_Satuan);
+      o.Margin_Item_Persen = (adaHpp && !o.Ditanggung && o.Harga_Satuan > 0) ? Math.round((1 - feePct - hpp / (o.Harga_Satuan * (1 - pph))) * 10000) / 100 : '';
+      o.Di_Bawah_Batas = !o.Ditanggung && o.Harga_Batas_Bawah > 0 && o.Harga_Satuan < o.Harga_Batas_Bawah;
+      if (!o.Ditanggung && std > 0 && n > 0) dasarStd.push(o);
+      so.subtotal += o.Harga_Total;
+      if (adaHpp) {
+        var line = { Uraian: (o.Deskripsi || '') + (o.Lokasi_Titik ? ' (' + o.Lokasi_Titik + ')' : ''), Vol: o.Qty, Stn: o.Satuan_Qty || '', Qty: o.Frek, Stn2: o.Satuan_Frek || '', Harga_Satuan: o.HPP_Satuan, Jumlah: bulat(n * hpp), Sumber: 'Otomatis' };
+        if (o.Tipe === 'Operasional') { if (!o.Ditanggung) { operasional += line.Jumlah; rabOps.push(line); } }
+        else { material += line.Jumlah; rabMat.push(line); }
+      }
+      so.items.push(o);
+    });
+    subtotal += so.subtotal;
+    sections.push(so);
+  });
+
+  (q.biayaInternal || []).forEach(function (b) {
+    var j = bulat(bil(b.Vol) * (bil(b.Qty) || 1) * bil(b.Harga_Satuan)); if (!j) return;
+    operasional += j;
+    rabOps.push({ Uraian: b.Uraian, Vol: bil(b.Vol), Stn: b.Stn || '', Qty: bil(b.Qty) || 1, Stn2: b.Stn2 || '', Harga_Satuan: bil(b.Harga_Satuan), Jumlah: j, Sumber: 'Manual' });
+  });
+
+  var diskon = bil(q.Diskon_Nominal) > 0 ? bulat(q.Diskon_Nominal) : bulat(subtotal * bil(q.Diskon_Persen) / 100);
+  var setelah = subtotal - diskon, dpp, ppn, total, stPpn = String(q.Status_PPN || '').toLowerCase();
+  if (stPpn.indexOf('sudah') > -1) { total = setelah; dpp = bulat(total / (1 + ppnR)); ppn = total - dpp; }
+  else if (stPpn.indexOf('non') > -1) { dpp = setelah; ppn = 0; total = dpp; }
+  else { dpp = setelah; ppn = bulat(dpp * ppnR); total = dpp + ppn; }
+  var pphN = bulat(dpp * pph), pb = dpp - pphN;
+
+  // potongan dari harga standar (diskon global ikut dihitung)
+  var faktorDiskon = subtotal > 0 ? setelah / subtotal : 1, potMaks = 0, potItem = [];
+  dasarStd.forEach(function (o) {
+    var efektif = o.Harga_Satuan * faktorDiskon, pot = o.Harga_Standar > 0 ? Math.round((1 - efektif / o.Harga_Standar) * 10000) / 100 : 0;
+    o.Potongan_Persen = pot > 0.004 ? pot : 0;
+    if (o.Potongan_Persen > 0) { potItem.push({ deskripsi: o.Deskripsi || '-', persen: o.Potongan_Persen }); if (o.Potongan_Persen > potMaks) potMaks = o.Potongan_Persen; }
+  });
+
+  var lainTotal = 0, rabLain = [];
+  lain.forEach(function (l) {
+    var j = l.Tipe === 'Persen' ? bulat(pb * bil(l.Nilai) / 100) : bulat(l.Nilai);
+    lainTotal += j;
+    rabLain.push({ Uraian: l.Uraian, Vol: '', Stn: '', Qty: '', Stn2: '', Harga_Satuan: '', Jumlah: j, Persen: l.Tipe === 'Persen' ? bil(l.Nilai) : '', Sumber: 'Manual' });
+  });
+  var pengeluaran = material + operasional + lainTotal, laba = pb - pengeluaran;
+  var margin = pb > 0 ? Math.round(laba / pb * 10000) / 100 : 0;
+  var adaBiaya = (material + operasional) > 0;
+  var tierMargin = 0;
+  if (pb > 0 && adaBiaya) tierMargin = margin >= mMin * 100 - 1e-9 ? 0 : (margin >= mT2 * 100 - 1e-9 ? 1 : 2);
+  var tierPotongan = potMaks <= 0 ? 0 : (potMaks <= potSpv + 1e-9 ? 1 : 2);
+  var tier = Math.max(tierMargin, tierPotongan), alasan = [];
+  if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + (tierMargin === 2 ? bil(cfg.MARGIN_TIER2) : bil(cfg.MARGIN_MIN)) + '%');
+  if (tierPotongan) alasan.push('Potongan ' + String(potMaks).replace('.', ',') + '% dari harga standar' + (tierPotongan === 2 ? ' (lebih dari ' + potSpv + '%)' : ''));
+
+  hppKosong = unik(hppKosong); unverified = unik(unverified);
+  if (hppKosong.length) warnings.push('HPP belum diisi untuk: ' + hppKosong.slice(0, 10).join(', ') + (hppKosong.length > 10 ? ', dll.' : '') + '. Margin bisa terlihat lebih tinggi dari sebenarnya.');
+  if (unverified.length) warnings.push('Parameter belum terverifikasi Manajer Teknis: ' + unverified.join(', ') + '.');
+
+  return {
+    sections: sections,
+    totals: { Subtotal: subtotal, Diskon: diskon, DPP: dpp, PPN: ppn, Total: total, PPh: pphN, PPh_Persen: pph * 100, Penerimaan_Bersih: pb, Material: material, Operasional: operasional,
+      Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
+    approval: { tier: tier, approver: tier === 2 ? 'Direktur' : tier === 1 ? 'SPV / Manajer Sales' : '', alasan: alasan, potonganItem: potItem },
+    rab: { material: rabMat, operasional: rabOps, lain: rabLain },
+    warnings: warnings, hppKosong: hppKosong, unverified: unverified
+  };
+}
