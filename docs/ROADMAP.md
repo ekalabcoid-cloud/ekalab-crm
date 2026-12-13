@@ -20,7 +20,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - termin dan back-to-back
   - akhiran nomor QL opsional (mis. SAI-IMIP)
   - saat Deal, tiap end-user tercatat sebagai Customer via konsultan
-- Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (batas potongan: lihat keputusan di thread). Potongan setelah terkirim = revisi + approval.
+- Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (potongan ≤ 10% dari harga standar → SPV/Manajer Sales; > 10% → Direktur; angka bisa diubah di Pengaturan). Potongan setelah terkirim = revisi + approval.
 - Tender: jenis penawaran "Tender" (nomor, batas waktu → agenda, hasil) + ekspor Excel. Tidak ada generator format panitia.
 - Sumber: repo ekalab-rab, PRD Penawaran RAB v2.0, DB xlsx RAB (uploads di thread).
 
