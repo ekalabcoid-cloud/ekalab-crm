@@ -67,7 +67,14 @@ var Pen = {
       o.Tier_Item = o.Di_Bawah_Batas ? (b.bd > 0 && o.Harga_Satuan < b.bd ? 2 : 1) : 0;
       if (o.Tier_Item) { daftar.push({ deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: b.bb, tier: o.Tier_Item }); if (o.Tier_Item > tb) tb = o.Tier_Item; }
     }); });
-    t.Tier_Batas = tb; t.Tier = Math.max(t.Tier || 0, tb); c.approval.bawahBatas = daftar;
+    // potongan hanya berlaku untuk item yang diketahui tanpa HPP (batas bawah 0); item ber-HPP cukup dijaga batas bawah & margin
+    var pot = 0, cfg = E.M.cfg || {}, potSpv = cfg.POTONGAN_SPV_MAKS === undefined ? 10 : Number(cfg.POTONGAN_SPV_MAKS);
+    c.sections.forEach(function (s, si) { s.items.forEach(function (o, ii) {
+      var src = E.q.sections[si] && E.q.sections[si].items[ii], b = src && B[Pen.sigItem(src)];
+      if (b && !(b.bb > 0) && o.Potongan_Persen > pot) pot = o.Potongan_Persen;
+    }); });
+    t.Potongan_Maks = pot; t.Tier_Potongan = pot <= 0 ? 0 : (pot <= potSpv + 1e-9 ? 1 : 2);
+    t.Tier_Batas = tb; t.Tier = Math.max(t.Tier_Margin || 0, t.Tier_Potongan, tb); c.approval.bawahBatas = daftar;
   },
   /* tingkat approval yang berlaku sekarang (sales: margin dari server, batas & potongan dari peramban) */
   tier: function () {

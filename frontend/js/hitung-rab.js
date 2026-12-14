@@ -8,6 +8,7 @@
  *   Potongan item %   = (Harga standar − Harga jual setelah diskon) ÷ Harga standar × 100
  *   Batas bawah item  = HPP ÷ ((1 − PPh%) × (1 − margin minimum − fee%)); batas Direktur memakai margin tier 2
  *   Tingkat approval  = maks(tingkat margin, tingkat potongan, tingkat batas bawah): 0 tidak perlu, 1 SPV/Manajer Sales, 2 Direktur
+ *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
  *
  * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
  * m   : master { parameter, regulasi, regParam, paket, komponen, matriks }
@@ -123,7 +124,8 @@ function hitungPenawaran_(q, m, cfg) {
   dasarStd.forEach(function (o) {
     var efektif = o.Harga_Satuan * faktorDiskon, pot = o.Harga_Standar > 0 ? Math.round((1 - efektif / o.Harga_Standar) * 10000) / 100 : 0;
     o.Potongan_Persen = pot > 0.004 ? pot : 0;
-    if (o.Potongan_Persen > 0) { potItem.push({ deskripsi: o.Deskripsi || '-', persen: o.Potongan_Persen }); if (o.Potongan_Persen > potMaks) potMaks = o.Potongan_Persen; }
+    // bila HPP item diketahui, approval cukup dari margin & batas bawah; potongan hanya menentukan approval untuk item tanpa HPP
+    if (o.Potongan_Persen > 0 && !(o.HPP_Satuan > 0)) { potItem.push({ deskripsi: o.Deskripsi || '-', persen: o.Potongan_Persen }); if (o.Potongan_Persen > potMaks) potMaks = o.Potongan_Persen; }
   });
 
   var lainTotal = 0, rabLain = [];
