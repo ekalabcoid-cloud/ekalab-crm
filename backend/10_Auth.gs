@@ -72,7 +72,8 @@ aksi('auth.boot', { cache: true, fn: function (ctx) {
       hapusQL: punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES']),
       approverDok: approverDok_(u),
       sensorHarga: sensorHarga_(u),
-      lintasSales: lingkup_(u) !== 'sendiri'
+      lintasSales: lingkup_(u) !== 'sendiri',
+      backdate: punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'ADMIN_INPUT'])
     },
     badge: badgeKunci_(u),
     sales: daftarSalesAktif_(u),

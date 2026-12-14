@@ -311,6 +311,25 @@ console.log('5c. Fase 3: Laporan, AI, Ownership, Superadmin, Evaluasi');
   cek('hapus kunci AI', res.ok && !S.propStore().AI_GEMINI_KEY);
 }
 
+console.log('5d. Input pekerjaan lampau (backdate)');
+{
+  const salesNm = S.post(ctx, 'auth.boot', {}, token).data.sales[0];
+  res = S.post(ctx, 'ql.buat', { company: 'PT Lampau Jaya', kategori: '01', tanggal: '2026-03-10', nomorManual: 'QL.01.PST.0777.III.2026-SAI', salesPemilik: salesNm }, token);
+  cek('admin: buat QL lampau dengan nomor manual', res.ok && res.data.nomor === 'QL.01.PST.0777.III.2026-SAI', res.ok ? res.data.nomor : res.error.message);
+  const qb = S.post(ctx, 'ql.list', {}, token).data.find(x => x.nomor === 'QL.01.PST.0777.III.2026-SAI');
+  cek('tanggal, bulan buku & sales pemilik ikut input', qb && /^2026-03-10/.test(qb.tanggal) && qb.bulanBuku === '2026-03' && qb.sales === salesNm, qb && [qb.tanggal, qb.bulanBuku, qb.sales].join(' | '));
+  res = S.post(ctx, 'ql.buat', { company: 'PT Lampau Dua', kategori: '01', nomorManual: 'ql.01.pst.0777.iii.2026-sai' }, token);
+  cek('nomor manual yang sudah dipakai ditolak', !res.ok && /sudah dipakai/.test(res.error.message));
+  res = S.post(ctx, 'ql.buat', { company: 'PT Lampau Tiga', kategori: '02', tanggal: '2026-05-04' }, token);
+  cek('tanggal mundur tanpa nomor → nomor otomatis bulan itu', res.ok && /\.V\.2026$/.test(res.data.nomor), res.ok ? res.data.nomor : res.error.message);
+  res = S.post(ctx, 'ql.deal', { id: qb.id, tanggalWon: '2026-04-02', skemaBayar: 'TOP 30 Hari' }, token);
+  const qw = S.post(ctx, 'ql.list', {}, token).data.find(x => x.id === qb.id);
+  cek('Won dengan tanggal mundur', res.ok && qw.status === 'Won' && /^2026-04-02/.test(qw.tanggalWon) && qw.bulanBuku === '2026-04', qw && [qw.tanggalWon, qw.bulanBuku].join(' | '));
+  const tSal = loginPeran('SALES');
+  res = S.post(ctx, 'ql.buat', { company: 'PT Coba Mundur', kategori: '01', tanggal: '2026-01-05' }, tSal);
+  cek('sales tidak bisa tanggal mundur', !res.ok && res.error.code === 'FORBIDDEN');
+}
+
 console.log('6. RBAC & sesi');
 const sales = lamaU.find(u => String(u[4]).toUpperCase().trim() === 'SALES' && u[3]);
 if (sales) {

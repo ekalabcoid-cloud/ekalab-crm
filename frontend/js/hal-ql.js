@@ -60,6 +60,15 @@ function pasangSaranQL(el, awal) {
   saranQL();                                                     // muat di latar sejak modal dibuka
 }
 
+/* Input pekerjaan lampau (Admin Input / Admin / Superadmin): tanggal mundur, nomor QL manual, sales pemilik. */
+function htmlBackdate() {
+  if (!Sesi.hak('backdate')) return '';
+  return '<details class="penuh"><summary class="kecil tebal" style="cursor:pointer">Input pekerjaan lampau (tanggal mundur / nomor QL manual)</summary><div class="form" style="margin-top:10px">' +
+    UI.bidang('Tanggal penawaran', UI.input('tanggal', '', { tipe: 'date' }), { bantu: 'Kosongkan = hari ini. Bulan tutup buku ikut tanggal ini.' }) +
+    UI.bidang('Nomor QL (manual)', UI.input('nomorManual', '', { ph: 'Mis. QL.01.PST.0123.III.2026' }), { bantu: 'Kosongkan = nomor otomatis sesuai bulan tanggal di atas.' }) +
+    UI.bidang('Sales pemilik', UI.pilih('salesPemilik', [['', 'Saya sendiri']].concat((Sesi.boot.sales || []).map(function (x) { return [x, x]; })), '')) + '</div></details>';
+}
+
 var QLAksi = {
   buat: function (awal) {
     awal = awal || {};
@@ -69,7 +78,7 @@ var QLAksi = {
       UI.bidang('Via konsultan (opsional)', UI.input('konsultan', awal.konsultan, { ph: 'Kosongkan bila langsung ke klien' })) +
       UI.bidang('Siklus regulasi', UI.pilih('siklus', SIKLUS, '', 'Otomatis sesuai kategori')) +
       UI.bidang('Rincian uji / layanan', UI.input('rincianUji', '', { ph: 'Mis. Uji Emisi Cerobong' })) +
-      UI.bidang('Multi lokasi / cerobong (opsional)', UI.area('subText', '', { ph: 'Satu baris per lokasi, mis.\nPT Anak A (Cerobong Boiler 1)\nPT Anak B (Genset 2)', baris: 4 }), { penuh: true }) + '</div>',
+      UI.bidang('Multi lokasi / cerobong (opsional)', UI.area('subText', '', { ph: 'Satu baris per lokasi, mis.\nPT Anak A (Cerobong Boiler 1)\nPT Anak B (Genset 2)', baris: 4 }), { penuh: true }) + htmlBackdate() + '</div>',
       tombol: [{ label: 'Batal' }, { label: 'Buat Draft', kelas: 'utama', aksi: function (m, b) {
         if (!UI.wajib(m.el, ['company'])) return;
         var d = UI.dataForm(m.el); if (awal.leadId) d.leadId = awal.leadId;
@@ -154,6 +163,7 @@ var QLAksi = {
     var m = UI.modal({ judul: won ? 'Kelola Dokumen Deal' : 'Deal / Won', sub: q.nomor, lebar: true, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p><div class="form">' +
       UI.bidang('Nilai DPP deal', inputRupiah('dpp', q.dpp), { bantu: 'Kosongkan bila sama dengan nilai penawaran.' }) + UI.bidang('Status PPN', UI.pilih('statusPpn', STATUS_PPN, q.statusPpn || STATUS_PPN[0][0])) +
       '<div class="penuh pratinjau" data-pratinjau></div>' +
+      (won || !Sesi.hak('backdate') ? '' : UI.bidang('Tanggal Won', UI.input('tanggalWon', '', { tipe: 'date' }), { bantu: 'Kosongkan = hari ini. Isi untuk pekerjaan lampau.' })) +
       (won ? '' : UI.bidang('Pola kontrak', UI.pilih('polaKontrak', POLA_KONTRAK, 'SINGLE')) + UI.bidang('Jumlah tahap', UI.input('jumlahTahap', '1', { tipe: 'number', attr: ' min="1" max="24"' }), { bantu: 'Untuk kontrak berkala: tahap 2 dst. otomatis dijadwalkan.' })) +
       UI.bidang('Skema pembayaran', UI.pilih('skemaBayar', SKEMA_BAYAR, String(q.skema || '').split(' • ').pop() || SKEMA_BAYAR[0]), { penuh: won }) +
       '<div class="penuh"><label>Dokumen deal (otomatis terkunci setelah diunggah)</label><div data-slot-akar style="display:grid;gap:8px">' + tampil(petaKunciQL()) + '</div></div>' +
@@ -165,7 +175,7 @@ var QLAksi = {
         $$('[data-kosong]', m.el).forEach(function (c) { if (c.checked) kos.push(c.getAttribute('data-kosong')); });
         Promise.all(tugas).then(function () {
           var p = { id: q.id, dpp: d.dpp ? angka(d.dpp) : '', statusPpn: d.statusPpn, skemaBayar: d.skemaBayar, files: files, kosongkan: kos };
-          if (!won) { p.polaKontrak = d.polaKontrak; p.jumlahTahap = d.jumlahTahap; } else p.kelolaSaja = true;
+          if (!won) { p.polaKontrak = d.polaKontrak; p.jumlahTahap = d.jumlahTahap; if (d.tanggalWon) p.tanggalWon = d.tanggalWon; } else p.kelolaSaja = true;
           if (d.subText) { p.subText = d.subText; p.siklus = d.siklus; p.rincianUji = d.rincianUji; }
           if (!won && !Object.keys(files).length && !q.linkPo && !q.linkSpk) {
             return UI.konfirmasi('Belum ada bukti PO / SPK yang diunggah. Tetap simpan sebagai Won? Dokumen bisa disusulkan nanti.', { label: 'Tetap simpan' }).then(function (y) { if (y) return simpanLalu('ql.deal', p, b, { modal: m }); });

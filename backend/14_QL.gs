@@ -68,6 +68,35 @@ function nomorQLBaru_(kat, kodeCab, tgl) {
   return 'QL.' + kat + '.' + kodeCab + '.' + ('0000' + (maks + 1)).slice(-4) + '.' + rom + '.' + thn;
 }
 
+/**
+ * Input pekerjaan lampau (backdate): tanggal mundur, nomor QL manual, sales pemilik.
+ * Hanya SUPERADMIN, ADMIN, ADMIN_INPUT. Sales selalu memakai tanggal hari ini & nomor otomatis.
+ */
+var PERAN_BACKDATE = ['SUPERADMIN', 'ADMIN', 'ADMIN_INPUT'];
+function bacaBackdate_(u, p) {
+  var ada = teks_(p.tanggal) || teks_(p.nomorManual) || teks_(p.salesPemilik);
+  if (!ada) return null;
+  if (!punyaPeran_(u, PERAN_BACKDATE)) throw galat_('FORBIDDEN', 'Tanggal mundur dan nomor QL manual hanya untuk Admin Input / Admin.');
+  var out = { tgl: new Date(), nomor: '', sales: null };
+  if (teks_(p.tanggal)) {
+    var d = tglObj_(p.tanggal); if (!d) throw galat_('VALIDATION', 'Format tanggal tidak dikenali.', { tanggal: 'Tanggal tidak valid.' });
+    if (d.getTime() > Date.now() + 86400000) throw galat_('VALIDATION', 'Tanggal tidak boleh di masa depan.', { tanggal: 'Tidak boleh di masa depan.' });
+    out.tgl = d;
+  }
+  if (teks_(p.nomorManual)) {
+    var n = teks_(p.nomorManual).replace(/\s+/g, ''), kunci = n.toUpperCase();
+    if (DB.find('Quotations', function (r) { return teks_(r.Nomor_QL).toUpperCase() === kunci; })) throw galat_('VALIDATION', 'Nomor QL ' + n + ' sudah dipakai.', { nomorManual: 'Nomor sudah dipakai.' });
+    out.nomor = n;
+  }
+  if (teks_(p.salesPemilik)) {
+    var nm = teks_(p.salesPemilik).toUpperCase(), us = DB.find('Users', function (r) { return teks_(r.Nama).toUpperCase() === nm; });
+    if (!us) throw galat_('VALIDATION', 'Sales "' + p.salesPemilik + '" tidak ditemukan di daftar pengguna.', { salesPemilik: 'Tidak ditemukan.' });
+    out.sales = { nama: teks_(us.Nama), cabang: teks_(us.Cabang) };
+  }
+  return out;
+}
+function cap_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd') + (fmtTgl_(d) === hariIni_() ? Utilities.formatDate(new Date(), TZ, ' HH:mm:ss') : ' 09:00:00'); }
+
 /** Cek konflik kepemilikan (Customers lalu Leads). Kembalikan ID lead/customer yang dipakai. */
 function cekPemilikPT_(u, namaBersih) {
   var kunci = kunciPT_(namaBersih), nm = String(u.nama).toUpperCase(), global = punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']);
@@ -87,6 +116,8 @@ function cekPemilikPT_(u, namaBersih) {
 aksi('ql.buat', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
   var u = ctx.user, nama = normalNamaPT_(p.company), now = new Date(), ts = sekarang_();
   if (!nama) throw tolak_('Nama perusahaan wajib diisi.');
+  var bd = bacaBackdate_(u, p);
+  if (bd) { now = bd.tgl; ts = cap_(bd.tgl); if (bd.sales) u = Object.assign({}, u, { nama: bd.sales.nama, cabang: bd.sales.cabang || u.cabang }); }
   var idLead = teks_(p.leadId) || cekPemilikPT_(u, nama), leadBaru = false, kat = kodeKategori_(p.kategori);
   if (p.leadId) cekPemilikPT_(u, nama);
   var pc = uraiPerusahaan_(p.company, p.konsultan), kons = pc.konsultan || '';
@@ -99,11 +130,11 @@ aksi('ql.buat', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
       Last_FollowUp: ts, Notes: '[' + tglIndo_() + '] Auto-Generated dari Pembuatan Penawaran Baru' + (ringkas ? ' | Lokasi: ' + ringkas : ''), Sales_Name: u.nama, Cabang: u.cabang }]);
     catat_(u.email, 'Auto-Create Lead: ' + nama + ' (ID: ' + idLead + ') dari QL');
   }
-  var nomor = nomorQLBaru_(kat, kodeCabang_(u.cabang), now), id = idBaru_('QL');
+  var nomor = (bd && bd.nomor) || nomorQLBaru_(kat, kodeCabang_(u.cabang), now), id = idBaru_('QL');
   DB.insert('Quotations', [{ QL_ID: id, Timestamp: ts, Nomor_QL: nomor, Lead_Cust_ID: idLead, Nama_Perusahaan: nama, Kategori_Layanan: kat, Kode_Cabang: kodeCabang_(u.cabang),
     Sales_Name: u.nama, Revisi_Ke: 0, Status_QL: 'Draft', Bulan_Tutup_Buku: bulanBuku_(now), FollowUp_Count: 0, Nama_Konsultan: kons, Rincian_Lokasi_Perusahaan: ringkas,
     Sub_Companies_Json: sub.length ? JSON.stringify(sub) : '' }]);
-  catat_(u.email, 'Create Draft QL: ' + nomor + ' untuk ' + nama);
+  catat_(ctx.user.email, 'Create Draft QL: ' + nomor + ' untuk ' + nama + (bd ? ' [input lampau: ' + fmtTgl_(now) + (bd.sales ? ', sales ' + u.nama : '') + ']' : ''));
   return { pesan: 'Draft QL dibuat: ' + nomor, id: id, nomor: nomor, leadBaru: leadBaru, leadId: idLead, company: nama };
 } });
 
@@ -230,7 +261,13 @@ aksi('ql.deal', { tulis: true, roles: PERAN_QL,
     var polaLabel = POLA[pola] ? POLA[pola][0] : 'Sekali Jalan (1x)', interval = POLA[pola] ? POLA[pola][1] : 0;
     var ringkasSkema = (!sudahWon && interval && tahap > 1) ? polaLabel + ' [Tahap 1/' + tahap + '] • ' + skema : skema;
     patch.Skema_Kontrak_Bayar = ringkasSkema;
-    var now = new Date(), ts = sekarang_(), bb = bulanBuku_(now);
+    var now = new Date(), ts = sekarang_();
+    if (teks_(p.tanggalWon)) {                                     // input pekerjaan lampau: tanggal Won mundur
+      if (!punyaPeran_(u, PERAN_BACKDATE)) throw galat_('FORBIDDEN', 'Tanggal Won mundur hanya untuk Admin Input / Admin.');
+      var dw = tglObj_(p.tanggalWon); if (!dw || dw.getTime() > Date.now() + 86400000) throw galat_('VALIDATION', 'Tanggal Won tidak valid.', { tanggalWon: 'Tanggal tidak valid.' });
+      now = dw; ts = cap_(dw);
+    }
+    var bb = bulanBuku_(now);
     if (!sudahWon) {
       patch.Bulan_Tutup_Buku = bb; patch.Status_QL = 'Won'; patch.Next_Action_Date = ''; patch.Tanggal_Won = ts;
       if (!q.Nilai_DPP_Awal) patch.Nilai_DPP_Awal = dpp;
