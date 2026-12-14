@@ -6,7 +6,8 @@
  *   Margin %          = Laba ÷ Penerimaan Bersih × 100
  *   Penerimaan Bersih = DPP × (1 − PPh%)
  *   Potongan item %   = (Harga standar − Harga jual setelah diskon) ÷ Harga standar × 100
- *   Tingkat approval  = maks(tingkat margin, tingkat potongan): 0 tidak perlu, 1 SPV/Manajer Sales, 2 Direktur
+ *   Batas bawah item  = HPP ÷ ((1 − PPh%) × (1 − margin minimum − fee%)); batas Direktur memakai margin tier 2
+ *   Tingkat approval  = maks(tingkat margin, tingkat potongan, tingkat batas bawah): 0 tidak perlu, 1 SPV/Manajer Sales, 2 Direktur
  *
  * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
  * m   : master { parameter, regulasi, regParam, paket, komponen, matriks }
@@ -34,9 +35,9 @@ function hitungPenawaran_(q, m, cfg) {
   var feePct = 0;
   if (q.lain && q.lain.length) lain.forEach(function (l) { if (l.Tipe === 'Persen') feePct += bil(l.Nilai) / 100; });
   else feePct = bil(cfg.FEE_DEFAULT_PERSEN) / 100;
-  var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct);
+  var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct), denomT2 = (1 - pph) * (1 - mT2 - feePct);
 
-  var sections = [], warnings = [], hppKosong = [], unverified = [];
+  var sections = [], warnings = [], hppKosong = [], unverified = [], bawahBatas = [], tierBatas = 0;
   var subtotal = 0, material = 0, operasional = 0, rabMat = [], rabOps = [], dasarStd = [];
 
   (q.sections || []).forEach(function (sec, si) {
@@ -87,7 +88,10 @@ function hitungPenawaran_(q, m, cfg) {
       var n = o.Qty * o.Frek;
       o.Harga_Total = o.Ditanggung ? 0 : bulat(n * o.Harga_Satuan);
       o.Margin_Item_Persen = (adaHpp && !o.Ditanggung && o.Harga_Satuan > 0) ? Math.round((1 - feePct - hpp / (o.Harga_Satuan * (1 - pph))) * 10000) / 100 : '';
+      o.Harga_Batas_Direktur = adaHpp && hpp > 0 && denomT2 > 0 ? ribuan(hpp / denomT2) : 0;
       o.Di_Bawah_Batas = !o.Ditanggung && o.Harga_Batas_Bawah > 0 && o.Harga_Satuan < o.Harga_Batas_Bawah;
+      o.Tier_Item = o.Di_Bawah_Batas ? (o.Harga_Batas_Direktur > 0 && o.Harga_Satuan < o.Harga_Batas_Direktur ? 2 : 1) : 0;
+      if (o.Tier_Item) { bawahBatas.push({ id: o.ID_Item || '', deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: o.Harga_Batas_Bawah, tier: o.Tier_Item }); if (o.Tier_Item > tierBatas) tierBatas = o.Tier_Item; }
       if (!o.Ditanggung && std > 0 && n > 0) dasarStd.push(o);
       so.subtotal += o.Harga_Total;
       if (adaHpp) {
@@ -134,8 +138,9 @@ function hitungPenawaran_(q, m, cfg) {
   var tierMargin = 0;
   if (pb > 0 && adaBiaya) tierMargin = margin >= mMin * 100 - 1e-9 ? 0 : (margin >= mT2 * 100 - 1e-9 ? 1 : 2);
   var tierPotongan = potMaks <= 0 ? 0 : (potMaks <= potSpv + 1e-9 ? 1 : 2);
-  var tier = Math.max(tierMargin, tierPotongan), alasan = [];
+  var tier = Math.max(tierMargin, tierPotongan, tierBatas), alasan = [];
   if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + (tierMargin === 2 ? bil(cfg.MARGIN_TIER2) : bil(cfg.MARGIN_MIN)) + '%');
+  if (tierBatas) alasan.push(bawahBatas.length + ' item di bawah batas bawah' + (tierBatas === 2 ? ' (sangat rendah)' : ''));
   if (tierPotongan) alasan.push('Potongan ' + String(potMaks).replace('.', ',') + '% dari harga standar' + (tierPotongan === 2 ? ' (lebih dari ' + potSpv + '%)' : ''));
 
   hppKosong = unik(hppKosong); unverified = unik(unverified);
@@ -145,8 +150,8 @@ function hitungPenawaran_(q, m, cfg) {
   return {
     sections: sections,
     totals: { Subtotal: subtotal, Diskon: diskon, DPP: dpp, PPN: ppn, Total: total, PPh: pphN, PPh_Persen: pph * 100, Penerimaan_Bersih: pb, Material: material, Operasional: operasional,
-      Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Ada_Biaya: adaBiaya, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
-    approval: { tier: tier, approver: tier === 2 ? 'Direktur' : tier === 1 ? 'SPV / Manajer Sales' : '', alasan: alasan, potonganItem: potItem },
+      Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Ada_Biaya: adaBiaya, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Tier_Batas: tierBatas, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
+    approval: { tier: tier, approver: tier === 2 ? 'Direktur' : tier === 1 ? 'SPV / Manajer Sales' : '', alasan: alasan, potonganItem: potItem, bawahBatas: bawahBatas },
     rab: { material: rabMat, operasional: rabOps, lain: rabLain },
     warnings: warnings, hppKosong: hppKosong, unverified: unverified
   };

@@ -13,7 +13,7 @@ function sensorHitung_(u, c) {
   c.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Satuan; delete it.HPP_Manual; (it.params || []).forEach(function (p) { delete p.hpp; }); }); });
   var t = c.totals;
   c.totals = { Subtotal: t.Subtotal, Diskon: t.Diskon, DPP: t.DPP, PPN: t.PPN, Total: t.Total, PPh: t.PPh, PPh_Persen: t.PPh_Persen, Penerimaan_Bersih: t.Penerimaan_Bersih,
-    Margin: t.Margin, Ada_Biaya: t.Ada_Biaya, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Potongan_Maks: t.Potongan_Maks };
+    Margin: t.Margin, Ada_Biaya: t.Ada_Biaya, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Tier_Batas: t.Tier_Batas, Potongan_Maks: t.Potongan_Maks };
   c.rab = { operasional: c.rab.operasional.filter(function (r) { return r.Sumber === 'Manual'; }) };
   c.warnings = c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; });
   delete c.hppKosong;
@@ -156,10 +156,13 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   // 2) Penawaran (kepala)
   var id = lama ? lama.ID_Draft : idBaru_('PNW'), status = lama ? teks_(lama.Status) || 'Draft' : 'Draft', catStatus = lama ? teks_(lama.Catatan_Status) : '';
   var apr = lama ? teks_(lama.Approval_Status) : '';
-  if (apr === 'Disetujui' && (t.Tier > nomor_(lama.Approval_Tier_Perlu) || (t.Tier_Margin && t.Margin < nomor_(lama.Approval_Margin) - 0.001) || t.Potongan_Maks > nomor_(lama.Potongan_Maks_Persen) + 0.001)) {
+  if (apr === 'Disetujui' && (t.Tier > nomor_(lama.Approval_Tier_Perlu) || (t.Tier_Margin && t.Margin < nomor_(lama.Approval_Margin) - 0.001) || t.Potongan_Maks > nomor_(lama.Potongan_Maks_Persen) + 0.001 ||
+      !hargaMasihDisetujui_(lama.ID_Draft, c.approval.bawahBatas))) {
     apr = ''; catStatus = 'Harga berubah setelah disetujui. Ajukan approval ulang.';
   }
-  if (apr === 'Menunggu') { apr = ''; catStatus = 'Approval dibatalkan karena penawaran diubah. Ajukan ulang bila perlu.'; }
+  if (apr === 'Menunggu') { apr = ''; catStatus = 'Approval dibatalkan karena penawaran diubah. Ajukan ulang bila perlu.'; batalkanAjuan_(lama.ID_Draft, u.nama); }
+  if (apr === 'Ditolak') apr = '';                                     // sudah diperbaiki: boleh diajukan lagi (catatan penolakan tetap terlihat)
+  if (!t.Tier && apr !== 'Disetujui') { apr = ''; if (/approval|ditolak/i.test(catStatus)) catStatus = ''; }
   var kepala = {
     ID_Draft: id, Nomor_QL: nomor, Revisi_Ke: lama ? lama.Revisi_Ke : 0, Revisi_Dari_ID: lama ? lama.Revisi_Dari_ID : '', Tanggal: lama ? lama.Tanggal : hariIni_(), Kategori_CRM: kat,
     Kode_Cabang: lama ? lama.Kode_Cabang : kodeCabang_(u.cabang), Sales_Email: lama ? lama.Sales_Email : u.email, Sales_Nama: lama ? lama.Sales_Nama : u.nama,
@@ -293,3 +296,75 @@ aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
     catat_(ctx.user.email, 'Arsip PDF ' + pr.jenis + ' ' + (h.Nomor_QL || h.ID_Draft));
     return { pesan: 'PDF diarsipkan ke Google Drive.', url: pr.url, nama: pr.nama };
   } });
+
+
+/* ================================================================ APPROVAL HARGA (Fase 4b)
+ * Penawaran dengan tingkat approval > 0 (margin rendah, potongan dari harga standar, atau harga item di bawah batas bawah)
+ * harus diajukan dan disetujui sebelum bisa dikirim ke klien.
+ *   Tingkat 1 → SPV / Kepala Cabang / Manajer Sales / Direktur.   Tingkat 2 → Direktur (atau Superadmin).
+ * Setelah disetujui, harga item yang di bawah batas dikunci: menurunkan harga lagi membatalkan approval.
+ */
+var PERAN_APR1 = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'];
+var PERAN_APR2 = ['SUPERADMIN', 'DIREKTUR'];
+function levelApprover_(u) { return punyaPeran_(u, PERAN_APR2) ? 2 : punyaPeran_(u, PERAN_APR1) ? 1 : 0; }
+function namaApprover_(tier) { return tier === 2 ? 'Direktur' : 'SPV / Manajer Sales'; }
+
+function ajuanTerakhir_(idDraft, status) {
+  var a = null;
+  DB.all('Approval').forEach(function (r) { if (r.ID_Draft === idDraft && (!status || teks_(r.Status) === status) && (!a || String(r.Tanggal_Ajukan) >= String(a.Tanggal_Ajukan))) a = r; });
+  return a;
+}
+function batalkanAjuan_(idDraft, oleh) {
+  try { DB.all('Approval').forEach(function (r) { if (r.ID_Draft === idDraft && teks_(r.Status) === 'Menunggu') DB.update('Approval', r.ID_Approval, { Status: 'Dibatalkan', Catatan_Approver: 'Penawaran diubah oleh ' + oleh, Tanggal_Putus: sekarang_() }); }); } catch (e) { }
+}
+/** Item di bawah batas masih sama atau lebih tinggi dari harga yang disetujui? Item baru di bawah batas = belum disetujui. */
+function hargaMasihDisetujui_(idDraft, bawah) {
+  if (!bawah || !bawah.length) return true;
+  var a = ajuanTerakhir_(idDraft, 'Disetujui');
+  if (!a) return !ajuanTerakhir_(idDraft, '');                         // data migrasi (disetujui di aplikasi lama, tanpa riwayat) tetap dihormati
+  var ok = {}; json_aman_(a.Keputusan_Item_Json, []).forEach(function (x) { if (x && x.id) ok[x.id] = nomor_(x.harga); });
+  return bawah.every(function (b) { return b.id && ok[b.id] !== undefined && b.harga >= ok[b.id]; });
+}
+
+aksi('pen.ajukan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
+  var u = ctx.user, h = DB.get('Penawaran', teks_(p.id));
+  if (!h) throw tolak_('Penawaran tidak ditemukan.');
+  if (!bolehPenawaran_(u, h)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengajukan penawaran ini.');
+  var ql = h.QL_ID ? DB.get('Quotations', h.QL_ID) : null;
+  if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + h.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '.');
+  var st = teks_(h.Approval_Status);
+  if (st === 'Menunggu') throw tolak_('Penawaran ini sudah diajukan dan sedang menunggu keputusan.');
+  if (st === 'Disetujui') throw tolak_('Penawaran ini sudah disetujui.');
+  var c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), t = c.totals;
+  if (!t.Tier) throw tolak_('Harga penawaran ini sudah memenuhi batas. Tidak perlu approval.');
+  var alasan = teks_(p.alasan);
+  if (!alasan) throw galat_('VALIDATION', 'Tulis alasan harga khusus ini.', { alasan: 'Wajib diisi.' });
+  var ts = sekarang_(), siapa = namaApprover_(t.Tier);
+  DB.insert('Approval', [{ ID_Approval: idBaru_('APR'), ID_Draft: h.ID_Draft, ID_Item: '', Tingkat: t.Tier, Margin_Diminta: t.Margin, Harga_Diminta: t.DPP, Harga_Batas_Bawah: '',
+    Kategori_Alasan: teks_(p.kategori), Alasan_Detail: alasan, Lampiran_URL: '', Pemohon: u.nama, Tanggal_Ajukan: ts, Status: 'Menunggu', Approver: '', Catatan_Approver: '', Tanggal_Putus: '',
+    Kode_Cabang: h.Kode_Cabang, Keputusan_Item_Json: c.approval.bawahBatas, Jenis: 'Penawaran', Potongan_Persen: t.Potongan_Maks }]);
+  var cat = 'Diajukan ' + u.nama + ' (' + tglIndo_() + ') ke ' + siapa + ': ' + alasan;
+  DB.update('Penawaran', h.ID_Draft, { Approval_Status: 'Menunggu', Approval_Tier_Perlu: t.Tier, Catatan_Status: cat });
+  catat_(u.email, 'Ajukan approval ' + h.Nomor_QL + ' ke ' + siapa + ' (' + c.approval.alasan.join('; ') + ')');
+  return { pesan: 'Approval diajukan ke ' + siapa + '.', approvalStatus: 'Menunggu', catatanStatus: cat };
+} });
+
+aksi('pen.putuskan', { tulis: true, roles: PERAN_APR1, fn: function (ctx, p) {
+  var u = ctx.user, h = DB.get('Penawaran', teks_(p.id));
+  if (!h) throw tolak_('Penawaran tidak ditemukan.');
+  if (teks_(h.Approval_Status) !== 'Menunggu') throw tolak_('Penawaran ini tidak sedang menunggu approval.');
+  var a = ajuanTerakhir_(h.ID_Draft, 'Menunggu'), tier = nomor_(a ? a.Tingkat : h.Approval_Tier_Perlu) || 1, lv = levelApprover_(u);
+  if (lv < tier) throw galat_('FORBIDDEN', 'Penawaran ini perlu keputusan ' + namaApprover_(tier) + '.');
+  if (lv < 2 && !bolehPenawaran_(u, h)) throw galat_('FORBIDDEN', 'Penawaran ini di luar cabang Anda.');
+  if (lv < 2 && teks_(h.Sales_Nama).toUpperCase() === String(u.nama).toUpperCase()) throw galat_('FORBIDDEN', 'Penawaran milik sendiri harus disetujui atasan.');
+  var setuju = p.setuju === true || p.setuju === 'Y', catatan = teks_(p.catatan);
+  if (!setuju && !catatan) throw galat_('VALIDATION', 'Tulis alasan penolakan agar sales bisa memperbaiki.', { catatan: 'Wajib diisi.' });
+  var c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), t = c.totals, ts = sekarang_();
+  if (a) DB.update('Approval', a.ID_Approval, { Status: setuju ? 'Disetujui' : 'Ditolak', Approver: u.nama, Catatan_Approver: catatan, Tanggal_Putus: ts, Keputusan_Item_Json: c.approval.bawahBatas });
+  var cat = (setuju ? 'Disetujui ' : 'Ditolak ') + u.nama + ' (' + tglIndo_() + ')' + (catatan ? ': ' + catatan : '');
+  var patch = { Approval_Status: setuju ? 'Disetujui' : 'Ditolak', Catatan_Status: cat };
+  if (setuju) { patch.Approval_Margin = t.Margin; patch.Approval_Tier_Perlu = t.Tier; patch.Potongan_Maks_Persen = t.Potongan_Maks; }
+  DB.update('Penawaran', h.ID_Draft, patch);
+  catat_(u.email, (setuju ? 'Setujui' : 'Tolak') + ' approval ' + h.Nomor_QL + (catatan ? ' — ' + catatan : ''));
+  return { pesan: setuju ? 'Penawaran ' + h.Nomor_QL + ' disetujui. Sales sudah bisa mengirimnya.' : 'Penawaran ' + h.Nomor_QL + ' ditolak.', approvalStatus: patch.Approval_Status, catatanStatus: cat };
+} });

@@ -41,7 +41,39 @@ var Pen = {
     if (!Pen.E.M.lihatHpp) { delete q.lain; delete q.biayaInternal; }
     return q;
   },
-  hitung: function () { var E = Pen.E; E.calc = hitungPenawaran_(Pen.bersih(), E.M, E.M.cfg); return E.calc; },
+  hitung: function () { var E = Pen.E; E.calc = hitungPenawaran_(Pen.bersih(), E.M, E.M.cfg); if (!E.M.lihatHpp) Pen.terapkanBatas(E.calc); return E.calc; },
+  levelApr: function () { return (Sesi.boot && Sesi.boot.hak && Sesi.boot.hak.approvalHarga) || 0; },
+  /* Batas bawah butuh HPP yang tidak dikirim ke sales. Server mengirim angka batasnya (tanpa HPP), disimpan per "isi item"
+   * sehingga mengetik harga tetap seketika: warna merah & tingkat approval dihitung di peramban tanpa menunggu server. */
+  sigItem: function (it) {
+    var p = (it.params || []).filter(function (x) { return x.dipilih !== false; }).map(function (x) { return x.id || x; }).sort().join(',');
+    return [it.Tipe, it.ID_Regulasi || '', it.ID_Paket || '', it.Kode_Komponen || '', p, it.Ditanggung ? 1 : 0].join('|');
+  },
+  serapBatas: function (q, c) {
+    var E = Pen.E; if (!E || !c || !c.sections) return;
+    E.batas = E.batas || {};
+    (q.sections || []).forEach(function (s, si) { (s.items || []).forEach(function (it, ii) {
+      var o = c.sections[si] && c.sections[si].items[ii]; if (!o) return;
+      E.batas[Pen.sigItem(it)] = { bb: o.Harga_Batas_Bawah || 0, bd: o.Harga_Batas_Direktur || 0, rek: o.Harga_Rekomendasi || 0 };
+    }); });
+  },
+  terapkanBatas: function (c) {
+    var E = Pen.E, B = E.batas || {}, t = c.totals, daftar = [], tb = 0;
+    c.sections.forEach(function (s, si) { s.items.forEach(function (o, ii) {
+      var src = E.q.sections[si] && E.q.sections[si].items[ii], b = src && B[Pen.sigItem(src)];
+      if (!b) { o._batasTunggu = true; return; }
+      o.Harga_Batas_Bawah = b.bb; o.Harga_Batas_Direktur = b.bd; if (b.rek) o.Harga_Rekomendasi = b.rek;
+      o.Di_Bawah_Batas = !o.Ditanggung && b.bb > 0 && o.Harga_Satuan < b.bb;
+      o.Tier_Item = o.Di_Bawah_Batas ? (b.bd > 0 && o.Harga_Satuan < b.bd ? 2 : 1) : 0;
+      if (o.Tier_Item) { daftar.push({ deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: b.bb, tier: o.Tier_Item }); if (o.Tier_Item > tb) tb = o.Tier_Item; }
+    }); });
+    t.Tier_Batas = tb; t.Tier = Math.max(t.Tier || 0, tb); c.approval.bawahBatas = daftar;
+  },
+  /* tingkat approval yang berlaku sekarang (sales: margin dari server, batas & potongan dari peramban) */
+  tier: function () {
+    var E = Pen.E, t = E.calc.totals, srv = E.srv && E.srv.totals, tierM = E.M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
+    return Math.max(t.Tier_Potongan || 0, tierM || 0, t.Tier_Batas || 0);
+  },
 
   /* harga standar bawaan per item (dari master) */
   hargaStd: function (it) {
@@ -72,6 +104,7 @@ var Pen = {
         delete HST.rab_awal;
       }
       Pen.E.M = M;
+      if (!M.lihatHpp && Pen.E.srv && !Pen.E.dirty) Pen.serapBatas(Pen.E.q, Pen.E.srv);
       Data.prefetch([['ql.saran', {}]]);
       Pen.hitung();
       ctx.el.innerHTML = Pen.html();
@@ -129,6 +162,7 @@ var Pen = {
     var E = Pen.E, s = [];
     s.push(E.q.Tipe_Penawaran === 'Tender' ? 'Tender' : 'Penawaran');
     s.push(E.statusQL || 'Draft');
+    if (E.q.Approval_Status) s.push('<span style="color:var(--' + (E.q.Approval_Status === 'Disetujui' ? 'hijau' : E.q.Approval_Status === 'Ditolak' ? 'merah' : 'kuning') + ')">approval ' + esc(E.q.Approval_Status.toLowerCase()) + '</span>');
     if (E.q.Sales_Nama) s.push(esc(E.q.Sales_Nama));
     return s.join(' · ') + (E.dirty ? ' · <span style="color:var(--kuning)">ada perubahan belum disimpan</span>' : (E.q.ID_Draft ? ' · tersimpan' : ''));
   },
@@ -221,12 +255,13 @@ var Pen = {
         if (it.Harga_Standar) b.push('Harga standar ' + rp(it.Harga_Standar));
         if (it.Potongan_Persen > 0) b.push('<span class="lencana ' + (it.Potongan_Persen > M.cfg.POTONGAN_SPV_MAKS ? 'merah' : 'kuning') + '">potongan ' + persen(it.Potongan_Persen) + '</span>');
         if (M.lihatHpp && it.HPP_Satuan !== undefined) b.push('HPP ' + rp(it.HPP_Satuan) + (it.Margin_Item_Persen !== '' ? ' · margin ' + persen(it.Margin_Item_Persen) : ''));
-        if (it.Harga_Batas_Bawah) b.push('batas bawah ' + rp(it.Harga_Batas_Bawah));
-        inf.innerHTML = b.join(' · ');
+        inf.innerHTML = (b.length ? '<div>' + b.join(' · ') + '</div>' : '') + Pen.htmlBatas(it, k);
       }
+      var hIn = $('[data-it="' + k + '"][data-k=Harga_Satuan]', Pen.akar());
+      if (hIn) { hIn.classList.toggle('bawah-batas', !!it.Di_Bawah_Batas); hIn.title = it.Di_Bawah_Batas ? 'Di bawah batas bawah ' + rp(it.Harga_Batas_Bawah) : ''; }
     }); });
     var srv = E.srv && E.srv.totals, margin = M.lihatHpp ? t.Margin : (srv ? srv.Margin : null), tierM = M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
-    var tier = Math.max(t.Tier_Potongan, tierM || 0), baris = function (l, v, kelas) { return '<div class="baris antara ' + (kelas || '') + '"><span>' + l + '</span><span>' + v + '</span></div>'; };
+    var tier = Pen.tier(), baris = function (l, v, kelas) { return '<div class="baris antara ' + (kelas || '') + '"><span>' + l + '</span><span>' + v + '</span></div>'; };
     var h = '<h3 class="ed-judul">Ringkasan</h3>' + baris('Subtotal', rp(t.Subtotal)) + (t.Diskon ? baris('Diskon', '− ' + rp(t.Diskon)) : '') + baris('DPP', rp(t.DPP), 'tebal') +
       baris('PPN', rp(t.PPN)) + '<div class="ed-total">' + baris('Total', rp(t.Total)) + '</div>';
     if (margin !== null) {
@@ -235,13 +270,13 @@ var Pen = {
       if (M.lihatHpp) h += baris('Penerimaan bersih', rp(t.Penerimaan_Bersih), 'kecil redup') + baris('Biaya (HPP + operasional + fee)', rp(t.Pengeluaran), 'kecil redup') + baris('Laba', rp(t.Laba), 'kecil');
     } else if (!M.lihatHpp && E.q.sections.some(function (s) { return s.items.length; })) h += '<div class="ed-sekat"></div>' + baris('Margin', '<span class="redup">menghitung…</span>');
     h += '<div class="ed-sekat"></div>';
-    if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Tidak perlu approval</div>';
+    if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Harga memenuhi batas. Tidak perlu approval</div>';
     else {
       var alasan = [];
+      if (t.Tier_Batas) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah');
       if (t.Tier_Potongan) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
       if (tierM) alasan.push('Margin di bawah ' + (tierM === 2 ? M.cfg.MARGIN_TIER2 : M.cfg.MARGIN_MIN) + '%');
-      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' +
-        '<div class="kecil redup" style="margin-top:6px">Batas: potongan sampai ' + M.cfg.POTONGAN_SPV_MAKS + '% cukup SPV/Manajer, di atasnya Direktur. Pengajuan approval aktif di tahap berikutnya.</div>';
+      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' + Pen.htmlApproval(tier);
     }
     var peringatan = (M.lihatHpp ? c.warnings : c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; }));
     if (peringatan.length) h += '<div class="ed-sekat"></div>' + peringatan.map(function (w) { return '<div class="kecil" style="color:var(--kuning);margin-bottom:4px">⚠ ' + esc(w) + '</div>'; }).join('');
@@ -253,7 +288,12 @@ var Pen = {
   mintaMargin: debounce(function () {
     var E = Pen.E; if (!E || E.M.lihatHpp) return;
     var kirim = Pen.bersih(), cap = hashData(kirim);
-    API.panggil('pen.hitung', { quote: kirim }, { diam: true }).then(function (r) { if (Pen.E === E && hashData(Pen.bersih()) === cap) { E.srv = r; Pen.segarkanRingkas(); } }).catch(function () { });
+    API.panggil('pen.hitung', { quote: kirim }, { diam: true }).then(function (r) {
+      if (Pen.E !== E) return;
+      Pen.serapBatas(kirim, r);                                             // batas per item tetap berguna walau harga sudah diketik ulang
+      if (hashData(Pen.bersih()) === cap) E.srv = r;
+      Pen.hitung(); Pen.segarkanRingkas();
+    }).catch(function () { });
   }, 900),
   ubah: function (opsi) {
     var E = Pen.E; E.dirty = true; if (!E.M.lihatHpp) E.srv = null;
@@ -401,7 +441,22 @@ var Pen = {
     });
     ctx.aksi('simpan', function (_, b) { Pen.simpan(b); });
     ctx.aksi('pratinjau', function () { Pen.pratinjau('penawaran'); });
+    ctx.aksi('pakai-harga', function (id) {
+      var p = id.split('|'), k = p[0], si = +k.split('.')[0], ii = +k.split('.')[1], o = E.calc.sections[si].items[ii], it = Pen.item(k);
+      var v = p[1] === 'rek' ? o.Harga_Rekomendasi : o.Harga_Batas_Bawah; if (!v) return;
+      it.Harga_Satuan = v; it._manual = true;
+      var hIn = $('[data-it="' + k + '"][data-k=Harga_Satuan]', el); if (hIn) hIn.value = v.toLocaleString('id-ID');
+      Pen.ubah();
+    });
+    ctx.aksi('ajukan-apr', function (_, b) { Pen.ajukan(b); });
+    ctx.aksi('setujui-apr', function () { Pen.putuskan(true); });
+    ctx.aksi('tolak-apr', function () { Pen.putuskan(false); });
     ctx.aksi('kirim', function () {
+      if (Pen.tier() && q.Approval_Status !== 'Disetujui') {
+        UI.toast(q.Approval_Status === 'Menunggu' ? 'Penawaran masih menunggu keputusan approval.' : 'Harga perlu approval dulu. Klik "Ajukan approval" di panel Ringkasan.', 'galat');
+        var pa = $('[data-panel-apr]', el); if (pa) pa.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
       var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, total: E.calc.totals.Total, statusPpn: q.Status_PPN, rabId: E.id, aprTier: E.calc.totals.Tier, aprStatus: q.Approval_Status }); };
       if (E.dirty) Pen.simpan(null).then(function (ok) { if (ok) go(); }); else go();
     });
@@ -434,6 +489,62 @@ var Pen = {
     tampil(jenisNow);
   },
 
+  htmlBatas: function (it, k) {
+    var kunci = Pen.terkunci(), pakai = function (jenis, v) { return kunci || it.Harga_Satuan === v ? '' : ' <button type="button" class="btn mini" data-aksi="pakai-harga" data-id="' + k + '|' + jenis + '">pakai</button>'; };
+    if (it.Ditanggung) return '';
+    if (it._batasTunggu && !Pen.E.M.lihatHpp) return (it.Tipe !== 'Pengujian' || it.ID_Regulasi) ? '<div class="batas-harga redup">Menghitung batas harga…</div>' : '';
+    if (!it.Harga_Batas_Bawah && !it.Harga_Rekomendasi) return '';
+    var h = '<div class="batas-harga' + (it.Di_Bawah_Batas ? ' bawah' : '') + '">';
+    if (it.Harga_Batas_Bawah) h += '<span>Batas bawah <b>' + rp(it.Harga_Batas_Bawah) + '</b>' + pakai('bb', it.Harga_Batas_Bawah) + '</span>';
+    if (it.Harga_Rekomendasi) h += '<span>Rekomendasi <b>' + rp(it.Harga_Rekomendasi) + '</b>' + pakai('rek', it.Harga_Rekomendasi) + '</span>';
+    if (it.Di_Bawah_Batas) h += '<span class="tebal">⚠ Di bawah batas bawah: perlu approval ' + (it.Tier_Item === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</span>';
+    return h + '</div>';
+  },
+  htmlApproval: function (tier) {
+    var E = Pen.E, q = E.q, st = q.Approval_Status || '', cat = q.Catatan_Status || '', lv = Pen.levelApr(), kunci = Pen.terkunci();
+    var milik = String(q.Sales_Nama || '').toUpperCase() === String(Sesi.me && Sesi.me.nama || '').toUpperCase();
+    var h = '<div data-panel-apr style="margin-top:8px">';
+    if (st === 'Disetujui') h += '<div class="ed-apr ok">' + ikon('cek') + ' <b>Disetujui</b><div class="kecil">' + esc(cat) + '</div></div>' + (E.dirty ? '<div class="kecil" style="color:var(--kuning);margin-top:6px">Menurunkan harga lagi akan membatalkan approval.</div>' : '');
+    else if (st === 'Menunggu') {
+      h += '<div class="kartu isi" style="padding:10px"><b>Menunggu keputusan</b><div class="kecil redup">' + esc(cat) + '</div></div>';
+      if (lv >= tier && (lv >= 2 || !milik) && !E.dirty && !kunci) h += '<div class="baris" style="margin-top:8px"><button class="btn hijau isi-penuh" data-aksi="setujui-apr">' + ikon('cek') + ' Setujui</button><button class="btn merah" data-aksi="tolak-apr">Tolak</button></div>';
+    } else if (!kunci) {
+      if (st === 'Ditolak' || /^Ditolak/.test(cat)) h += '<div class="kecil" style="color:var(--merah);margin-bottom:6px">' + esc(cat) + '</div>';
+      h += E.id && !E.dirty ? '<button class="btn utama isi-penuh" data-aksi="ajukan-apr">' + ikon('unggah') + ' Ajukan approval</button>'
+        : '<div class="kecil redup">Simpan draft dulu, lalu klik <b>Ajukan approval</b>. Penawaran tidak bisa dikirim sebelum disetujui.</div>';
+    }
+    return h + '</div>';
+  },
+  setelahApr: function (r) {
+    var E = Pen.E; E.q.Approval_Status = r.approvalStatus; E.q.Catatan_Status = r.catatanStatus || '';
+    Data.c[Data.kunci('pen.get', { id: E.id })] = { d: { quote: JSON.parse(JSON.stringify(E.q)), statusQL: E.statusQL, calc: E.srv }, t: Date.now(), h: 0 };
+    UI.toast(r.pesan, 'ok'); Pen.segarkanRingkas();
+  },
+  ajukan: function () {
+    var E = Pen.E, t = Pen.tier(), daftar = (E.calc.approval.bawahBatas || []);
+    UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + (t === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
+      (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +
+      '<div class="form">' + UI.bidang('Alasan utama', UI.pilih('kategori', ['Pelanggan lama / repeat order', 'Volume pekerjaan besar', 'Menyesuaikan harga pesaing', 'Tender', 'Lainnya'].map(function (x) { return [x, x]; }), '')) +
+      UI.bidang('Penjelasan', UI.area('alasan', '', { ph: 'Mis. klien repeat order 3 tahun, pesaing menawar Rp ... per titik' }), { wajib: true, penuh: true }) + '</div>',
+      tombol: [{ label: 'Batal' }, { label: 'Ajukan', kelas: 'utama', aksi: function (m, b) {
+        if (!UI.wajib(m.el, ['alasan'])) return;
+        var d = UI.dataForm(m.el);
+        UI.proses(b, function () { return T('pen.ajukan', { id: E.id, alasan: d.alasan, kategori: d.kategori }, { sesudah: [['ql.list', {}]] }); })
+          .then(function (r) { m.tutup(); Pen.setelahApr(r); }, function (e) { if (e.fields) UI.tandaiSalah(m.el, e.fields); UI.galat(e); });
+      } }] });
+  },
+  putuskan: function (setuju) {
+    var E = Pen.E;
+    UI.modal({ judul: setuju ? 'Setujui harga khusus' : 'Tolak pengajuan', sub: E.q.Nomor_QL + ' · ' + (E.q.Nama_Pelanggan || ''),
+      isi: '<div class="kecil redup" style="margin-bottom:10px">' + esc(E.q.Catatan_Status || '') + '</div><div class="form">' +
+        UI.bidang(setuju ? 'Catatan (opsional)' : 'Alasan penolakan', UI.area('catatan', '', { ph: setuju ? 'Mis. khusus proyek ini saja' : 'Mis. naikkan harga titik B ke batas bawah' }), { wajib: !setuju, penuh: true }) + '</div>',
+      tombol: [{ label: 'Batal' }, { label: setuju ? 'Setujui' : 'Tolak', kelas: setuju ? 'hijau' : 'merah', aksi: function (m, b) {
+        if (!setuju && !UI.wajib(m.el, ['catatan'])) return;
+        UI.proses(b, function () { return T('pen.putuskan', { id: E.id, setuju: setuju, catatan: UI.dataForm(m.el).catatan }, { sesudah: [['ql.list', {}]] }); })
+          .then(function (r) { m.tutup(); Pen.setelahApr(r); }, function (e) { UI.galat(e); });
+      } }] });
+  },
+
   simpan: function (btn) {
     var E = Pen.E, q = E.q, el = Router.ctx && Router.ctx.el;
     if (!String(q.Nama_Pelanggan || '').trim()) { if (el) UI.tandaiSalah(el, { company: 'Nama perusahaan wajib diisi.' }); UI.toast('Nama perusahaan wajib diisi.', 'galat'); return Promise.resolve(false); }
@@ -441,7 +552,8 @@ var Pen = {
     return UI.proses(btn, function () { return T('pen.simpan', { quote: kirim }, { sesudah: [['ql.list', {}], ['dok.kunciList', {}]] }); }).then(function (r) {
       var baru = !q.ID_Draft;
       q.ID_Draft = r.id; q.QL_ID = r.qlId; q.Nomor_QL = r.nomor; q.Approval_Status = r.approvalStatus;
-      E.id = r.id; E.dirty = false; E.srv = r.calc; E.statusQL = 'Draft';
+      E.id = r.id; E.dirty = false; E.srv = r.calc; E.statusQL = 'Draft'; q.Catatan_Status = r.catatanStatus || '';
+      if (!E.M.lihatHpp) { Pen.serapBatas(kirim, r.calc); Pen.hitung(); }
       if (baru) { HST[Pen.kunci(r.id)] = E; delete HST[Pen.kunci('baru')]; history.replaceState(null, '', '#/rab?ed=' + encodeURIComponent(r.id)); Router.ctx.q = { ed: r.id }; }
       Data.c[Data.kunci('pen.get', { id: r.id })] = { d: { quote: JSON.parse(JSON.stringify(q)), statusQL: 'Draft', calc: r.calc }, t: Date.now(), h: 0 };
       UI.toast(r.pesan + (r.catatanStatus ? ' ' + r.catatanStatus : ''), 'ok');

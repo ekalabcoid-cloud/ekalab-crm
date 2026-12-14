@@ -346,3 +346,9 @@ tr.redup-baris td { opacity: .6; }
 /* pratinjau dokumen penawaran */
 .pratinjau-dok { width: 100%; height: min(70vh, 900px); border: 1px solid var(--garis); border-radius: 10px; background: #fff; }
 @media (max-width: 760px) { .pratinjau-dok { height: 62vh; } }
+
+/* batas harga per item (Fase 4b) */
+.batas-harga { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 4px; padding: 6px 10px; border-radius: 8px; background: var(--latar-2, rgba(127,127,127,.08)); }
+.batas-harga.bawah { background: var(--merah-muda); color: var(--merah); }
+.batas-harga .btn.mini, .btn.mini { padding: 1px 8px; font-size: 12px; min-height: 0; line-height: 1.6; border-radius: 6px; }
+.in.bawah-batas { border-color: var(--merah) !important; color: var(--merah); background: var(--merah-muda); }

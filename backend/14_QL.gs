@@ -139,9 +139,18 @@ aksi('ql.buat', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
 } });
 
 /** Kirim: unggah PDF QL + DPP + PPN → status Terkirim. */
+/** Penawaran RAB yang perlu approval tidak boleh dikirim sebelum disetujui. */
+function cekApprovalKirim_(pen) {
+  var tier = pen ? nomor_(pen.Approval_Tier_Perlu) : 0, st = pen ? teks_(pen.Approval_Status) : '';
+  if (!tier || st === 'Disetujui') return;
+  throw tolak_('Harga penawaran ' + pen.Nomor_QL + ' perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + ' sebelum dikirim' +
+    (st === 'Menunggu' ? ' (sedang menunggu keputusan).' : st === 'Ditolak' ? ' (ditolak, perbaiki harga lalu ajukan lagi).' : '. Buka penawaran lalu klik Ajukan approval.'));
+}
+
 aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
   pra: function (ctx, p) {
     var q = ambilQLBoleh_(ctx, p.id), out = { urlBaru: [] }, pen = penawaranDariQL_(p.id);
+    cekApprovalKirim_(pen);
     if (pen && !(p.file && p.file.data)) {                       // penawaran RAB: PDF dibuat otomatis dari isi penawaran
       if (teks_(q.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + q.Nomor_QL + ' sudah berstatus ' + q.Status_QL + '.');
       cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);
@@ -157,6 +166,7 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
   },
   fn: function (ctx, p) {
     var q = ambilQLBoleh_(ctx, p.id), pr = p._pra || {}, peta = petaKunci_(), pen = penawaranDariQL_(p.id);
+    cekApprovalKirim_(pen);
     var dpp = angka_(p.dpp), st = teks_(p.statusPpn) || 'Belum Termasuk PPN 11%', total = totalPlusPpn_(dpp, st);
     if (pen) { dpp = nomor_(pen.DPP); st = teks_(pen.Status_PPN) || st; total = nomor_(pen.Total) || totalPlusPpn_(dpp, st); }   // nilai resmi = hasil hitung RAB
     if (!dpp) throw tolak_('Nilai DPP wajib diisi.');

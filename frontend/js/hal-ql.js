@@ -109,9 +109,13 @@ var QLAksi = {
   /* Penawaran RAB: nilai & PDF diambil dari isi penawaran, tidak perlu mengetik DPP atau mengunggah berkas. */
   kirimRab: function (q) {
     var perlu = q.aprTier > 0 && q.aprStatus !== 'Disetujui';
+    if (perlu) {
+      return UI.modal({ judul: 'Belum bisa dikirim', sub: q.nomor, isi: '<p style="margin-top:0">Harga penawaran ini perlu approval <b>' + (q.aprTier > 1 ? 'Direktur' : 'SPV / Manajer Sales') + '</b> sebelum dikirim ke klien.</p>' +
+        '<p class="redup">' + (q.aprStatus === 'Menunggu' ? 'Pengajuan sedang menunggu keputusan.' : q.aprStatus === 'Ditolak' ? 'Pengajuan ditolak. Perbaiki harga lalu ajukan lagi.' : 'Buka penawaran, lalu klik <b>Ajukan approval</b> di panel Ringkasan.') + '</p>',
+        tombol: [{ label: 'Tutup' }, { label: ikon('calc') + ' Buka penawaran', kelas: 'utama', aksi: function (m) { m.tutup(); Router.ke('rab', { ed: q.rabId }); } }] });
+    }
     UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p>' +
       (q.total ? '<div class="kartu isi" style="margin-bottom:12px"><div class="baris antara"><span>Nilai DPP</span><b>' + rp(q.dpp) + '</b></div><div class="baris antara"><span>Total</span><b>' + rp(q.total) + '</b></div></div>' : '') +
-      (perlu ? '<div class="kartu isi peringatan" style="margin-bottom:12px">Harga di bawah batas dan perlu approval ' + (q.aprTier > 1 ? 'Direktur' : 'SPV/Manajer Sales') + '. Fitur pengajuan approval sedang disiapkan; untuk sementara pastikan sudah disetujui secara langsung.</div>' : '') +
       '<p style="margin:0 0 10px">PDF penawaran dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
       '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
       tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
@@ -256,6 +260,22 @@ var DokKunci = {
   }
 };
 
+function lencanaApr(q) {
+  if (q.aprStatus === 'Disetujui') return '<span class="lencana hijau">disetujui</span>';
+  if (q.aprStatus === 'Menunggu') return '<span class="lencana kuning">menunggu approval</span>';
+  if (q.aprStatus === 'Ditolak') return '<span class="lencana merah">approval ditolak</span>';
+  return '<span class="lencana ' + (q.aprTier === 2 ? 'merah' : 'kuning') + '">perlu approval</span>';
+}
+/* Kartu untuk approver: penawaran yang menunggu keputusannya (dari data daftar, 0 panggilan tambahan). */
+function htmlTungguApr(data) {
+  var lv = (Sesi.boot && Sesi.boot.hak && Sesi.boot.hak.approvalHarga) || 0; if (!lv) return '';
+  var saya = String(Sesi.me && Sesi.me.nama || '').toUpperCase();
+  var d = data.filter(function (q) { return q.rabId && q.status === 'Draft' && q.aprStatus === 'Menunggu' && q.aprTier <= lv && (lv >= 2 || String(q.sales).toUpperCase() !== saya); });
+  if (!d.length) return '';
+  return '<div class="kartu isi peringatan" style="margin-bottom:14px"><div class="tebal" style="margin-bottom:6px">' + ikon('kunci') + ' ' + d.length + ' penawaran menunggu approval Anda</div>' +
+    d.slice(0, 8).map(function (q) { return '<a class="baris antara kecil" style="padding:4px 0" href="#/rab?ed=' + encodeURIComponent(q.rabId) + '"><span><span class="mono">' + esc(q.nomor) + '</span> · ' + esc(q.company) + ' · ' + esc(q.sales) + '</span><span class="tebal">' + (q.total ? rp(q.total) : '') + ' ›</span></a>'; }).join('') + '</div>';
+}
+
 Router.daftar('ql', {
   muat: function () { return [['ql.list', {}], ['dok.kunciList', {}]]; },
   render: function (ctx) {
@@ -277,7 +297,8 @@ Router.daftar('ql', {
         if (q.status === 'Won' && q.bulanBuku === bb) { nilai.won += q.dpp; nilai.nWon++; }
       });
       var saring = dasar.filter(function (q) { return s.status === 'ALL' ? q.status !== 'Digantikan' : s.status === 'AKTIF' ? (q.status === 'Draft' || q.status === 'Terkirim') : q.status === s.status; });
-      var html = sensor ? '' : '<div class="kisi kisi-4" style="margin-bottom:16px">' +
+      var html = sensor ? '' : htmlTungguApr(data);
+      html += sensor ? '' : '<div class="kisi kisi-4" style="margin-bottom:16px">' +
         '<div class="kartu stat"><div class="lbl">Penawaran aktif (terkirim)</div><div class="nilai">' + rpRingkas(nilai.kirim) + '</div><div class="kecil redup">' + n.Terkirim + ' QL</div></div>' +
         '<div class="kartu stat"><div class="lbl">Won bulan buku ' + namaBulanBuku(bb) + ' (DPP)</div><div class="nilai" style="color:var(--hijau)">' + rpRingkas(nilai.won) + '</div><div class="kecil redup">' + nilai.nWon + ' deal</div></div>' +
         '<div class="kartu stat"><div class="lbl">Draft belum dikirim</div><div class="nilai">' + n.Draft + '</div></div>' +
@@ -303,7 +324,7 @@ Router.daftar('ql', {
         if (Sesi.hak('hapusQL')) a.push('<button class="btn kecil merah" data-aksi="hapus" data-id="' + q.id + '">' + ikon('hapus') + '</button>');
         return '<tr class="klik ' + (h !== null ? (h < 0 ? 'telat' : h === 0 ? 'hari-ini' : '') : '') + '" data-aksi="buka" data-id="' + q.id + '">' +
           '<td><div class="mono tebal">' + esc(q.nomor) + '</div><div class="sub">' + tglId(q.tanggal) + (q.rabId ? ' <span class="lencana biru">' + (q.rabTipe === 'Tender' ? 'Tender' : 'RAB') + '</span>' : '') +
-          (q.rabId && q.status === 'Draft' && q.aprTier && q.aprStatus !== 'Disetujui' ? ' <span class="lencana ' + (q.aprTier === 2 ? 'merah' : 'kuning') + '">perlu approval</span>' : '') + '</div></td>' +
+          (q.rabId && q.status === 'Draft' && q.aprTier ? ' ' + lencanaApr(q) : '') + '</div></td>' +
           '<td><div class="judul">' + esc(q.company) + '</div><div class="sub">' + esc([q.konsultan ? 'via ' + q.konsultan : '', q.lokasi].filter(Boolean).join(' · ')) + '</div></td>' +
           '<td data-l="Kategori"><span class="lencana">' + esc(q.kategori) + '</span></td>' +
           (sensor ? '' : '<td data-l="Nilai"><div class="tebal">' + (q.total ? rp(q.total) : '-') + '</div><div class="sub">' + (q.status === 'Won' ? 'Buku ' + namaBulanBuku(q.bulanBuku) : esc(q.statusPpn || '')) + '</div></td>') +
