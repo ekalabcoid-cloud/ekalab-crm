@@ -24,7 +24,8 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - MANAGER_TEKNIS: mengisi HPP + data teknis master (metode, pelaksana, lab subkon); TIDAK melihat/mengisi harga jual, harga standar, nilai penawaran, margin.
 - Tender: jenis penawaran "Tender" (nomor, batas waktu → agenda, hasil) + ekspor Excel. Tidak ada generator format panitia.
 - Sumber: repo ekalab-rab, PRD Penawaran RAB v2.0, DB xlsx RAB (uploads di thread).
-- Progres: 4a selesai (v4.0.0-f4b, 13 Des): editor RAB, menu digabung, pratinjau dokumen di peramban (surat, lingkup teknis, RAB internal), kirim = PDF otomatis + DPP dari RAB. Berikutnya 4b: pengajuan & keputusan approval (blokir kirim bila belum disetujui), Isi HPP untuk MANAGER_TEKNIS, kelola master, agenda tender + ekspor Excel, laporan margin.
+- Progres: 4a selesai (v4.0.0-f4b, 13 Des): editor RAB, menu digabung, pratinjau dokumen di peramban (surat, lingkup teknis, RAB internal), kirim = PDF otomatis + DPP dari RAB. 4b (rencana awal): pengajuan & keputusan approval (blokir kirim bila belum disetujui), Isi HPP untuk MANAGER_TEKNIS, kelola master, agenda tender + ekspor Excel, laporan margin.
+- Progres 4b (14 Des): f4d batas bawah tegas + approval (blokir kirim), f4e layar Biaya & Harga per peran, f4f Master Data lengkap (grid, impor/ekspor Excel, kenaikan massal, parameter regulasi, verifikasi usulan), Laporan Margin RAB, usulkan/tambah parameter dari editor. Sisa 4b: agenda tender + ekspor Excel, realisasi, kolom Siklus. Catatan: jangan jalankan ulang migrasiRabSalin setelah master diedit di v4 (baris yang dihapus/diurutkan ulang bisa kembali).
 
 ## Fase 5 — Data perusahaan terintegrasi
 - Satu master perusahaan dengan ID tetap. Status: Prospek → Customer. Leads, Customers, QL, Layanan, dan Job ditautkan lewat ID, bukan nama.
