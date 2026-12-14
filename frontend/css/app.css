@@ -359,3 +359,12 @@ tr.redup-baris td { opacity: .6; }
 .bilah-simpan { position: sticky; bottom: 12px; z-index: 5; margin-top: 14px; display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap;
   padding: 10px 14px; border-radius: 12px; background: var(--kartu, #fff); border: 1px solid var(--garis, #e5e7eb); box-shadow: 0 6px 20px rgba(15, 23, 42, .12); }
 .bilah-simpan [data-n-ubah] { margin-right: auto; font-weight: 600; }
+/* f4f: laporan margin & master data */
+.kisi-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } @media (max-width: 1200px) { .kisi-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 640px) { .kisi-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stat.g5 { background: linear-gradient(135deg, #ef4444, #b91c1c); } .stat.g6 { background: linear-gradient(135deg, #64748b, #475569); }
+.baris-antara { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.grid-master { max-height: calc(100vh - 230px); overflow: auto; } .grid-master .tb th { position: sticky; top: 0; z-index: 1; }
+.grid-master td { padding: 4px 5px; vertical-align: top; } .grid-master td.sel-panjang { min-width: 260px; white-space: normal; }
+.in.sel-grid { padding: 5px 7px; font-size: 12.5px; min-width: 90px; } .in.sel-grid.angka { text-align: right; width: 120px; } textarea.in.sel-grid { min-height: 0; min-width: 260px; }
+select.in.sel-grid { width: auto; } .grid-master tr.diubah td { background: var(--kuning-muda, #fff8e6); } .grid-master tr.baris-baru td { background: var(--hijau-muda, #ecfdf5); }
+.grid-master td:not(:has(.sel-grid)) { white-space: nowrap; } .grid-master .sel-grid[data-c^="Nama"], .grid-master .sel-grid[data-c="Metode_Analisis"] { min-width: 220px; }

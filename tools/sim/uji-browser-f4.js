@@ -66,11 +66,11 @@ const hasil = [], galat = [];
     hasil.push({ peran: 'SALES', langkah: 'Daftar: baris baru berpenanda RAB', ms: 0, panggilan: 0, aksi: badge });
     await langkah('Buka RAB lagi (dari cache)', () => page.click('#isi tr:has-text("Uji Browser Rab") [data-aksi="rab"]'), ada(page, '#isi [data-ringkas] .ed-total'));
     await langkah('Pratinjau surat penawaran (lokal)', () => page.click('#isi [data-aksi="pratinjau"]'),
-      () => page.waitForFunction(() => { const f = document.querySelector('.modal iframe.pratinjau-dok'); return f && f.contentDocument && /Lampiran Penawaran/.test(f.contentDocument.body.textContent); }));
+      () => page.waitForFunction(() => { const f = document.querySelector('.modal iframe.pratinjau-dok'); return f && f.contentDocument && f.contentDocument.body && /Lampiran Penawaran/.test(f.contentDocument.body.textContent); }));
     const isiDok = await page.evaluate(() => document.querySelector('.modal iframe.pratinjau-dok').contentDocument.body.textContent);
     hasil.push({ peran: 'SALES', langkah: 'Isi pratinjau memuat nomor & pelanggan', ms: 0, panggilan: 0, aksi: String(isiDok.indexOf(nomor) > -1 && /Uji Browser Rab/i.test(isiDok)) });
     await langkah('Ganti ke Lingkup teknis', () => page.click('.modal [data-jenis] [data-nilai="scope"]'),
-      () => page.waitForFunction(() => /LINGKUP TEKNIS/.test(document.querySelector('.modal iframe.pratinjau-dok').contentDocument.body.textContent)));
+      () => page.waitForFunction(() => { const f = document.querySelector('.modal iframe.pratinjau-dok'); return f && f.contentDocument && f.contentDocument.body && /LINGKUP TEKNIS/.test(f.contentDocument.body.textContent); }));
     const tab = await page.$$eval('.modal [data-jenis] button', b => b.map(x => x.textContent).join(','));
     hasil.push({ peran: 'SALES', langkah: 'Tab dokumen untuk sales', ms: 0, panggilan: 0, aksi: tab });
     await page.screenshot({ path: OUT + '/f4-pratinjau.png' });

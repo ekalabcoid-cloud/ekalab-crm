@@ -85,6 +85,22 @@ var Pen = {
     if (it.Tipe === 'Paket') { var pk = M.paket.filter(function (x) { return x.ID_Paket === it.ID_Paket; })[0]; return pk ? pk.Harga_Standar : 0; }
     var k = M.komponen.filter(function (x) { return x.Kode === it.Kode_Komponen; })[0]; return k ? k.Harga_Jual_Standar : 0;
   },
+  /* parameter di luar regulasi (ditambah manual / usulan sales) */
+  htmlParamLain: function (it, k, daftar, dipilih) {
+    var M = Pen.E.M, peta = {}, diReg = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; }); daftar.forEach(function (x) { diReg[x.p.ID_Parameter] = 1; });
+    return (it.params || []).filter(function (p) { return !diReg[p.id]; }).map(function (x) {
+      var p = peta[x.id] || { ID_Parameter: x.id, Nama_Parameter: x.nama || x.id, Satuan: x.satuan || '' };
+      return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b> <span class="lencana biru">tambahan</span>' +
+        (p.Aktif === 'Usulan' ? ' <span class="lencana kuning">usulan, belum diverifikasi</span>' : '') + '<small>' + esc([p.Satuan, p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + (p.Harga_Standar ? rp(p.Harga_Standar) : '-') + '</span></label>';
+    }).join('');
+  },
+  tambahParam: function (k, p) {
+    var it = Pen.item(k); if (!it) return;
+    it.params = it.params || [];
+    var ada = it.params.filter(function (x) { return x.id === p.ID_Parameter; })[0];
+    if (ada) ada.dipilih = true; else it.params.push({ id: p.ID_Parameter, dipilih: true });
+    it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
+  },
   paramReg: function (reg) {
     var M = Pen.E.M, peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
     return M.regParam.filter(function (x) { return x[0] === reg; }).sort(function (a, b) { return a[2] - b[2]; }).map(function (x) { return { rel: x, p: peta[x[1]] }; }).filter(function (x) { return x.p; });
@@ -204,13 +220,16 @@ var Pen = {
     var params = '';
     if (it.Tipe === 'Pengujian' && it.ID_Regulasi) {
       var daftar = Pen.paramReg(it.ID_Regulasi), dipilih = {}; (it.params || []).forEach(function (p) { if (p.dipilih !== false) dipilih[p.id] = 1; });
-      var n = daftar.filter(function (x) { return dipilih[x.p.ID_Parameter]; }).length;
-      params = '<details class="ed-param"' + (it._buka ? ' open' : '') + ' data-buka="' + k + '"><summary>Parameter: <b>' + n + '</b> dari ' + daftar.length + ' dipilih</summary>' +
+      var adaDiReg = {}; daftar.forEach(function (x) { adaDiReg[x.p.ID_Parameter] = 1; });
+      var n = (it.params || []).filter(function (p) { return p.dipilih !== false; }).length, nLain = (it.params || []).filter(function (p) { return !adaDiReg[p.id]; }).length;
+      params = '<details class="ed-param"' + (it._buka ? ' open' : '') + ' data-buka="' + k + '"><summary>Parameter: <b>' + n + '</b> dari ' + (daftar.length + nLain) + ' dipilih</summary>' +
         '<div class="baris" style="margin:8px 0"><button class="btn kecil" data-aksi="param-semua" data-id="' + k + '">Pilih semua</button><button class="btn kecil" data-aksi="param-wajib" data-id="' + k + '">Wajib saja</button></div><div class="param-daftar">' +
         daftar.map(function (x) {
           var p = x.p; return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b>' +
             (x.rel[5] === 'Y' ? ' <span class="lencana kuning">wajib</span>' : '') + '<small>' + esc([p.Satuan, x.rel[4] ? 'BM ' + x.rel[4] : '', p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + (p.Harga_Standar ? rp(p.Harga_Standar) : '-') + '</span></label>';
-        }).join('') + '</div></details>';
+        }).join('') + Pen.htmlParamLain(it, k, daftar, dipilih) + '</div>' +
+        '<div class="baris" style="margin:8px 0 2px"><button class="btn kecil" data-aksi="param-lain" data-id="' + k + '">' + ikon('plus') + ' Tambah parameter lain</button>' +
+        '<button class="btn kecil" data-aksi="param-usul" data-id="' + k + '">' + ikon('spark') + ' Usulkan parameter baru</button></div></details>';
     }
     return '<div class="item-rab" data-item="' + k + '"><div class="item-kepala"><span class="lencana">' + TIPE_ITEM[it.Tipe] + '</span>' + pilihUtama +
       '<button class="btn kecil merah" data-aksi="hapus-item" data-id="' + k + '" title="Hapus item">' + ikon('hapus') + '</button></div>' +
@@ -410,11 +429,39 @@ var Pen = {
     el.addEventListener('toggle', function (e) { var d = e.target; if (d.matches && d.matches('details[data-buka]')) { var it = Pen.item(d.getAttribute('data-buka')); if (it) it._buka = d.open; } }, true);
     var pilihParam = function (k, wajibSaja) {
       var it = Pen.item(k), daftar = Pen.paramReg(it.ID_Regulasi), wajib = {}; daftar.forEach(function (x) { if (x.rel[5] === 'Y') wajib[x.p.ID_Parameter] = 1; });
-      it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !wajibSaja || !!wajib[x.p.ID_Parameter] }; });
+      var diReg = {}; daftar.forEach(function (x) { diReg[x.p.ID_Parameter] = 1; });
+      it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !wajibSaja || !!wajib[x.p.ID_Parameter] }; })
+        .concat((it.params || []).filter(function (p) { return !diReg[p.id]; }));
       it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
     };
     ctx.aksi('param-semua', function (k) { pilihParam(k, false); });
     ctx.aksi('param-wajib', function (k) { pilihParam(k, true); });
+    ctx.aksi('param-lain', function (k) {
+      var m = UI.modal({ judul: 'Tambah parameter lain', isi: '<div class="form"><div class="penuh"><label>Cari parameter di master</label><input class="in" data-cari-param placeholder="Ketik nama parameter…"></div>' +
+        '<div class="penuh bantu kecil redup">Untuk parameter di luar regulasi item ini. Bila tidak ada di master, pakai "Usulkan parameter baru".</div></div>', tombol: [{ label: 'Tutup' }] });
+      UI.saran($('[data-cari-param]', m.el), {
+        daftar: function () { return Promise.resolve(Pen.E.M.parameter.map(function (p) { return { n: p.Nama_Parameter, sub: [p.Satuan, p.Metode_Analisis, p.Aktif === 'Usulan' ? 'usulan' : ''].filter(Boolean).join(' · '), p: p }; })); },
+        pilih: function (h) { m.tutup(); Pen.tambahParam(k, h.p); UI.toast('"' + h.p.Nama_Parameter + '" ditambahkan.', 'ok'); }
+      });
+    });
+    ctx.aksi('param-usul', function (k) {
+      var it = Pen.item(k), reg = (Pen.E.M.regulasi || []).filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0] || {};
+      UI.modal({ judul: 'Usulkan parameter baru', sub: 'diverifikasi Manajer Teknis', isi: '<div class="form">' +
+        UI.bidang('Nama parameter', UI.input('nama', ''), { wajib: true }) + UI.bidang('Satuan', UI.input('satuan', '', { ph: 'mis. mg/L' })) +
+        UI.bidang('Metode (bila tahu)', UI.input('metode', '')) + UI.bidang('Perkiraan harga jual per sampel', UI.input('harga', '', { attr: ' inputmode="numeric" data-rupiah' })) +
+        UI.bidang('Regulasi terkait', UI.input('regulasi', reg.Nama_Sheet_LHU || reg.Judul_Regulasi || ''), { penuh: true }) +
+        UI.bidang('Alasan / kebutuhan pelanggan', UI.area('alasan', '', { baris: 2 }), { penuh: true }) + '</div>' +
+        '<p class="kecil redup" style="margin:10px 0 0">Parameter langsung bisa dipakai di penawaran ini dengan tanda "usulan". HPP diisi Manajer Teknis saat verifikasi.</p>',
+        tombol: [{ label: 'Batal' }, { label: 'Kirim usulan', kelas: 'utama', aksi: function (m, b) {
+          if (!UI.wajib(m.el, ['nama'])) return;
+          var f = UI.dataForm(m.el); f.harga = angka(f.harga);
+          UI.proses(b, function () { return T('pen.usulParam', f); }).then(function (r) {
+            var M = Pen.E.M, p = M.parameter.filter(function (x) { return x.ID_Parameter === r.id; })[0];
+            if (!p) { p = { ID_Parameter: r.id, Nama_Parameter: f.nama, Satuan: f.satuan, Metode_Analisis: f.metode, Harga_Standar: f.harga || 0, Aktif: 'Usulan' }; M.parameter.push(p); }
+            m.tutup(); Pen.tambahParam(k, p); UI.toast(r.pesan, 'ok');
+          }, function (e) { UI.galat(e); });
+        } }] });
+    });
     // ketentuan
     ctx.on('input', 'textarea[data-ket]', function (ta) { q.ketentuan[+ta.getAttribute('data-ket')] = ta.value; E.dirty = true; Pen.segarkanRingkas(); });
     ctx.aksi('ket-hapus', function (i) { q.ketentuan.splice(+i, 1); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); Pen.ubah(); });

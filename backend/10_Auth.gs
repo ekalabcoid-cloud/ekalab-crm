@@ -11,9 +11,11 @@ var MENU = [
   { id: 'executive', label: 'Executive Summary', grup: 'laporan', ikon: 'briefcase', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'] },
+  { id: 'margin', label: 'Laporan Margin RAB', grup: 'laporan', ikon: 'chart', peran: ['SPV_SALES', 'SPV', 'KEPALA_CABANG', 'MANAGER_SALES', 'DIREKTUR', 'FINANCE', 'ADMIN', 'SUPERADMIN'] },
   { id: 'leaderboard', label: 'Leaderboard', grup: 'laporan', ikon: 'trophy', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SALES'] },
   { id: 'ownership', label: 'Ownership Request', grup: 'laporan', ikon: 'swap', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
-  { id: 'biaya', label: 'Biaya & Harga', grup: 'admin', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_TEKNIS', 'MANAGER_SALES', 'FINANCE'] },
+  { id: 'biaya', label: 'Isi Biaya (HPP)', grup: 'admin', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_TEKNIS', 'MANAGER_SALES', 'FINANCE'] },
+  { id: 'master', label: 'Master Data', grup: 'admin', ikon: 'file', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_TEKNIS', 'MANAGER_SALES', 'FINANCE'] },
   { id: 'superadmin', label: 'Superadmin', grup: 'admin', ikon: 'shield', fase: 3, peran: ['SUPERADMIN'] }
 ];
 var FASE_AKTIF = 3;

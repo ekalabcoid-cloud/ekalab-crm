@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f4e';
+var APP_VERSION = '4.0.0-f4f';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -250,6 +250,13 @@ var DB = {
     var p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {}, tulisUlang: false };
     p.tulisUlang = true;
   },
+  /** Hapus permanen semua baris yang cocok (untuk tabel berkunci gabungan, mis. M_Regulasi_Parameter). */
+  hapusBila: function (t, fn) {
+    var d = muatTabel_(t), n = 0;
+    d.rows.forEach(function (r, i) { if (!r.__kosong && !d.hapus[i] && fn(r)) { d.hapus[i] = 1; n++; } });
+    if (n) { d.idx = null; var p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {}, tulisUlang: false }; p.tulisUlang = true; }
+    return n;
+  },
   /** Kolom baru ditambahkan di sisi kanan (additive) bila belum ada. */
   pastikanKolom: function (t, kolom) {
     var d = muatTabel_(t), baru = kolom.filter(function (k) { return d.head.indexOf(k) < 0; });
@@ -273,6 +280,7 @@ function flush_() {
     if (p.tulisUlang) {
       var sisa = d.rows.filter(function (r, i) { return !d.hapus[i]; });
       var lama = Math.max(sh.getLastRow() - 1, 0);
+      if (sisa.length + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), sisa.length + 1 - sh.getMaxRows() + 200);
       if (sisa.length) sh.getRange(2, 1, sisa.length, head.length).setValues(sisa.map(baris));
       if (lama > sisa.length) sh.getRange(2 + sisa.length, 1, lama - sisa.length, head.length).clearContent();
       d.rows = sisa; d.hapus = {}; d.n0 = sisa.length; d.idx = null;
