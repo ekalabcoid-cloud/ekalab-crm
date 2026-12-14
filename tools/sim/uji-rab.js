@@ -172,6 +172,32 @@ cek('riwayat approval tercatat di tab Approval', v4.getSheetByName('Approval').d
 const bootS = S.post(ctx, 'auth.boot', {}, tS).data, bootD = tDir ? S.post(ctx, 'auth.boot', {}, tDir).data : null;
 cek('hak approvalHarga: sales 0, Direktur 2', bootS.hak.approvalHarga === 0 && (!bootD || bootD.hak.approvalHarga === 2));
 
+console.log('4d. Biaya & harga katalog per peran');
+const tTek = loginPeran('MANAGER_TEKNIS');
+let bl = S.post(ctx, 'biaya.list', {}, tTek);
+cek('Manajer Teknis: lihat HPP tanpa harga jual', bl.ok && bl.data.hak.hpp && !bl.data.hak.harga && !bl.data.hak.lihatHarga && bl.data.param.every(x => x.harga === undefined) && !bl.data.cfg, bl.ok ? JSON.stringify(bl.data.hak) : bl.error.message);
+cek('Manajer Teknis: fee (Lain-lain) tidak tampil', bl.data.komp.every(x => !/Lain-lain/.test(x.ket)));
+const pUji = bl.data.param.find(x => x.nReg > 0);
+res = S.post(ctx, 'biaya.simpan', { ubah: [{ tabel: 'param', id: pUji.id, hpp: 123000 }] }, tTek);
+cek('Manajer Teknis simpan HPP', res.ok && res.data.n === 1, res.ok ? res.data.pesan : res.error.message);
+res = S.post(ctx, 'biaya.simpan', { ubah: [{ tabel: 'param', id: pUji.id, harga: 999000 }] }, tTek);
+cek('Manajer Teknis tidak boleh ubah harga', !res.ok && res.error.code === 'FORBIDDEN');
+res = S.post(ctx, 'biaya.simpan', { ubah: [{ tabel: 'param', id: pUji.id, hpp: -5 }] }, tA);
+cek('nilai negatif ditolak', !res.ok && res.error.code === 'VALIDATION');
+res = S.post(ctx, 'biaya.simpan', { ubah: [{ tabel: 'param', id: pUji.id, harga: 400000 }, { tabel: 'paket', id: 'PJ-RCA', hpp: 15000000 }] }, tA);
+cek('Superadmin ubah harga & HPP paket (1 panggilan)', res.ok && res.data.n === 2, res.ok ? res.data.pesan : res.error.message);
+const mA2 = S.post(ctx, 'rab.master', {}, tA).data;
+cek('rab.master langsung memakai HPP & harga baru', mA2.parameter.find(x => x.ID_Parameter === pUji.id).HPP === 123000 && mA2.parameter.find(x => x.ID_Parameter === pUji.id).Harga_Standar === 400000 && mA2.paket.find(x => x.ID_Paket === 'PJ-RCA').HPP === 15000000);
+bl = S.post(ctx, 'biaya.list', {}, tA);
+cek('Superadmin: semua hak + harga + jejak pengubah', bl.data.hak.hpp && bl.data.hak.harga && bl.data.cfg && bl.data.param.find(x => x.id === pUji.id).oleh !== '', bl.data.param.find(x => x.id === pUji.id).oleh);
+const tMS2 = loginPeran('MANAGER_SALES');
+bl = S.post(ctx, 'biaya.list', {}, tMS2);
+cek('Manajer Sales: lihat saja', bl.ok && !bl.data.hak.hpp && !bl.data.hak.harga && bl.data.hak.lihatHarga);
+cek('Sales tidak bisa membuka biaya', S.post(ctx, 'biaya.list', {}, tS).error.code === 'FORBIDDEN');
+cek('menu Biaya & Harga: Manajer Teknis ada, Sales tidak', S.post(ctx, 'auth.boot', {}, tTek).data.menu.some(m => m.id === 'biaya') && !S.post(ctx, 'auth.boot', {}, tS).data.menu.some(m => m.id === 'biaya'));
+S.resetCache(); S.jalankanFungsi(ctx, 'migrasiRabSalin');
+cek('migrasi ulang tidak menimpa HPP & harga yang diubah', S.post(ctx, 'rab.master', {}, tA).data.parameter.find(x => x.ID_Parameter === pUji.id).Harga_Standar === 400000);
+
 console.log('5. Kirim → revisi → hak akses → hapus');
 res = S.post(ctx, 'ql.kirim', { id: simpan.qlId }, tS);
 cek('kirim ok tanpa ketik DPP & tanpa unggah (PDF otomatis)', res.ok && /otomatis/.test(res.data.pesan), res.ok ? res.data.pesan : res.error.message);

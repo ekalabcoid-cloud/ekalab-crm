@@ -13,6 +13,7 @@ var MENU = [
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'] },
   { id: 'leaderboard', label: 'Leaderboard', grup: 'laporan', ikon: 'trophy', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SALES'] },
   { id: 'ownership', label: 'Ownership Request', grup: 'laporan', ikon: 'swap', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
+  { id: 'biaya', label: 'Biaya & Harga', grup: 'admin', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_TEKNIS', 'MANAGER_SALES', 'FINANCE'] },
   { id: 'superadmin', label: 'Superadmin', grup: 'admin', ikon: 'shield', fase: 3, peran: ['SUPERADMIN'] }
 ];
 var FASE_AKTIF = 3;

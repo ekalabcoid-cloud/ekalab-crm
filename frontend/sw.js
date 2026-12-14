@@ -1,7 +1,7 @@
 /* Service worker: aset statis cache-dulu + segarkan di latar. API GAS TIDAK PERNAH di-cache. */
-var VERSI = 'ekl-4.0.0-f4d';
-var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f4d', 'js/config.js?v=4.0.0-f4d', 'js/inti.js?v=4.0.0-f4d', 'js/hal-home.js?v=4.0.0-f4d', 'js/hal-aktivitas.js?v=4.0.0-f4d',
-  'js/hal-leads.js?v=4.0.0-f4d', 'js/hal-ql.js?v=4.0.0-f4d', 'js/hitung-rab.js?v=4.0.0-f4d', 'js/dok-penawaran.js?v=4.0.0-f4d', 'js/hal-penawaran.js?v=4.0.0-f4d', 'js/hal-customers.js?v=4.0.0-f4d', 'js/hal-tracking.js?v=4.0.0-f4d', 'js/grafik.js?v=4.0.0-f4d', 'js/hal-laporan.js?v=4.0.0-f4d', 'js/hal-evaluasi.js?v=4.0.0-f4d', 'js/hal-admin.js?v=4.0.0-f4d', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
+var VERSI = 'ekl-4.0.0-f4e';
+var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f4e', 'js/config.js?v=4.0.0-f4e', 'js/inti.js?v=4.0.0-f4e', 'js/hal-home.js?v=4.0.0-f4e', 'js/hal-aktivitas.js?v=4.0.0-f4e',
+  'js/hal-leads.js?v=4.0.0-f4e', 'js/hal-ql.js?v=4.0.0-f4e', 'js/hitung-rab.js?v=4.0.0-f4e', 'js/dok-penawaran.js?v=4.0.0-f4e', 'js/hal-penawaran.js?v=4.0.0-f4e', 'js/hal-biaya.js?v=4.0.0-f4e', 'js/hal-customers.js?v=4.0.0-f4e', 'js/hal-tracking.js?v=4.0.0-f4e', 'js/grafik.js?v=4.0.0-f4e', 'js/hal-laporan.js?v=4.0.0-f4e', 'js/hal-evaluasi.js?v=4.0.0-f4e', 'js/hal-admin.js?v=4.0.0-f4e', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
   'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
