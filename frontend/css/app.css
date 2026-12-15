@@ -368,3 +368,4 @@ tr.redup-baris td { opacity: .6; }
 .in.sel-grid { padding: 5px 7px; font-size: 12.5px; min-width: 90px; } .in.sel-grid.angka { text-align: right; width: 120px; } textarea.in.sel-grid { min-height: 0; min-width: 260px; }
 select.in.sel-grid { width: auto; } .grid-master tr.diubah td { background: var(--kuning-muda, #fff8e6); } .grid-master tr.baris-baru td { background: var(--hijau-muda, #ecfdf5); }
 .grid-master td:not(:has(.sel-grid)) { white-space: nowrap; } .grid-master .sel-grid[data-c^="Nama"], .grid-master .sel-grid[data-c="Metode_Analisis"] { min-width: 220px; }
+.bilah-simpan[hidden] { display: none; }
