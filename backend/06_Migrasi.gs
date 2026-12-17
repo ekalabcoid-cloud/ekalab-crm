@@ -80,20 +80,27 @@ function migrasiPindai() {
   return hasil;
 }
 
-/** Salin/upsert semua tab (idempoten). Aman diulang sebagai sinkron delta. */
+/** Salin/upsert semua tab (idempoten). Aman diulang sebagai sinkron delta.
+ *  Hemat waktu: berhenti sebelum batas 6 menit Google dan melanjutkan tab sisanya pada putaran berikutnya.
+ *  Kunci dipegang per tab (bukan sepanjang migrasi) agar pengguna yang sedang menyimpan tidak tertahan lama. */
+var MIGRASI_BATAS_MS = 270000;
 function migrasiSalin() {
-  var l = LockService.getScriptLock(); if (!l.tryLock(30000)) throw new Error('Sedang ada proses lain. Coba lagi.');
-  try {
-    var src = sumber_(), lapAll = [];
-    URUTAN_MIGRASI.forEach(function (t) {
-      var s = bacaSumber_(src, t); if (!s) return;
-      lapAll.push(tulisRencana_(t, s));
-    });
-    setPengaturanLangsung_('MIGRASI_TERAKHIR', sekarang_());
-    bersihkanCache();
-    Logger.log('Migrasi selesai. Cache dibersihkan.');
-    return lapAll;
-  } finally { l.releaseLock(); }
+  var t0 = Date.now(), P = PropertiesService.getScriptProperties(), mulai = Number(P.getProperty('MIGRASI_LANJUT') || 0) || 0;
+  if (mulai >= URUTAN_MIGRASI.length) mulai = 0;
+  var src = sumber_(), lapAll = [];
+  for (var i = mulai; i < URUTAN_MIGRASI.length; i++) {
+    if (Date.now() - t0 > MIGRASI_BATAS_MS) { P.setProperty('MIGRASI_LANJUT', String(i)); Logger.log('Waktu hampir habis. Dilanjutkan otomatis dari tab ' + URUTAN_MIGRASI[i] + ' pada putaran berikutnya.'); return lapAll; }
+    var t = URUTAN_MIGRASI[i], s = bacaSumber_(src, t); if (!s) continue;
+    var l = LockService.getScriptLock();
+    if (!l.tryLock(30000)) { P.setProperty('MIGRASI_LANJUT', String(i)); Logger.log('Server sedang sibuk. Tab ' + t + ' dilanjutkan pada putaran berikutnya.'); return lapAll; }
+    try { _DB = {}; _VERS = null; var lap = tulisRencana_(t, s); lapAll.push(lap); if (lap.tambah || lap.ubah) bersihkanCache(); }
+    finally { l.releaseLock(); }
+  }
+  P.deleteProperty('MIGRASI_LANJUT');
+  setPengaturanLangsung_('MIGRASI_TERAKHIR', sekarang_());
+  bersihkanCache();
+  Logger.log('Migrasi selesai. Cache dibersihkan.');
+  return lapAll;
 }
 /** Terapkan rencana upsert satu tab: ubah di memori, lalu tulis seluruh isi tab dengan 1 setValues. */
 function tulisRencana_(t, s) {

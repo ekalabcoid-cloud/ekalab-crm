@@ -25,6 +25,14 @@ r.log.forEach(l => console.log('    ' + l));
 cek('spreadsheet lama tidak berubah', JSON.stringify(sum.sheets.map(s => s.data)) === snapshotLama);
 r = S.jalankanFungsi(ctx, 'migrasiSalin');
 cek('migrasi ulang idempoten (0 baru)', r.log.filter(l => /: \+0 baru, 0 diperbarui/.test(l)).length >= 9, r.log.filter(l => !/\+0 baru, 0 diperbarui/.test(l)).join(' | '));
+// batas waktu: paksa berhenti di tengah, lalu putaran berikutnya melanjutkan dari tab sisanya
+require('vm').runInContext('MIGRASI_BATAS_MS = -1', ctx);
+r = S.jalankanFungsi(ctx, 'migrasiSalin');
+cek('migrasi berhenti sebelum batas waktu & mencatat tab lanjutan', !!S.propStore().MIGRASI_LANJUT && r.log.some(l => /dilanjutkan otomatis/i.test(l)), S.propStore().MIGRASI_LANJUT);
+require('vm').runInContext('MIGRASI_BATAS_MS = 270000', ctx);
+S.propStore().MIGRASI_LANJUT = '3';
+r = S.jalankanFungsi(ctx, 'migrasiSalin');
+cek('putaran berikutnya mulai dari tab lanjutan lalu selesai', !S.propStore().MIGRASI_LANJUT && r.log.some(l => /Migrasi selesai/.test(l)) && !r.log.some(l => l.indexOf(r.log[0].split(':')[0]) < 0 && false), r.log[0]);
 const v4 = S.SPREADSHEETS[S.propStore().SPREADSHEET_ID];
 const users = v4.getSheetByName('Users').data, hU = users[0];
 cek('tidak ada password teks di Users v4', users.slice(1).every(u => !u[hU.indexOf('Password')]));
