@@ -260,9 +260,40 @@ aksi('tracking.simpan', { tulis: true,
     if (pr.folder && pr.folder !== j.Folder_Job_ID) patch.Folder_Job_ID = pr.folder;
     patch.Last_Updated = sekarang_(); patch.Updated_By = u.nama + ' (' + u.role + ')';
     DB.update('Job_Tracking', j.Job_ID, patch);
-    catat_(u.email, 'Update Job Tracking [' + tahap + ']: ' + j.Nomor_QL + (label.length ? ' (' + label.join(', ') + ')' : ''));
-    return { pesan: 'Progres tahap ' + TAHAP_JOB[tahap].label + ' tersimpan.' + (label.length ? ' Dokumen terkunci otomatis.' : '') };
+    var nSinkron = tahap === 'FINANCE' && p.syncQl ? sinkronFinanceSeQL_(j, patch) : 0;
+    catat_(u.email, 'Update Job Tracking [' + tahap + ']: ' + j.Nomor_QL + (label.length ? ' (' + label.join(', ') + ')' : '') + (nSinkron ? ' + sinkron Finance ke ' + nSinkron + ' pekerjaan lain dalam QL' : ''));
+    return { pesan: 'Progres tahap ' + TAHAP_JOB[tahap].label + ' tersimpan.' + (nSinkron ? ' Tahap 5 ikut diterapkan ke ' + nSinkron + ' pekerjaan lain dalam QL yang sama.' : '') + (label.length ? ' Dokumen terkunci otomatis.' : ''), sinkron: nSinkron };
   } });
+
+/** Pekerjaan lain dalam 1 QL/PO yang sama (multi-perusahaan / multi-cerobong / batch): cocok QL_ID atau Nomor_QL. */
+function saudaraQL_(j) {
+  var qid = teks_(j.QL_ID).toUpperCase(), nql = teks_(j.Nomor_QL).toUpperCase();
+  if (!qid && !nql) return [];
+  return DB.all('Job_Tracking').filter(function (r) {
+    if (!r.Job_ID || teks_(r.Job_ID) === teks_(j.Job_ID)) return false;
+    var a = teks_(r.QL_ID).toUpperCase(), b = teks_(r.Nomor_QL).toUpperCase();
+    return (qid && a === qid) || (nql && b === nql);
+  });
+}
+
+/**
+ * Port v3.8.0 CRM lama (syncAllInSameQl): terapkan Tahap 5 Finance (status bayar, nomor invoice, termin,
+ * jatuh tempo, catatan, file invoice) ke seluruh pekerjaan dalam QL yang sama. Tahap 1–4 tiap site tidak disentuh.
+ * Info ekspedisi & file resi hanya ikut bila diisi/diganti pada simpanan ini.
+ */
+function sinkronFinanceSeQL_(j, patch) {
+  var kolom = ['Nomor_Invoice', 'Status_Bayar', 'Catatan_Finance', 'Skema_Tagihan_Termin', 'Rincian_Termin_Json', 'Tgl_Jatuh_Tempo_Invoice', 'Link_Invoice', 'Link_Bukti_Ekspedisi'];
+  var dasar = {};
+  kolom.forEach(function (k) { if (patch[k] !== undefined) dasar[k] = patch[k]; });
+  if (teks_(patch.Info_Ekspedisi)) dasar.Info_Ekspedisi = patch.Info_Ekspedisi;
+  var sib = saudaraQL_(j);
+  sib.forEach(function (r) {
+    var o = {}; Object.keys(dasar).forEach(function (k) { o[k] = dasar[k]; });
+    o.Last_Updated = patch.Last_Updated; o.Updated_By = patch.Updated_By + ' • sinkron QL';
+    DB.update('Job_Tracking', r.Job_ID, o);
+  });
+  return sib.length;
+}
 
 /** Batch pekerjaan baru untuk QL kontrak berkala / pengiriman sampel bertahap. */
 aksi('tracking.batch', { tulis: true, fn: function (ctx, p) {
