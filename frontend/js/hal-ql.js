@@ -15,6 +15,12 @@ function bulanBukuIni() {
   if (m > 12) { m = 1; y++; }
   return y + '-' + ('0' + m).slice(-2);
 }
+/* Bulan sebuah QL untuk filter: Won/Jadwal Kontrak memakai bulan tutup buku (lalu tanggal Won), lainnya bulan QL dibuat. */
+function bulanQL(q) {
+  var ym = function (v) { var m = String(v || '').match(/^(\d{4})-(\d{2})/); return m ? m[1] + '-' + m[2] : ''; };
+  if (q.status === 'Won' || q.status === 'Jadwal Kontrak') return ym(q.bulanBuku) || ym(q.tanggalWon) || ym(q.tanggal);
+  return ym(q.tanggal);
+}
 function namaBulanBuku(b) { var p = String(b || '').split('-'); return p.length === 2 ? BLN[+p[1] - 1] + ' ' + p[0] : (b || '-'); }
 function inputRupiah(nama, nilai) { return '<input class="in" name="' + nama + '" inputmode="numeric" data-rupiah value="' + (nilai ? Math.round(nilai).toLocaleString('id-ID') : '') + '" placeholder="0">'; }
 function pasangRupiah(akar, fn) {
@@ -279,15 +285,18 @@ function htmlTungguApr(data) {
 Router.daftar('ql', {
   muat: function () { return [['ql.list', {}], ['dok.kunciList', {}]]; },
   render: function (ctx) {
-    var s = st('ql', { cari: '', status: 'AKTIF', kat: 'ALL', sales: 'ALL' }), sensor = Sesi.hak('sensorHarga');
+    var s = st('ql', { cari: '', status: 'AKTIF', kat: 'ALL', sales: 'ALL', bulan: 'ALL' }), sensor = Sesi.hak('sensorHarga');
     return Promise.all([Q('ql.list', {}), Q('dok.kunciList', {})]).then(function (h) {
       if (ctx.basi()) return;
       var data = h[0], kunci = {}; h[1].forEach(function (e) { kunci[e.reqKey] = e; });
       Data.prefetch([['ql.saran', {}]]);
       var bb = bulanBukuIni(), n = { AKTIF: 0, Draft: 0, Terkirim: 0, Won: 0, 'Jadwal Kontrak': 0, Lost: 0, ALL: 0 }, nilai = { kirim: 0, won: 0, nWon: 0 };
+      var adaBulan = {}; data.forEach(function (q) { var b = bulanQL(q); if (b) adaBulan[b] = 1; });
+      var opsiBulan = Object.keys(adaBulan).sort().reverse().map(function (b) { return [b, namaBulanBuku(b)]; });
       var dasar = data.filter(function (q) {
         if (s.sales !== 'ALL' && String(q.sales).toLowerCase() !== s.sales.toLowerCase()) return false;
         if (s.kat !== 'ALL' && q.kategori !== s.kat) return false;
+        if (s.bulan !== 'ALL' && bulanQL(q) !== s.bulan) return false;
         return cocokCari(q, s.cari, ['nomor', 'company', 'konsultan', 'sales', 'lokasi']);
       });
       dasar.forEach(function (q) {
@@ -295,6 +304,7 @@ Router.daftar('ql', {
         if (q.status === 'Draft' || q.status === 'Terkirim') n.AKTIF++;
         if (q.status === 'Terkirim') nilai.kirim += q.total;
         if (q.status === 'Won' && q.bulanBuku === bb) { nilai.won += q.dpp; nilai.nWon++; }
+        if (q.status === 'Won') { nilai.wonSaring = (nilai.wonSaring || 0) + q.dpp; nilai.nWonSaring = (nilai.nWonSaring || 0) + 1; }
       });
       var saring = dasar.filter(function (q) { return s.status === 'ALL' ? q.status !== 'Digantikan' : s.status === 'AKTIF' ? (q.status === 'Draft' || q.status === 'Terkirim') : q.status === s.status; });
       var html = sensor ? '' : htmlTungguApr(data);
@@ -304,10 +314,13 @@ Router.daftar('ql', {
         '<div class="kartu stat"><div class="lbl">Draft belum dikirim</div><div class="nilai">' + n.Draft + '</div></div>' +
         '<div class="kartu stat"><div class="lbl">Jadwal kontrak berkala</div><div class="nilai">' + n['Jadwal Kontrak'] + '</div></div></div>';
       html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari nomor QL, perusahaan, konsultan..." value="' + esc(s.cari) + '"></div>' +
+        '<select class="in ringkas" data-f="bulan" title="Won: bulan tutup buku · lainnya: bulan QL dibuat">' + UI.pilihan([['ALL', 'Semua bulan']].concat(opsiBulan), s.bulan) + '</select>' +
         '<select class="in ringkas" data-f="kat">' + UI.pilihan([['ALL', 'Semua kategori']].concat(KATEGORI_QL), s.kat) + '</select>' + filterSalesHtml(s.sales) +
         (Sesi.hak('approverDok') ? '<button class="btn" data-aksi="tinjau">' + ikon('kunci') + ' Izin dokumen' + (Sesi.boot.badge && Sesi.boot.badge.pending ? ' <span class="lencana merah">' + Sesi.boot.badge.pending + '</span>' : '') + '</button>' : '') +
         '<button class="btn utama" data-aksi="baru">' + ikon('plus') + ' Buat Penawaran</button></div>' +
-        '<div style="margin-bottom:12px">' + pilPil([['AKTIF', 'Aktif', n.AKTIF], ['Terkirim', 'Terkirim', n.Terkirim], ['Draft', 'Draft', n.Draft], ['Won', 'Won', n.Won], ['Jadwal Kontrak', 'Jadwal Kontrak', n['Jadwal Kontrak']], ['Lost', 'Lost', n.Lost], ['ALL', 'Semua', n.ALL]], s.status, 'status') + '</div>';
+        '<div style="margin-bottom:12px">' + pilPil([['AKTIF', 'Aktif', n.AKTIF], ['Terkirim', 'Terkirim', n.Terkirim], ['Draft', 'Draft', n.Draft], ['Won', 'Won', n.Won], ['Jadwal Kontrak', 'Jadwal Kontrak', n['Jadwal Kontrak']], ['Lost', 'Lost', n.Lost], ['ALL', 'Semua', n.ALL]], s.status, 'status') + '</div>' +
+        (s.bulan !== 'ALL' && !sensor ? '<div class="kartu" style="margin-bottom:12px;padding:12px 16px">Won <b>' + namaBulanBuku(s.bulan) + '</b>: <b style="color:var(--hijau)">' + rp(nilai.wonSaring || 0) + '</b> DPP dari <b>' + (nilai.nWonSaring || 0) + '</b> deal' +
+          (s.status !== 'Won' && n.Won ? ' · <button class="btn kecil hijau" data-aksi="lihat-won">Lihat yang Won</button>' : '') + '<div class="kecil redup">Won dihitung per bulan tutup buku; status lain per bulan QL dibuat. Filter kategori &amp; sales ikut berlaku.</div></div>' : '');
       html += UI.tabelBertahap(ctx, 'utama', saring, function (q) {
         var h = q.status === 'Terkirim' && q.nextAction ? selisihHari(q.nextAction) : null, a = [];
         var milik = String(q.sales).toUpperCase() === String(Sesi.me.nama).toUpperCase() || Sesi.hak('lintasSales');
@@ -337,6 +350,7 @@ Router.daftar('ql', {
       var cari = function (id) { return data.filter(function (q) { return q.id === id; })[0]; };
       ctx.on('click', 'tr[data-aksi="buka"]', function (tr, e) { if (e.target.closest('a,button')) return; QLAksi.detail(cari(tr.getAttribute('data-id'))); });
       ctx.aksi('baru', function () { buatPenawaran(); });
+      ctx.aksi('lihat-won', function () { s.status = 'Won'; s.n_utama = 60; ctx.muatUlang(); });
       ctx.aksi('rab', function (id) { var q = cari(id); if (q && q.rabId) Router.ke('rab', { ed: q.rabId }); });
       ctx.aksi('tinjau', function () { DokKunci.tinjau(); });
       ctx.aksi('kirim', function (id) { QLAksi.kirim(cari(id)); });
