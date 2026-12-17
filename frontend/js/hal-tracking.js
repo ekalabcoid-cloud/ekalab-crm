@@ -67,6 +67,27 @@ var JobAksi = {
       : '<input type="file" class="in" style="max-width:250px" data-slot="' + kode + '" accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx">' + (url ? '<label class="kecil redup"><input type="checkbox" data-kosong="' + kode + '"> kosongkan</label>' : '');
     return '<div class="slot ' + (terkunci ? 'terkunci' : '') + '" data-slot-wadah="' + kode + '"><div class="isi-penuh"><div class="tebal">' + esc(d[1]) + '</div><div class="baris" style="margin-top:4px">' + status + linkDok(url, 'Lihat') + '</div></div>' + kanan + '</div>';
   },
+  /* pekerjaan lain dalam 1 QL/PO (multi-perusahaan / multi-cerobong / batch) */
+  saudaraQL: function (j) {
+    var qid = String(j.qlId || '').trim().toUpperCase(), nql = String(j.nomorQl || '').trim().toUpperCase();
+    return this.data().jobs.filter(function (x) {
+      var a = String(x.qlId || '').trim().toUpperCase(), b = String(x.nomorQl || '').trim().toUpperCase();
+      return (qid && a === qid) || (nql && b === nql);
+    });
+  },
+  /* port v3.8.0: centang "terapkan Tahap 5 ke semua pekerjaan dalam QL ini" (Tahap 1–4 tetap per site) */
+  kotakSinkronQL: function (j, boleh) {
+    var sib = this.saudaraQL(j); if (sib.length < 2 || this.data().hak.blind) return '';
+    // multi-perusahaan/cerobong → default dicentang; batch kontrak berkala (PT & cerobong sama) biasanya ditagih per batch → default tidak
+    var multi = sib.some(function (x) { return x.company !== j.company || (x.cerobong || '') !== (j.cerobong || ''); });
+    var lbl = {}; ST_BAYAR.forEach(function (s) { lbl[s[0]] = s[1]; });
+    return '<div class="penuh banner" style="display:block">' +
+      '<label class="cek" style="align-items:flex-start"><input type="checkbox" name="syncQl" value="1"' + (multi ? ' checked' : '') + (boleh ? '' : ' disabled') + '> <span><b>Terapkan status bayar, nomor invoice, termin &amp; file invoice ke semua ' + sib.length + ' pekerjaan dalam ' + esc(j.nomorQl || j.qlId) + ' sekaligus</b><br>' +
+      '<span class="kecil">Cocok untuk 1 PO/termin konsultan (mis. DP 40% atau lunas seluruh QL). Tahap 1–4 tiap perusahaan/cerobong tetap terpisah. Hilangkan centang bila penagihan baris ini dipisah.</span></span></label>' +
+      '<div class="baris" style="margin-top:6px;flex-wrap:wrap;gap:4px">' + sib.map(function (x) {
+        return '<span class="lencana' + (x.id === j.id ? ' biru' : '') + '">' + esc(x.company || '-') + (x.cerobong ? ' [' + esc(x.cerobong) + ']' : '') + ' · ' + esc(lbl[x.stBayar] || x.stBayar || 'Belum Invoice') + '</span>';
+      }).join('') + '</div></div>';
+  },
   buka: function (j, tahapAwal) {
     var D = this.data(), hak = D.hak || {}, sla = D.sla || 10, hMin = D.hMinus || 2, a = alurJob(j, sla, hMin), aktif = tahapAwal || a.tahap, self = this;
     var boleh = function (t) { return (hak.tahap || []).indexOf(t) > -1; };
@@ -116,6 +137,7 @@ var JobAksi = {
           '<div><span class="redup kecil">' + esc(j.statusPpn || 'PPN') + '</span><b>' + rp(j.total) + '</b></div><div><span class="redup kecil">Bulan buku</span><b>' + namaBulanBuku(j.bulanBuku) + '</b></div>' +
           '<div class="baris">' + linkDok(j.linkPo, 'PO') + linkDok(j.linkSpk, 'SPK/Kontrak') + '</div>' + (j.catTitikQl ? '<div class="penuh kecil">' + esc(j.catTitikQl) + '</div>' : '') + '</div>'
         : '<div class="penuh banner">' + ikon('shield') + ' Sensor harga aktif untuk peran Anda.</div>') +
+        this.kotakSinkronQL(j, boleh('FINANCE')) +
         B('Nomor invoice', I('invoice', j.invoice)) + B('Status bayar', P('stBayar', ST_BAYAR, j.stBayar || 'Belum Invoice')) +
         B('Skema tagihan / termin', P('skemaTermin', SKEMA_BAYAR, String(j.skemaTermin || '').split(' • ').pop() || SKEMA_BAYAR[0])) + B('Jatuh tempo invoice', tgl('jatuhTempo', j.jatuhTempo)) +
         (hak.harga ? '<fieldset class="penuh termin"><legend>Rincian termin</legend>' + [1, 2, 3].map(function (n) {
@@ -183,6 +205,7 @@ var JobAksi = {
     if (k === 'REPORTING') ['wo', 'stRep', 'targetLhu', 'catRep'].forEach(function (x) { p[x] = d[x]; });
     if (k === 'FINANCE') {
       ['invoice', 'stBayar', 'skemaTermin', 'jatuhTempo', 'ekspedisi', 'catFin'].forEach(function (x) { p[x] = d[x]; });
+      var cekSync = $('[name=syncQl]', f); p.syncQl = !!(cekSync && cekSync.checked);
       if (this.data().hak.harga) p.terminJson = { t1No: d.t1No, t1Status: d.t1Status, t2No: d.t2No, t2Status: d.t2Status, t3No: d.t3No, t3Status: d.t3Status, nominalTertagih: angka(d.nominalTertagih), bulanEksekusi: d.bulanEksekusi };
     }
     $$('[data-slot]', f).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (x) { files[inp.getAttribute('data-slot')] = x; })); });
