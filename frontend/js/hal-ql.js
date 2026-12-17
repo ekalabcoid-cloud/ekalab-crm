@@ -21,6 +21,16 @@ function bulanQL(q) {
   if (q.status === 'Won' || q.status === 'Jadwal Kontrak') return ym(q.bulanBuku) || ym(q.tanggalWon) || ym(q.tanggal);
   return ym(q.tanggal);
 }
+/* Pilihan bulan dikelompokkan per tahun (terbaru di atas) agar tetap ringkas meski data bertahun-tahun. */
+function opsiBulanHtml(opsi, nilai) {
+  var h = '<option value="ALL"' + (nilai === 'ALL' ? ' selected' : '') + '>Semua bulan</option>', thn = '';
+  opsi.forEach(function (o) {
+    var y = o[0].slice(0, 4);
+    if (y !== thn) { h += (thn ? '</optgroup>' : '') + '<optgroup label="' + y + '">'; thn = y; }
+    h += '<option value="' + o[0] + '"' + (o[0] === nilai ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+  });
+  return h + (thn ? '</optgroup>' : '');
+}
 function namaBulanBuku(b) { var p = String(b || '').split('-'); return p.length === 2 ? BLN[+p[1] - 1] + ' ' + p[0] : (b || '-'); }
 function inputRupiah(nama, nilai) { return '<input class="in" name="' + nama + '" inputmode="numeric" data-rupiah value="' + (nilai ? Math.round(nilai).toLocaleString('id-ID') : '') + '" placeholder="0">'; }
 function pasangRupiah(akar, fn) {
@@ -314,7 +324,7 @@ Router.daftar('ql', {
         '<div class="kartu stat"><div class="lbl">Draft belum dikirim</div><div class="nilai">' + n.Draft + '</div></div>' +
         '<div class="kartu stat"><div class="lbl">Jadwal kontrak berkala</div><div class="nilai">' + n['Jadwal Kontrak'] + '</div></div></div>';
       html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari nomor QL, perusahaan, konsultan..." value="' + esc(s.cari) + '"></div>' +
-        '<select class="in ringkas" data-f="bulan" title="Won: bulan tutup buku · lainnya: bulan QL dibuat">' + UI.pilihan([['ALL', 'Semua bulan']].concat(opsiBulan), s.bulan) + '</select>' +
+        '<select class="in ringkas" data-f="bulan" title="Won: bulan tutup buku · lainnya: bulan QL dibuat">' + opsiBulanHtml(opsiBulan, s.bulan) + '</select>' +
         '<select class="in ringkas" data-f="kat">' + UI.pilihan([['ALL', 'Semua kategori']].concat(KATEGORI_QL), s.kat) + '</select>' + filterSalesHtml(s.sales) +
         (Sesi.hak('approverDok') ? '<button class="btn" data-aksi="tinjau">' + ikon('kunci') + ' Izin dokumen' + (Sesi.boot.badge && Sesi.boot.badge.pending ? ' <span class="lencana merah">' + Sesi.boot.badge.pending + '</span>' : '') + '</button>' : '') +
         '<button class="btn utama" data-aksi="baru">' + ikon('plus') + ' Buat Penawaran</button></div>' +
