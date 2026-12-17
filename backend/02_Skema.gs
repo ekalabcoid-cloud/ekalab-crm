@@ -42,9 +42,8 @@ var SKEMA = {
 /** Nilai bawaan sheet Pengaturan (Kelas C — boleh terlihat). Tidak menimpa nilai yang sudah ada. */
 var PENGATURAN_BAWAAN = [
   ['ALARM_CUSTOMER_DAYS', '15', 'Hari pengingat sebelum jadwal uji berikutnya jatuh tempo'],
-  ['VIP_MIN_REPEAT', '7', 'Minimal frekuensi uji untuk VIP jalur rutin'],
-  ['VIP_NOMINAL_RUTIN', '35000000', 'Minimal akumulasi DPP VIP rutin (Monling, IPAL, Kalibrasi)'],
-  ['VIP_NOMINAL_PROYEK', '300000000', 'Minimal akumulasi DPP VIP proyek (CEMS, SPARING)'],
+  ['VIP_NOMINAL', '100000000', 'Minimal akumulasi DPP Won langsung (bukan lewat konsultan) untuk VIP'],
+  ['VIP_MIN_BULAN', '12', 'Minimal lama menjadi customer (bulan sejak Won pertama) untuk VIP'],
   ['REGULAR_MIN_REPEAT', '2', 'Minimal frekuensi Regular Loyal'],
   ['REGULAR_NOMINAL', '30000000', 'Minimal akumulasi DPP Regular Loyal'],
   ['SAMPLE_MATRIX_CODES', 'UA,UK,EST,ESB,KB,GT,PC,IK,AL,AP,AB,AM,B3,TN', 'Kode matriks sampel'],

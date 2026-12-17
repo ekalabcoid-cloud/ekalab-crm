@@ -12,7 +12,8 @@ function objLayanan_(r) {
 
 aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN_SUPPORT']), fn: function (ctx) {
   var u = ctx.user, lk = lingkup_(u, ['FINANCE']);
-  var cfg = { vipRep: +pengaturan_('VIP_MIN_REPEAT', '7'), vipRutin: +pengaturan_('VIP_NOMINAL_RUTIN', '35000000'), vipProyek: +pengaturan_('VIP_NOMINAL_PROYEK', '300000000'),
+  // VIP (aturan bos ekalab, 17 Des 2026): akumulasi DPP Won langsung >= VIP_NOMINAL DAN sudah >= VIP_MIN_BULAN jadi customer.
+  var cfg = { vipNom: +pengaturan_('VIP_NOMINAL', '100000000'), vipBln: +pengaturan_('VIP_MIN_BULAN', '12'),
     regRep: +pengaturan_('REGULAR_MIN_REPEAT', '2'), regNom: +pengaturan_('REGULAR_NOMINAL', '30000000') };
 
   var statQ = {};
@@ -24,6 +25,7 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
     // Nilai QL tetap tercatat di kartu end-user (totalWon), tetapi tier VIP/Regular hanya dihitung dari nilai yang
     // dibeli LANGSUNG. QL lewat konsultan menjadi milik konsultan (aturan bos ekalab, 17 Des 2026).
     var tambah = function (k, lewat) { if (!k) return; var s = statQ[k] = statQ[k] || { total: 0, rutin: 0, proyek: 0, n: 0, lTotal: 0, lRutin: 0, lProyek: 0, viaK: 0 };
+      var tw = tglObj_(q.Tanggal_Won) || tglObj_(q.Timestamp); if (tw && (!s.awal || tw < s.awal)) s.awal = tw;
       s.total += dpp; s.n++; if (proyek) s.proyek += dpp; else s.rutin += dpp;
       if (lewat) s.viaK += dpp; else { s.lTotal += dpp; if (proyek) s.lProyek += dpp; else s.lRutin += dpp; } };
     tambah(teks_(q.Lead_Cust_ID), viaK); tambah(pq.company, viaK);
@@ -81,13 +83,13 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
     if (!st) for (var i = 0; i < b.semuaId.length; i++) if (statQ[b.semuaId[i]]) { st = statQ[b.semuaId[i]]; break; }
     st = st || { total: 0, rutin: 0, proyek: 0, n: 0, lTotal: 0, lRutin: 0, lProyek: 0, viaK: 0 };
     var nUji = lay.length, bln = 0, tenor = '', dw = tglObj_(b.dateWon);
+    if (st.awal && (!dw || st.awal < dw)) dw = st.awal;
     if (dw) {
       bln = Math.max(0, (now.getFullYear() - dw.getFullYear()) * 12 + now.getMonth() - dw.getMonth());
       tenor = bln >= 12 ? Math.floor(bln / 12) + ' Thn' + (bln % 12 ? ' ' + (bln % 12) + ' Bln' : '') : bln > 0 ? bln + ' Bulan' : '< 1 Bulan';
     }
     var tier = 'NEW', alasan = tenor ? 'Klien Baru (' + tenor + ')' : 'Klien Baru';
-    var vipP = st.lProyek >= cfg.vipProyek || st.lTotal >= cfg.vipProyek, vipR = st.lRutin >= cfg.vipRutin && nUji >= cfg.vipRep;
-    if (vipP || vipR) { tier = 'VIP'; alasan = vipP ? 'Proyek Besar (>= Rp ' + Math.round(cfg.vipProyek / 1e6) + ' Jt)' : nUji + 'x Uji & >= Rp ' + Math.round(cfg.vipRutin / 1e6) + ' Jt'; }
+    if (st.lTotal >= cfg.vipNom && bln >= cfg.vipBln) { tier = 'VIP'; alasan = '>= Rp ' + Math.round(cfg.vipNom / 1e6) + ' Jt & ' + tenor; }
     else if (nUji >= cfg.regRep || st.lTotal >= cfg.regNom || bln >= 6) {
       tier = 'REGULAR'; alasan = nUji >= cfg.regRep ? nUji + 'x Uji Berulang' : st.lTotal >= cfg.regNom ? 'Akumulasi >= Rp ' + Math.round(cfg.regNom / 1e6) + ' Jt' : 'Langganan ' + (tenor || '6+ Bulan');
     }
