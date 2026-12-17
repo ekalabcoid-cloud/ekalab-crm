@@ -20,9 +20,14 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
     if (teks_(q.Status_QL).toLowerCase() !== 'won') return;
     var pq = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan), kat = String(q.Kategori_Layanan || ''), dpp = angka_(q.Nilai_DPP);
     var proyek = /^0?[234]/.test(kat) || /cems|sparing|konsultan/i.test(kat);
-    var tambah = function (k) { if (!k) return; var s = statQ[k] = statQ[k] || { total: 0, rutin: 0, proyek: 0, n: 0 }; s.total += dpp; s.n++; if (proyek) s.proyek += dpp; else s.rutin += dpp; };
-    tambah(teks_(q.Lead_Cust_ID)); tambah(pq.company);
-    if (pq.konsultan && pq.konsultan.toLowerCase() !== (pq.company || '').toLowerCase()) tambah(pq.konsultan);
+    var viaK = !!(pq.konsultan && pq.konsultan.toLowerCase() !== (pq.company || '').toLowerCase());
+    // Nilai QL tetap tercatat di kartu end-user (totalWon), tetapi tier VIP/Regular hanya dihitung dari nilai yang
+    // dibeli LANGSUNG. QL lewat konsultan menjadi milik konsultan (aturan bos ekalab, 17 Des 2026).
+    var tambah = function (k, lewat) { if (!k) return; var s = statQ[k] = statQ[k] || { total: 0, rutin: 0, proyek: 0, n: 0, lTotal: 0, lRutin: 0, lProyek: 0, viaK: 0 };
+      s.total += dpp; s.n++; if (proyek) s.proyek += dpp; else s.rutin += dpp;
+      if (lewat) s.viaK += dpp; else { s.lTotal += dpp; if (proyek) s.lProyek += dpp; else s.lRutin += dpp; } };
+    tambah(teks_(q.Lead_Cust_ID), viaK); tambah(pq.company, viaK);
+    if (viaK) tambah(pq.konsultan, false);
   });
 
   var layById = {}, layByNama = {};
@@ -74,20 +79,21 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
     lay.sort(function (a, c) { if (!a.tglBerikutnya) return 1; if (!c.tglBerikutnya) return -1; return a.tglBerikutnya < c.tglBerikutnya ? -1 : 1; });
     var st = statQ[b.company];
     if (!st) for (var i = 0; i < b.semuaId.length; i++) if (statQ[b.semuaId[i]]) { st = statQ[b.semuaId[i]]; break; }
-    st = st || { total: 0, rutin: 0, proyek: 0, n: 0 };
+    st = st || { total: 0, rutin: 0, proyek: 0, n: 0, lTotal: 0, lRutin: 0, lProyek: 0, viaK: 0 };
     var nUji = lay.length, bln = 0, tenor = '', dw = tglObj_(b.dateWon);
     if (dw) {
       bln = Math.max(0, (now.getFullYear() - dw.getFullYear()) * 12 + now.getMonth() - dw.getMonth());
       tenor = bln >= 12 ? Math.floor(bln / 12) + ' Thn' + (bln % 12 ? ' ' + (bln % 12) + ' Bln' : '') : bln > 0 ? bln + ' Bulan' : '< 1 Bulan';
     }
     var tier = 'NEW', alasan = tenor ? 'Klien Baru (' + tenor + ')' : 'Klien Baru';
-    var vipP = st.proyek >= cfg.vipProyek || st.total >= cfg.vipProyek, vipR = st.rutin >= cfg.vipRutin && nUji >= cfg.vipRep;
+    var vipP = st.lProyek >= cfg.vipProyek || st.lTotal >= cfg.vipProyek, vipR = st.lRutin >= cfg.vipRutin && nUji >= cfg.vipRep;
     if (vipP || vipR) { tier = 'VIP'; alasan = vipP ? 'Proyek Besar (>= Rp ' + Math.round(cfg.vipProyek / 1e6) + ' Jt)' : nUji + 'x Uji & >= Rp ' + Math.round(cfg.vipRutin / 1e6) + ' Jt'; }
-    else if (nUji >= cfg.regRep || st.total >= cfg.regNom || bln >= 6) {
-      tier = 'REGULAR'; alasan = nUji >= cfg.regRep ? nUji + 'x Uji Berulang' : st.total >= cfg.regNom ? 'Akumulasi >= Rp ' + Math.round(cfg.regNom / 1e6) + ' Jt' : 'Langganan ' + (tenor || '6+ Bulan');
+    else if (nUji >= cfg.regRep || st.lTotal >= cfg.regNom || bln >= 6) {
+      tier = 'REGULAR'; alasan = nUji >= cfg.regRep ? nUji + 'x Uji Berulang' : st.lTotal >= cfg.regNom ? 'Akumulasi >= Rp ' + Math.round(cfg.regNom / 1e6) + ' Jt' : 'Langganan ' + (tenor || '6+ Bulan');
     }
+    if (st.viaK > 0 && tier !== 'VIP') alasan += ' · proyek via konsultan';
     delete b.layananMentah; delete b.kaya;
-    b.layanan = lay; b.tier = tier; b.alasanTier = alasan; b.totalWon = st.total; b.rutinWon = st.rutin; b.proyekWon = st.proyek; b.jumlahQLWon = st.n; b.tenor = tenor;
+    b.layanan = lay; b.tier = tier; b.alasanTier = alasan; b.totalWon = st.total; b.rutinWon = st.rutin; b.proyekWon = st.proyek; b.viaKonsultanWon = st.viaK; b.jumlahQLWon = st.n; b.tenor = tenor;
     hasil.push(b);
   });
   var klienKons = {};
