@@ -22,7 +22,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - saat Deal, tiap end-user tercatat sebagai Customer via konsultan
 - [Diubah 14 Des, f4g] Bila HPP item ada, approval HANYA dari margin < 40% (dan batas bawah); aturan potongan dari harga standar hanya untuk item tanpa HPP.
 - [Diubah 17 Des] Tier VIP/Regular customer: nilai QL yang lewat konsultan dihitung untuk KONSULTAN saja. Kartu end-user tetap menampilkan total nilainya, tetapi tier end-user hanya dari pembelian langsung + jumlah uji + lama langganan (alasan diberi "· proyek via konsultan").
-- [Diubah 17 Des] Syarat VIP diganti: akumulasi DPP Won LANGSUNG >= Rp 100 Jt (VIP_NOMINAL) DAN sudah >= 12 bulan jadi customer (VIP_MIN_BULAN, dihitung dari Won pertama: Date_Won atau QL Won paling awal). Jalur lama (7x uji & 35 Jt, proyek 300 Jt) dihapus.
+- [Diubah 17 Des] Syarat VIP: akumulasi DPP Won LANGSUNG >= Rp 100 Jt (VIP_NOMINAL), ATAU sudah >= 12 bulan jadi customer (VIP_MIN_BULAN, sejak Won pertama) dengan uji berulang (>= 2 QL Won langsung atau >= 2 layanan). Tier dihitung di app baru saja, CRM lama tidak perlu diubah. Jalur lama (7x uji & 35 Jt, proyek 300 Jt) dihapus.
 - Approval dipicu oleh dua hal: margin < 40% (bila HPP ada) ATAU harga di bawah harga standar (potongan ≤ 10% dari harga standar → SPV/Manajer Sales; > 10% → Direktur; angka bisa diubah di Pengaturan). Potongan setelah terkirim = revisi + approval.
 - MANAGER_TEKNIS: mengisi HPP + data teknis master (metode, pelaksana, lab subkon); TIDAK melihat/mengisi harga jual, harga standar, nilai penawaran, margin.
 - Tender: jenis penawaran "Tender" (nomor, batas waktu → agenda, hasil) + ekspor Excel. Tidak ada generator format panitia.
