@@ -1,5 +1,5 @@
 /* Service worker: aset statis cache-dulu + segarkan di latar. API GAS TIDAK PERNAH di-cache. */
-var VERSI = 'ekl-4.0.0-f4k';
+var VERSI = 'ekl-4.0.0-f4l';
 var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f4h', 'js/config.js?v=4.0.0-f4h', 'js/inti.js?v=4.0.0-f4h', 'js/hal-home.js?v=4.0.0-f4h', 'js/hal-aktivitas.js?v=4.0.0-f4h',
   'js/hal-leads.js?v=4.0.0-f4h', 'js/hal-ql.js?v=4.0.0-f4h', 'js/hitung-rab.js?v=4.0.0-f4h', 'js/dok-penawaran.js?v=4.0.0-f4h', 'js/hal-penawaran.js?v=4.0.0-f4h', 'js/hal-biaya.js?v=4.0.0-f4h', 'js/excel.js?v=4.0.0-f4h', 'js/hal-master.js?v=4.0.0-f4h', 'js/hal-customers.js?v=4.0.0-f4h', 'js/hal-tracking.js?v=4.0.0-f4h', 'js/grafik.js?v=4.0.0-f4h', 'js/hal-laporan.js?v=4.0.0-f4h', 'js/hal-margin.js?v=4.0.0-f4h', 'js/hal-evaluasi.js?v=4.0.0-f4h', 'js/hal-admin.js?v=4.0.0-f4h', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
   'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2'];

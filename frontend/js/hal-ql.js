@@ -44,6 +44,14 @@ function pratinjauPpn(m) {
   var dpp = angka($('[name=dpp]', m.el).value), stv = $('[name=statusPpn]', m.el).value, tot = totalPpn(dpp, stv);
   el.innerHTML = 'DPP ' + rp(dpp) + (tot !== dpp ? ' + PPN 11% ' + rp(tot - dpp) : '') + '<br>Nilai total: <b>' + rp(tot) + '</b>';
 }
+/* Tautan singkat berkas QL langsung di baris daftar (PDF penawaran, PO, SPK, QL tanpa nominal). */
+var LABEL_CHIP = { DOC_QL: 'PDF', DOC_PO: 'PO', DOC_SPK: 'SPK', DOC_SCOPE: 'Tanpa nominal' };
+function chipDok(q) {
+  var h = SLOT_DOK.filter(function (s) { return q[s[1]]; }).map(function (s) {
+    return '<a class="chip-dok" target="_blank" rel="noopener" href="' + esc(q[s[1]]) + '" title="' + esc(s[2]) + '">' + ikon('tautan') + ' ' + LABEL_CHIP[s[0]] + '</a>';
+  }).join('');
+  return h ? '<div class="baris-chip">' + h + '</div>' : '';
+}
 function linkDok(url, label) { return url ? '<a class="btn kecil" target="_blank" rel="noopener" href="' + esc(url) + '">' + ikon('tautan') + ' ' + esc(label) + '</a>' : ''; }
 function petaKunciQL() { var o = {}; (Data.c[Data.kunci('dok.kunciList', {})] || { d: [] }).d.forEach(function (e) { o[e.reqKey] = e; }); return o; }
 
@@ -347,7 +355,7 @@ Router.daftar('ql', {
         if (Sesi.hak('hapusQL')) a.push('<button class="btn kecil merah" data-aksi="hapus" data-id="' + q.id + '">' + ikon('hapus') + '</button>');
         return '<tr class="klik ' + (h !== null ? (h < 0 ? 'telat' : h === 0 ? 'hari-ini' : '') : '') + '" data-aksi="buka" data-id="' + q.id + '">' +
           '<td><div class="mono tebal">' + esc(q.nomor) + '</div><div class="sub">' + tglId(q.tanggal) + (q.rabId ? ' <span class="lencana biru">' + (q.rabTipe === 'Tender' ? 'Tender' : 'RAB') + '</span>' : '') +
-          (q.rabId && q.status === 'Draft' && q.aprTier ? ' ' + lencanaApr(q) : '') + '</div></td>' +
+          (q.rabId && q.status === 'Draft' && q.aprTier ? ' ' + lencanaApr(q) : '') + '</div>' + chipDok(q) + '</td>' +
           '<td><div class="judul">' + esc(q.company) + '</div><div class="sub">' + esc([q.konsultan ? 'via ' + q.konsultan : '', q.lokasi].filter(Boolean).join(' · ')) + '</div></td>' +
           '<td data-l="Kategori"><span class="lencana">' + esc(q.kategori) + '</span></td>' +
           (sensor ? '' : '<td data-l="Nilai"><div class="tebal">' + (q.total ? rp(q.total) : '-') + '</div><div class="sub">' + (q.status === 'Won' ? 'Buku ' + namaBulanBuku(q.bulanBuku) : esc(q.statusPpn || '')) + '</div></td>') +

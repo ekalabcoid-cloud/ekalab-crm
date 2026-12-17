@@ -369,3 +369,9 @@ tr.redup-baris td { opacity: .6; }
 select.in.sel-grid { width: auto; } .grid-master tr.diubah td { background: var(--kuning-muda, #fff8e6); } .grid-master tr.baris-baru td { background: var(--hijau-muda, #ecfdf5); }
 .grid-master td:not(:has(.sel-grid)) { white-space: nowrap; } .grid-master .sel-grid[data-c^="Nama"], .grid-master .sel-grid[data-c="Metode_Analisis"] { min-width: 220px; }
 .bilah-simpan[hidden] { display: none; }
+
+/* Tautan berkas QL di baris daftar */
+.baris-chip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chip-dok { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--garis); color: var(--biru); background: var(--kartu); text-decoration: none; white-space: nowrap; }
+.chip-dok:hover { background: var(--biru-muda); }
+.chip-dok svg { width: 12px; height: 12px; }
