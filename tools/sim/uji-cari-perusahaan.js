@@ -46,7 +46,7 @@ uji('titik dan urutan kata diabaikan', 'sari', 'PT. Nusantara Semen', ['PT Konsu
 uji('kontak tambahan (nama)', 'sari', 'rahmat', ['PT Konsultan Hijau'], []);
 uji('nomor HP dengan format berbeda', 'sari', '+62 813 7777', ['PT Konsultan Hijau'], []);
 uji('HP kontak kedua', 'budi', '081299990000', ['PT Baja Timur'], []);
-uji('cari konsultan menampilkan kliennya', 'dina', 'konsultan hijau', ['PT Konsultan Hijau', 'PT Semen Nusantara', 'PT Baja Timur'], []);
+uji('cari konsultan menampilkan kliennya, termasuk yang belum punya kartu', 'dina', 'konsultan hijau', ['PT Konsultan Hijau', 'PT Semen Nusantara', 'PT Baja Timur'], ['PT Gula Manis', 'PT Kopi Data Lama']);
 uji('QL yang sudah digantikan tidak ikut', 'sari', 'revisi lama', [], []);
 uji('huruf tunggal tidak mencocokkan semua', 'dina', 'pt z', [], []);
 
