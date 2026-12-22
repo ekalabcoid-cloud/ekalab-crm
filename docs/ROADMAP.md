@@ -35,6 +35,11 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - Superadmin punya alat untuk menggabungkan data ganda.
 - Halaman 360 per perusahaan dalam satu linimasa: kontak PIC, konsultan, follow-up, penawaran, layanan aktif, job, status bayar.
 - Master konsultan: kontak, daftar klien yang dibawa, omzet.
+- [22 Des, f4o] Langkah awal tanpa mengubah arsitektur (master ber-ID belum dikerjakan):
+  - Lead dan Customer sama-sama menyimpan alamat lokasi, alamat penagihan, NPWP, dan kontak tak terbatas dengan jabatan. Data Lead mengisi yang kosong di kartu Customer bernama sama saat Won.
+  - FINANCE mendapat menu Customers, hanya untuk melengkapi data perusahaan (bukan nama, tipe, konsultan, PIC, layanan).
+  - Form mengirim isi awalnya (`awal`); server hanya menulis isian yang diubah, jadi marketing dan finance tidak saling menimpa.
+  - Kolom `Diisi_Di_V4` mencatat isian perusahaan yang diubah di v4. Sinkron CRM lama melewati kolom itu; kolom lain tetap mengikuti CRM lama.
 
 ## Fase 6 — Layanan berkala & agenda
 - Kontrak berkala: siklus dan tanggal jatuh tempo berikutnya dihitung otomatis dari katalog layanan.
@@ -45,9 +50,11 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [22 Des, f4n] Pencarian Customers mencakup semua nama di penawaran (induk, konsultan, end-user) dan layanan. Nama yang belum punya kartu tampil di tabel terpisah, tidak menambah hitungan customer/tier. Lingkupnya sama dengan daftar penawaran per peran; FINANCE & ADMIN_SUPPORT hanya melihat nama dari QL Won.
 - [17 Des, f4i] Port v3.8.0 CRM lama: Tahap 5 Finance untuk QL multi-perusahaan/multi-cerobong cukup diisi 1x. Centang "terapkan ke semua pekerjaan dalam QL" menyalin status bayar, nomor invoice, termin, jatuh tempo, catatan & file invoice ke semua job ber-QL sama; Tahap 1–4 tetap per site. Default dicentang bila PT/cerobong berbeda; batch kontrak berkala (PT & cerobong sama) default tidak dicentang.
 - Nama pemilik data milik sales lain hanya terlihat oleh manajemen (SUPERADMIN, ADMIN, DIREKTUR, MANAGER_SALES, ADMIN_SUPPORT). Sales melihat "sales lain".
 - Selama masa uji, tim tetap input di CRM lama. Sinkron delta berjalan satu arah (lama → baru) sampai cutover.
 - Saat cutover:
   - FOLDER_QL_ID dan FOLDER_OPS_ID diarahkan ke folder produksi
   - kunci AI diisi ulang lewat Superadmin
+- [22 Des, f4m] Menu Capaian Sales: omzet PO Won (DPP) per bulan buku. Sales melihat dirinya, SPV/Kepala Cabang melihat cabangnya, Manajer Sales ke atas melihat semua. Target opsional, diisi Manajer Sales ke atas, disimpan di Pengaturan (`TARGET_SALES_<tahun>`); tanpa target, batang membandingkan omzet antar sales.

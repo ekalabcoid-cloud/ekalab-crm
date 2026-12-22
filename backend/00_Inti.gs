@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f4i';
+var APP_VERSION = '4.0.0-f4p';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -91,7 +91,7 @@ function jalankan_(req) {
 }
 
 /** Data halaman awal per menu (dipakai '@awal' di _sesudah login: user operasional langsung mendapat data Tracking). */
-var MUAT_HALAMAN = { home: [['home.data', {}]], tracking: [['tracking.list', {}], ['dok.kunciList', {}]], ql: [['ql.list', {}], ['dok.kunciList', {}]], rab: [['ql.list', {}], ['dok.kunciList', {}]] };
+var MUAT_HALAMAN = { home: [['home.data', {}], ['capaian.data', {}]], tracking: [['tracking.list', {}], ['dok.kunciList', {}]], ql: [['ql.list', {}], ['dok.kunciList', {}]], rab: [['ql.list', {}], ['dok.kunciList', {}]] };
 function bacaSesudah_(daftar, res, tokenAwal) {
   var token = res.tokenBaru || (res.data && res.data.token) || tokenAwal, luas = [];
   (daftar || []).forEach(function (c) {

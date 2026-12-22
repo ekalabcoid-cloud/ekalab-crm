@@ -180,6 +180,8 @@ table.tb { width: 100%; border-collapse: separate; border-spacing: 0; }
 .pratinjau { background: var(--biru-muda); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
 .pratinjau b { font-size: 17px; }
 .slot { border: 1px dashed var(--garis); border-radius: 12px; padding: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.kontak-pt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 6px; }
+@media (max-width: 640px) { .kontak-pt { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kontak-pt .btn { grid-column: 1 / -1; } }
 .slot.terkunci { border-style: solid; background: var(--kartu2); }
 .riwayat { white-space: pre-wrap; font-size: 12.5px; background: var(--kartu2); border-radius: 10px; padding: 12px; max-height: 260px; overflow: auto; color: var(--redup); }
 
@@ -375,3 +377,24 @@ select.in.sel-grid { width: auto; } .grid-master tr.diubah td { background: var(
 .chip-dok { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--garis); color: var(--biru); background: var(--kartu); text-decoration: none; white-space: nowrap; }
 .chip-dok:hover { background: var(--biru-muda); }
 .chip-dok svg { width: 12px; height: 12px; }
+
+/* Capaian Sales */
+.cap-meter { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--s1) 16%, var(--kartu)); overflow: hidden; } .cap-meter i { display: block; height: 100%; background: var(--s1); border-radius: 0 5px 5px 0; transition: width .4s ease; }
+.cap-meter.penuh i { background: var(--hijau); }
+.cap-judul { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--garis); }
+.cap-daftar { overflow: hidden; }
+.cap-baris { display: grid; grid-template-columns: 38px minmax(0, 200px) minmax(0, 1fr) 170px 18px; gap: 14px; align-items: center; width: 100%; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--garis); background: none; text-align: left; cursor: pointer; }
+.cap-baris:last-child { border-bottom: 0; } .cap-baris:hover { background: var(--kartu2); } .cap-baris:focus-visible { outline: 2px solid var(--biru); outline-offset: -2px; }
+.cap-baris b, .cap-baris small { display: block; } .cap-baris small { color: var(--redup); font-size: 12px; margin-top: 3px; }
+.cap-nama { min-width: 0; } .cap-nama b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-angka { text-align: right; font-variant-numeric: tabular-nums; } .cap-baris > svg { color: var(--redup2); }
+.cap-home { display: flex; gap: 14px; align-items: center; padding: 14px 18px; margin-top: 16px; color: inherit; } .cap-home:hover { border-color: var(--biru); } .cap-home > .isi-penuh { min-width: 0; } .cap-home > svg { color: var(--redup2); }
+.cap-home-ik { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--biru-muda); color: var(--biru); flex: none; }
+.cap-home-nilai { margin: 2px 0 6px; } .cap-home-nilai b { font-size: 20px; } .cap-home .cap-meter { margin-bottom: 6px; }
+.cap-target { padding: 10px 0; border-bottom: 1px solid var(--garis); } .cap-target-b { display: flex; gap: 10px; align-items: center; } .cap-target-b .in { width: 190px; text-align: right; }
+.cap-bulan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; } .cap-bulan .in { text-align: right; }
+@media (max-width: 760px) {
+  .cap-baris { grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 14px; } .cap-baris > svg { display: none; } .cap-tengah { grid-column: 1 / -1; grid-row: 2; }
+  .cap-target-b { flex-wrap: wrap; } .cap-target-b > .isi-penuh { flex: 1 0 100%; } .cap-target-b .in { flex: 1; width: auto; } .cap-bulan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) { .cap-kisi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .cap-kisi .stat { padding: 12px 14px; } .cap-kisi .stat .nilai { font-size: 19px; } }

@@ -4,15 +4,12 @@ var STATUS_LEAD = [['New Lead', '🔵 New Lead'], ['Follow Up', '🟡 Follow Up'
 
 var LeadAksi = {
   form: function (l) {
-    l = l || {}; var baru = !l.id;
+    l = l || {}; var baru = !l.id, lengkap = Sesi.hak('dataPT'), ambil;   // backend lama belum mengenal alamat & NPWP di Lead
     var sumber = SUMBER_LEAD.indexOf(l.sumber) > -1 || !l.sumber ? SUMBER_LEAD : SUMBER_LEAD.concat([l.sumber]);
     var m = UI.modal({ judul: baru ? 'Tambah Prospek (Lead)' : 'Follow Up / Edit Lead', sub: baru ? '' : l.sales, lebar: true, isi: '<div class="form">' +
       UI.bidang('Nama perusahaan', UI.input('company', l.company, { ph: 'PT ... (tulis [via Konsultan] bila lewat konsultan)' }), { penuh: true, wajib: true, bantu: 'Boleh dikosongkan bila hanya punya nomor HP.' }) +
-      UI.bidang('Industri', UI.input('industri', l.industri)) + UI.bidang('Kota', UI.input('kota', l.kota)) +
-      '<fieldset><legend>Contact person utama</legend>' + UI.bidang('Nama', UI.input('cp1', l.cp1)) + UI.bidang('Jabatan', UI.input('jabatan1', l.jabatan1)) +
-      UI.bidang('No. HP / WA', UI.input('hp1', l.hp1, { tipe: 'tel', ph: '08...' })) + UI.bidang('Email', UI.input('email1', l.email1, { tipe: 'email' })) + '</fieldset>' +
-      '<fieldset><legend>Contact person kedua (opsional)</legend>' + UI.bidang('Nama', UI.input('cp2', l.cp2)) + UI.bidang('Jabatan', UI.input('jabatan2', l.jabatan2)) +
-      UI.bidang('No. HP / WA', UI.input('hp2', l.hp2, { tipe: 'tel' })) + UI.bidang('Email', UI.input('email2', l.email2, { tipe: 'email' })) + '</fieldset>' +
+      UI.bidang('Industri', UI.input('industri', l.industri)) + (lengkap ? DataPT.alamatHtml(l) : UI.bidang('Kota', UI.input('kota', l.kota))) +
+      DataPT.kontakHtml(l) + (lengkap ? DataPT.tambahanHtml() : '') +
       UI.bidang('Sumber', UI.pilih('sumber', sumber, l.sumber, '-- Pilih sumber --')) + UI.bidang('Status', UI.pilih('status', STATUS_LEAD, l.status || 'New Lead')) +
       UI.bidang('Kebutuhan / layanan', UI.input('kebutuhan', l.kebutuhan, { ph: 'Monling, CEMS, IPAL, ...' })) +
       UI.bidang('Tindak lanjut berikutnya', UI.input('nextAction', l.nextAction || tambahHari(3), { tipe: 'date' })) +
@@ -20,12 +17,13 @@ var LeadAksi = {
       (l.catatan ? UI.bidang('Riwayat catatan', '<div class="riwayat">' + esc(l.catatan) + '</div>', { penuh: true }) : '') + '</div>',
       tombol: [{ label: 'Batal' }].concat(!baru ? [{ label: ikon('file') + ' Buat Penawaran', kelas: 'lembut', aksi: function (m) { m.tutup(); buatPenawaran({ company: l.company, leadId: l.id }); } }] : [])
         .concat([{ label: baru ? 'Simpan' : 'Simpan follow-up', kelas: 'utama', aksi: function (m, b) {
-          var d = UI.dataForm(m.el); if (!baru) d.id = l.id;
+          var d = lengkap ? ambil() : UI.dataForm(m.el); if (!baru) d.id = l.id;
           if (!d.company && !d.hp1) return UI.tandaiSalah(m.el, { company: 'Isi nama perusahaan atau nomor HP.' });
           var jalan = function () { simpanLalu('lead.simpan', d, b, { modal: m }).catch(function () { }); };
           if (d.status === 'Won' && l.status !== 'Won') UI.konfirmasi('Tandai Won? Prospek ini otomatis dibuatkan kartu Customer.', { label: 'Ya, Won' }).then(function (y) { if (y) jalan(); });
           else jalan();
         } }]) });
+    if (lengkap) ambil = DataPT.pasang(m, l);
     m.el.querySelector('[name=status]').addEventListener('change', function () { if (this.value === 'Won' || this.value === 'Lost') m.el.querySelector('[name=nextAction]').value = ''; });
   },
   hapus: function (l, btn) {

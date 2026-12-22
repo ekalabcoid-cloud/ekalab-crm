@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f4l';
+var VERSI_APP = '4.0.0-f4p';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -36,6 +36,7 @@ var IKON = {
   briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
@@ -77,7 +78,7 @@ var Muat = {
 // ============================================================ klien API (POST text/plain → tanpa preflight)
 var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data ownership.list admin.data eval.data ql.saran');
+aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data capaian.data capaian.rinci ownership.list admin.data eval.data ql.saran');
 /* Aksi AI: tidak mengubah data (cache tidak perlu dibuang) tetapi juga TIDAK diulang otomatis (mahal & lambat). */
 var NETRAL = { 'exec.scqa': 1, 'eval.ai': 1, 'admin.aiUji': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
