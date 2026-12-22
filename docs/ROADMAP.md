@@ -45,6 +45,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [22 Des, f4n] Pencarian Customers mencakup semua nama di penawaran (induk, konsultan, end-user) dan layanan. Nama yang belum punya kartu tampil di tabel terpisah, tidak menambah hitungan customer/tier. Lingkupnya sama dengan daftar penawaran per peran; FINANCE & ADMIN_SUPPORT hanya melihat nama dari QL Won.
 - [17 Des, f4i] Port v3.8.0 CRM lama: Tahap 5 Finance untuk QL multi-perusahaan/multi-cerobong cukup diisi 1x. Centang "terapkan ke semua pekerjaan dalam QL" menyalin status bayar, nomor invoice, termin, jatuh tempo, catatan & file invoice ke semua job ber-QL sama; Tahap 1–4 tetap per site. Default dicentang bila PT/cerobong berbeda; batch kontrak berkala (PT & cerobong sama) default tidak dicentang.
 - Nama pemilik data milik sales lain hanya terlihat oleh manajemen (SUPERADMIN, ADMIN, DIREKTUR, MANAGER_SALES, ADMIN_SUPPORT). Sales melihat "sales lain".
 - Selama masa uji, tim tetap input di CRM lama. Sinkron delta berjalan satu arah (lama → baru) sampai cutover.

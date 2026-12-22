@@ -10,6 +10,57 @@ function objLayanan_(r) {
     konsultan: r.Nama_Konsultan, nomorQl: r.Nomor_QL_Asal };
 }
 
+/**
+ * Semua nama yang tercatat pada satu QL: induk (Kepada), konsultan, dan end-user per lokasi.
+ * Sumber end-user: Sub_Companies_Json; bila kosong (data lama) dari teks "1. PT A (S-01) - Layanan; 2. ...".
+ */
+function namaDalamQL_(q) {
+  var pm = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan), sub = [], eu = [];
+  try { sub = JSON.parse(teks_(q.Sub_Companies_Json) || '[]') || []; } catch (e) { sub = []; }
+  if (!Array.isArray(sub) || !sub.length) sub = teks_(q.Rincian_Lokasi_Perusahaan).split(/[;\r\n]+/).map(function (x) { return { company: x.split(' - ')[0] }; });
+  sub.forEach(function (s) { var p = uraiPerusahaan_(s && s.company, s && s.konsultan); if (p.company) eu.push({ n: p.company, k: p.konsultan || pm.konsultan }); });
+  return { induk: pm.company, konsultan: pm.konsultan, endUser: eu };
+}
+/** Lingkup baris QL: sama dengan ql.list (Kode_Cabang + Sales_Name). Peran tanpa menu QL hanya melihat yang sudah Won. */
+function bolehLihatQLCust_(u, lk, q) {
+  if (!punyaPeran_(u, PERAN_QL) && !/^(won|jadwal kontrak)$/i.test(teks_(q.Status_QL))) return false;
+  if (lk === 'global') return true;
+  if (teks_(q.Sales_Name).toUpperCase() === teks_(u.nama).toUpperCase()) return true;
+  return lk === 'cabang' && teks_(q.Kode_Cabang || 'PST').toUpperCase() === kodeCabang_(u.cabang);
+}
+/**
+ * Agar setiap perusahaan bisa dicari walau masuk lewat konsultan / pihak ketiga:
+ *   - kartu.terkait = [{ n, ql }]  nama lain yang satu QL dengan kartu ini (konsultan <-> end-user)
+ *   - hasil         = [{ n, kons, ql, st, sales }]  nama di QL yang tidak punya kartu di daftar user ini
+ * kartu: peta nama (huruf kecil) -> objek customer.
+ */
+function tautkanPihakQL_(u, lk, kartu) {
+  var lain = {}, urut = [], sudah = {};
+  var kait = function (a, b, ql) {
+    var ka = a.toLowerCase(), kb = b.toLowerCase(), c = kartu[ka]; if (!c || ka === kb) return;
+    var ada = sudah[ka + '|' + kb]; if (ada) { ada.ql = ql; return; }
+    (c.terkait = c.terkait || []).push(sudah[ka + '|' + kb] = { n: b, ql: ql });
+  };
+  DB.all('Quotations').forEach(function (q) {
+    if (!q.QL_ID || teks_(q.Status_QL) === 'Digantikan' || !bolehLihatQLCust_(u, lk, q)) return;
+    var x = namaDalamQL_(q), ql = teks_(q.Nomor_QL);
+    var tanpaKartu = function (n, kons) {
+      var k = n.toLowerCase(); if (kartu[k]) return;
+      if (!lain[k]) { lain[k] = { n: n, kons: '' }; urut.push(k); }
+      if (kons && kons.toLowerCase() !== k) lain[k].kons = kons;
+      lain[k].ql = ql; lain[k].st = teks_(q.Status_QL); lain[k].sales = teks_(q.Sales_Name);   // QL terbaru menang
+    };
+    if (x.induk) tanpaKartu(x.induk, x.konsultan);
+    if (x.konsultan) tanpaKartu(x.konsultan, '');
+    if (x.induk && x.konsultan) { kait(x.induk, x.konsultan, ql); kait(x.konsultan, x.induk, ql); }
+    x.endUser.forEach(function (e) {
+      tanpaKartu(e.n, e.k || x.induk);
+      [x.induk, e.k].forEach(function (h) { if (h) { kait(h, e.n, ql); kait(e.n, h, ql); } });
+    });
+  });
+  return urut.map(function (k) { return lain[k]; }).reverse();
+}
+
 aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN_SUPPORT']), fn: function (ctx) {
   var u = ctx.user, lk = lingkup_(u, ['FINANCE']);
   // VIP (aturan bos ekalab, 17 Des 2026): akumulasi DPP Won langsung >= VIP_NOMINAL, ATAU sudah >= VIP_MIN_BULAN
@@ -104,6 +155,7 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
   var klienKons = {};
   hasil.forEach(function (c) { var kn = String(c.konsultan || '').toLowerCase(); if (kn && kn !== c.company.toLowerCase()) (klienKons[kn] = klienKons[kn] || {})[c.company] = 1; });
   hasil.forEach(function (c) { if (/konsultan/i.test(c.tipe) && klienKons[c.company.toLowerCase()]) c.relasi = Object.keys(klienKons[c.company.toLowerCase()]).join('; '); });
+  var lain = tautkanPihakQL_(u, lk, peta);
   hasil.reverse();
   var ring = { total: hasil.length, vip: 0, reg: 0, baru: 0, vipWon: 0, regWon: 0, baruWon: 0, repeat: 0 };
   hasil.forEach(function (c) {
@@ -111,7 +163,7 @@ aksi('customer.list', { cache: true, roles: PERAN_CUST.concat(['FINANCE', 'ADMIN
     if (c.layanan.length >= 2) ring.repeat++;
   });
   ring.retensi = ring.total ? Math.round(ring.repeat / ring.total * 100) : 0;
-  return { data: hasil, ringkas: ring, alarmHari: +pengaturan_('ALARM_CUSTOMER_DAYS', '15'), cfg: cfg };
+  return { data: hasil, lain: lain, ringkas: ring, alarmHari: +pengaturan_('ALARM_CUSTOMER_DAYS', '15'), cfg: cfg };
 } });
 
 function gabungKontak_(a, b) {

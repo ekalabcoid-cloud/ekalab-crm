@@ -5,6 +5,35 @@ function kodeSiklusDariLabel(l) { l = String(l || '').toLowerCase(); if (/integr
 function tambahBulanIso(iso, n) { var d = tglObj(iso) || new Date(); return n ? isoHari(new Date(d.getFullYear(), d.getMonth() + n, d.getDate())) : ''; }
 function lencanaTier(c) { return '<span class="lencana ' + (c.tier === 'VIP' ? 'kuning' : c.tier === 'REGULAR' ? 'biru' : 'hijau') + '">' + (c.tier === 'VIP' ? ikon('bintang') + ' VIP' : c.tier === 'REGULAR' ? 'Regular' : 'New') + '</span>'; }
 
+/* Pencarian Customers: nama PT, konsultan, end-user di layanan & penawaran, semua kontak. Tanda baca dan awalan PT/CV diabaikan. */
+var CariCust = {
+  norm: function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); },
+  kueri: function (t) {
+    var n = this.norm(t), kata = n.split(' ').filter(function (w) { return w && !/^(pt|cv|ud|tbk)$/.test(w); });
+    return { n: n, kata: kata, hp: /[a-z]/i.test(t) ? '' : String(t || '').replace(/\D/g, '').replace(/^(62|0)/, '') };
+  },
+  /* cocok bila frasa ada di teks, atau semua kata menjadi awal kata dalam teks yang sama (urutan bebas) */
+  teks: function (q, t) {
+    if (!q.n) return true; t = ' ' + this.norm(t);
+    return t.indexOf(q.n) > -1 || (q.kata.some(function (w) { return w.length > 1; }) && q.kata.every(function (w) { return t.indexOf(' ' + w) > -1; }));
+  },
+  adaCocok: function (q, daftar) { var me = this; return daftar.some(function (t) { return t && me.teks(q, t); }); },
+  /* 0 = tidak cocok, 3 = nama PT, 2 = data lain di kartu, 1 = lewat perusahaan terkait (c._lewat berisi namanya) */
+  nilai: function (q, c) {
+    var me = this; c._lewat = '';
+    if (!q.n || me.teks(q, c.company)) return 3;
+    var kontak = (c.kontakTambahan || []), lay = c.layanan || [];
+    if (me.adaCocok(q, [c.konsultan, c.kota, c.industri, c.sales, c.relasi, c.cp1, c.cp2, c.email1, c.email2, c.cpKonsultan, c.emailKonsultan]
+      .concat(kontak.map(function (k) { return k.nama; }), kontak.map(function (k) { return k.email; })))) return 2;
+    if (q.hp.length >= 4 && [c.hp1, c.hp2, c.hpKonsultan].concat(kontak.map(function (k) { return k.hp; })).some(function (h) { return String(h || '').replace(/\D/g, '').indexOf(q.hp) > -1; })) return 2;
+    if (me.adaCocok(q, [].concat.apply([], lay.map(function (l) { return [l.cerobong, l.nomorQl]; })))) return 2;
+    var nama = lay.map(function (l) { return l.perusahaan; }).concat(lay.map(function (l) { return l.konsultan; }), (c.terkait || []).map(function (t) { return t.n; }))
+      .filter(function (n) { return n && me.teks(q, n); })[0];
+    if (nama) { c._lewat = nama; return 1; }
+    return 0;
+  }
+};
+
 var CustAksi = {
   detail: function (c) {
     var sensor = Sesi.hak('sensorHarga');
@@ -14,7 +43,7 @@ var CustAksi = {
     var m = UI.modal({ judul: c.company, sub: c.tipe, lebar: true, isi:
       '<div class="baris" style="margin-bottom:12px">' + lencanaTier(c) + '<span class="redup kecil">' + esc(c.alasanTier || '') + '</span>' + (sensor ? '' : '<span class="lencana">Total Won ' + rpRingkas(c.totalWon) + ' · ' + (c.jumlahQLWon || 0) + ' QL</span>') + '</div>' +
       '<div class="kisi kisi-2"><div><label class="kecil redup tebal">Profil</label><table class="tb"><tbody>' +
-      [['Industri', c.industri], ['Kota', c.kota], ['Alamat site', c.alamatSite], ['Alamat penagihan', c.alamatTagih], ['NPWP', c.npwp], ['Konsultan', c.konsultan], ['Relasi / cerobong', c.relasi], ['PIC Sales', (c.sales || '-') + ' · ' + (c.cabang || '')], ['Customer sejak', tglId(c.dateWon) + (c.tenor ? ' (' + c.tenor + ')' : '')]]
+      [['Industri', c.industri], ['Kota', c.kota], ['Alamat site', c.alamatSite], ['Alamat penagihan', c.alamatTagih], ['NPWP', c.npwp], ['Konsultan', c.konsultan], ['Relasi / cerobong', c.relasi], ['Terkait di penawaran', (c.terkait || []).map(function (t) { return t.n + (t.ql ? ' (' + t.ql + ')' : ''); }).join('; ')], ['PIC Sales', (c.sales || '-') + ' · ' + (c.cabang || '')], ['Customer sejak', tglId(c.dateWon) + (c.tenor ? ' (' + c.tenor + ')' : '')]]
         .filter(function (r) { return r[1]; }).map(function (r) { return '<tr><td class="redup" style="width:130px">' + r[0] + '</td><td>' + (r[0] === 'Customer sejak' ? r[1] : esc(r[1])) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '<div><label class="kecil redup tebal">Kontak (' + kontak.length + ')</label>' + (kontak.length ? kontak.map(function (k) {
         var wa = waLink(k[2]);
@@ -117,31 +146,36 @@ Router.daftar('customers', {
     var s = st('customers', { cari: '', tier: 'ALL', sales: 'ALL', urut: 'jadwal' }), sensor = Sesi.hak('sensorHarga');
     return Q('customer.list', {}).then(function (res) {
       if (ctx.basi()) return;
-      var data = res.data || [], r = res.ringkas || {}, alarm = res.alarmHari || 15;
+      var data = res.data || [], r = res.ringkas || {}, alarm = res.alarmHari || 15, q = CariCust.kueri(s.cari), skor = {};
       var saring = data.filter(function (c) {
         if (s.sales !== 'ALL' && String(c.sales).toLowerCase() !== s.sales.toLowerCase()) return false;
         if (s.tier === 'ALARM') { if (!c._next) hitungNext(c); if (c._h === null || c._h > alarm) return false; }
         else if (s.tier !== 'ALL' && c.tier !== s.tier) return false;
-        return cocokCari(c, s.cari, ['company', 'konsultan', 'kota', 'cp1', 'hp1', 'industri', 'sales', 'relasi']);
+        return (skor[c.id] = CariCust.nilai(q, c)) > 0;
       });
       saring.forEach(function (c) { if (c._next === undefined) hitungNext(c); });
       if (s.urut === 'jadwal') saring.sort(function (a, b) { if (a._h === null) return 1; if (b._h === null) return -1; return a._h - b._h; });
       else if (s.urut === 'nilai') saring.sort(function (a, b) { return (b.totalWon || 0) - (a.totalWon || 0); });
       else if (s.urut === 'nama') saring.sort(function (a, b) { return a.company.localeCompare(b.company); });
+      if (q.n) saring = [3, 2, 1].reduce(function (h, n) { return h.concat(saring.filter(function (c) { return skor[c.id] === n; })); }, []);   // nama PT yang dicari selalu di atas
+      var lain = q.n.length < 2 || s.tier !== 'ALL' ? [] : (res.lain || []).filter(function (x) {
+        return (s.sales === 'ALL' || String(x.sales).toLowerCase() === s.sales.toLowerCase()) && CariCust.adaCocok(q, [x.n, x.kons, x.ql]);
+      });
       var nAlarm = data.filter(function (c) { if (c._next === undefined) hitungNext(c); return c._h !== null && c._h <= alarm; }).length;
       var html = '<div class="kisi kisi-4" style="margin-bottom:16px">' +
         '<div class="kartu stat warna g3"><div class="lbl">VIP</div><div class="nilai">' + (r.vip || 0) + '</div>' + (sensor ? '' : '<div class="kecil">' + rpRingkas(r.vipWon) + '</div>') + '</div>' +
         '<div class="kartu stat warna g2"><div class="lbl">Regular</div><div class="nilai">' + (r.reg || 0) + '</div>' + (sensor ? '' : '<div class="kecil">' + rpRingkas(r.regWon) + '</div>') + '</div>' +
         '<div class="kartu stat warna g1"><div class="lbl">New</div><div class="nilai">' + (r.baru || 0) + '</div>' + (sensor ? '' : '<div class="kecil">' + rpRingkas(r.baruWon) + '</div>') + '</div>' +
         '<div class="kartu stat warna g4"><div class="lbl">Retensi (repeat order)</div><div class="nilai">' + (r.retensi || 0) + '%</div><div class="kecil">' + (r.repeat || 0) + ' dari ' + (r.total || 0) + ' customer</div></div></div>';
-      html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari perusahaan, konsultan, kontak, kota..." value="' + esc(s.cari) + '"></div>' +
+      html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari perusahaan, end-user, konsultan, kontak, kota..." value="' + esc(s.cari) + '"></div>' +
         '<select class="in ringkas" data-f="urut">' + UI.pilihan([['jadwal', 'Urut: jadwal uji terdekat'], ['nilai', 'Urut: nilai won terbesar'], ['nama', 'Urut: nama A–Z']], s.urut) + '</select>' + filterSalesHtml(s.sales) +
         '<button class="btn utama" data-aksi="baru">' + ikon('plus') + ' Tambah Customer</button></div>' +
         '<div style="margin-bottom:12px">' + pilPil([['ALL', 'Semua', data.length], ['ALARM', '⏰ Jatuh tempo ≤ ' + alarm + ' hari', nAlarm], ['VIP', 'VIP', r.vip], ['REGULAR', 'Regular', r.reg], ['NEW', 'New', r.baru]], s.tier, 'tier') + '</div>';
       html += UI.tabelBertahap(ctx, 'utama', saring, function (c) {
         var wa = waLink(c.hp1), aktif = (c.layanan || []).filter(function (l) { return !/terbarui|nonaktif/i.test(l.status); }).length;
         return '<tr class="klik ' + (c._h !== null && c._h <= alarm ? (c._h < 0 ? 'telat' : 'hari-ini') : '') + '" data-aksi="buka" data-id="' + esc(c.id) + '">' +
-          '<td><div class="judul">' + esc(c.company) + '</div><div class="sub">' + esc([c.tipe, c.konsultan && !/konsultan \//i.test(c.tipe) ? 'via ' + c.konsultan : '', c.kota].filter(Boolean).join(' · ')) + '</div></td>' +
+          '<td><div class="judul">' + esc(c.company) + '</div><div class="sub">' + esc([c.tipe, c.konsultan && !/konsultan \//i.test(c.tipe) ? 'via ' + c.konsultan : '', c.kota].filter(Boolean).join(' · ')) + '</div>' +
+          (c._lewat ? '<div class="sub">' + ikon('tautan') + ' Terkait: <b>' + esc(c._lewat) + '</b></div>' : '') + '</td>' +
           '<td data-l="Tier">' + lencanaTier(c) + '<div class="sub">' + esc(c.alasanTier || '') + '</div></td>' +
           '<td data-l="Kontak"><div>' + esc(c.cp1 || '-') + '</div><div class="sub">' + esc(c.hp1 || '') + '</div></td>' +
           '<td data-l="Layanan">' + aktif + ' aktif' + (c._next ? '<div class="sub">' + esc(c._next.nama) + '</div>' : '') + '</td>' +
@@ -149,12 +183,22 @@ Router.daftar('customers', {
           (sensor ? '' : '<td data-l="Total won">' + (c.totalWon ? rpRingkas(c.totalWon) : '-') + '</td>') +
           '<td data-l="PIC">' + esc(c.sales || '-') + '</td>' +
           '<td><div class="aksi">' + (wa ? '<a class="btn kecil wa" target="_blank" rel="noopener" href="' + wa + '">' + ikon('wa') + '</a>' : '') + '<button class="btn kecil" data-aksi="edit" data-id="' + esc(c.id) + '">' + ikon('edit') + '</button></div></td></tr>';
-      }, ['Customer', 'Tier', 'Kontak', 'Layanan', 'Uji berikutnya'].concat(sensor ? [] : ['Total won']).concat(['PIC', '']), { kosong: 'Tidak ada customer yang cocok.' });
+      }, ['Customer', 'Tier', 'Kontak', 'Layanan', 'Uji berikutnya'].concat(sensor ? [] : ['Total won']).concat(['PIC', '']), { kosong: lain.length ? 'Tidak ada di daftar customer. Lihat hasil dari penawaran di bawah.' : 'Tidak ada customer yang cocok.' });
+      if (lain.length) {
+        var bisaQL = Router.bolehBuka('rab');
+        html += '<h3 class="judul-bagian">Tercatat di penawaran, belum ada di daftar customer (' + lain.length + ')</h3>' +
+          UI.tabelBertahap(ctx, 'lain', lain, function (x) {
+            return '<tr><td><div class="judul">' + esc(x.n) + '</div>' + (x.kons ? '<div class="sub">via ' + esc(x.kons) + '</div>' : '') + '</td>' +
+              '<td data-l="Penawaran terakhir"><span class="mono kecil">' + esc(x.ql || '-') + '</span></td><td data-l="Status">' + lencanaStatus(x.st) + '</td><td data-l="PIC">' + esc(x.sales || '-') + '</td>' +
+              '<td><div class="aksi">' + (bisaQL && x.ql ? '<button class="btn kecil" data-aksi="lihat-ql" data-id="' + esc(x.ql) + '">Lihat penawaran</button>' : '') + '</div></td></tr>';
+          }, ['Perusahaan', 'Penawaran terakhir', 'Status', 'PIC', '']);
+      }
       ctx.el.innerHTML = html;
       pasangAlat(ctx, s);
       var cari = function (id) { return data.filter(function (c) { return c.id === id; })[0]; };
       ctx.on('click', 'tr[data-aksi="buka"]', function (tr, e) { if (e.target.closest('a,button')) return; CustAksi.detail(cari(tr.getAttribute('data-id'))); });
       ctx.aksi('baru', function () { CustAksi.form(); });
+      ctx.aksi('lihat-ql', function (no) { HST.ql = { cari: no, status: 'ALL', kat: 'ALL', sales: 'ALL', bulan: 'ALL' }; Router.ke('rab'); });
       ctx.aksi('edit', function (id) { CustAksi.form(cari(id)); });
     });
     function hitungNext(c) {
