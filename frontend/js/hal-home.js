@@ -10,17 +10,21 @@ function cariDi(aksi, payload, id, kolom) {
 
 Router.daftar('home', {
   kerangka: 'dasbor',
-  muat: function () { var s = st('home'); return [['home.data', s.sales && s.sales !== 'ALL' ? { sales: s.sales } : {}]]; },
+  muat: function () { var s = st('home'); return [['home.data', s.sales && s.sales !== 'ALL' ? { sales: s.sales } : {}]].concat(Router.bolehBuka('capaian') ? [['capaian.data', {}]] : []); },
   render: function (ctx) {
     var s = st('home', { sales: 'ALL' }), def = this;
-    return Q.apply(null, this.muat()[0]).then(function (d) {
+    var muat = this.muat(), cap = muat[1] ? Q(muat[1][0], muat[1][1]).catch(function () { return null; }) : null;   // satu perjalanan dengan home.data; gagal = kartu capaian saja yang tidak tampil
+    return Promise.all([Q.apply(null, muat[0]), cap]).then(function (hasil) {
       if (ctx.basi()) return;
+      var d = hasil[0], capaian = hasil[1];
       var me = Sesi.me || {}, jam = new Date().getHours();
       var waktu = jam < 11 ? 'Pagi' : jam < 15 ? 'Siang' : jam < 18 ? 'Sore' : 'Malam';
       var j = d.jumlah || {}, total = (j.aktivitas || 0) + (j.leads || 0) + (j.ql || 0) + (j.customer || 0), k = d.kunci || Sesi.boot.badge || {};
       var html = '<div class="hero"><span class="pita">EKALAB CRM v4 · ' + esc(String(me.cabang || '').toUpperCase()) + '</span>' +
         '<h2>Semangat ' + waktu + ', <em>' + esc(String(me.nama || '').split(' ')[0]) + '</em>!</h2>' +
         '<p>' + (total ? 'Ada <b>' + total + '</b> tindak lanjut yang menunggu hari ini. Mulai dari yang paling lama terlewat.' : 'Semua tindak lanjut sudah beres. Waktunya mencari prospek baru!') + '</p></div>';
+
+      if (capaian) html += Capaian.kartuHome(capaian);
 
       if (k.pending) html += '<div class="banner kuning" style="margin-top:16px">' + ikon('kunci') + '<div class="isi-penuh"><b>' + k.pending + ' permintaan buka kunci dokumen</b> menunggu keputusan Anda.</div><button class="btn kecil utama" data-aksi="tinjau-kunci">Tinjau</button></div>';
       if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x. Buka menu Penawaran untuk mengunggah ulang.</div><a class="btn kecil" href="#/rab">Buka</a></div>';

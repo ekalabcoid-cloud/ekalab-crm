@@ -8,6 +8,7 @@ var MENU = [
   { id: 'rab', label: 'Penawaran & RAB', grup: 'utama', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
   { id: 'customers', label: 'Customers', grup: 'utama', ikon: 'building', badge: 'WON', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
   { id: 'tracking', label: 'Tracking & Planner', grup: 'utama', ikon: 'flask', badge: 'LAB', fase: 2, peran: null },
+  { id: 'capaian', label: 'Capaian Sales', grup: 'laporan', ikon: 'target', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'executive', label: 'Executive Summary', grup: 'laporan', ikon: 'briefcase', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'] },

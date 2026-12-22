@@ -51,3 +51,4 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - Saat cutover:
   - FOLDER_QL_ID dan FOLDER_OPS_ID diarahkan ke folder produksi
   - kunci AI diisi ulang lewat Superadmin
+- [22 Des, f4m] Menu Capaian Sales: omzet PO Won (DPP) per bulan buku. Sales melihat dirinya, SPV/Kepala Cabang melihat cabangnya, Manajer Sales ke atas melihat semua. Target opsional, diisi Manajer Sales ke atas, disimpan di Pengaturan (`TARGET_SALES_<tahun>`); tanpa target, batang membandingkan omzet antar sales.
