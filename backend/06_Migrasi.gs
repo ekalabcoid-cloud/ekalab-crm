@@ -61,6 +61,7 @@ function rencanaTab_(t, src) {
     if (t === 'Users') { bersih.Email = k; if (String(s.Password || '') !== '') bersih._passLama = String(s.Password); }
     if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
     var r = tgt.rows[idx[k]], beda = false;
+    teks_(r.Diisi_Di_V4).split(',').forEach(function (h) { if (h) delete bersih[h]; });   // data perusahaan yang diisi di v4 tidak ditimpa / dikosongkan
     (JAGA_BILA_ISI[t] || []).forEach(function (h) { if (teks_(r[h]) !== '') delete bersih[h]; });
     Object.keys(bersih).forEach(function (h) { if (h.charAt(0) !== '_' && String(r[h] === undefined ? '' : r[h]) !== String(bersih[h])) beda = true; });
     if (beda) { ubah.push({ i: idx[k], data: bersih }); lap.ubah++; } else lap.sama++;
@@ -96,6 +97,8 @@ function migrasiSalin() {
     try { _DB = {}; _VERS = null; var lap = tulisRencana_(t, s); lapAll.push(lap); if (lap.tambah || lap.ubah) bersihkanCache(); }
     finally { l.releaseLock(); }
   }
+  // Lead yang ditandai Won di CRM lama: alamat, NPWP, dan kontak yang diisi di v4 ikut terbawa ke kartu Customer.
+  try { kunci_(function () { lengkapiCustomerDariLead_(DB.all('Leads'), true); }); } catch (e) { Logger.log('Data Lead ke Customer dilanjutkan pada putaran berikutnya: ' + e.message); }
   P.deleteProperty('MIGRASI_LANJUT');
   setPengaturanLangsung_('MIGRASI_TERAKHIR', sekarang_());
   bersihkanCache();

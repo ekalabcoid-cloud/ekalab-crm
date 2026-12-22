@@ -1,8 +1,33 @@
 /* Service worker: aset statis cache-dulu + segarkan di latar. API GAS TIDAK PERNAH di-cache. */
-var VERSI = 'ekl-4.0.0-f4m';
-var ASET = ['./', 'index.html', 'css/app.css?v=4.0.0-f4m', 'js/config.js?v=4.0.0-f4m', 'js/inti.js?v=4.0.0-f4m', 'js/hal-home.js?v=4.0.0-f4m', 'js/hal-aktivitas.js?v=4.0.0-f4m',
-  'js/hal-leads.js?v=4.0.0-f4m', 'js/hal-ql.js?v=4.0.0-f4m', 'js/hitung-rab.js?v=4.0.0-f4m', 'js/dok-penawaran.js?v=4.0.0-f4m', 'js/hal-penawaran.js?v=4.0.0-f4m', 'js/hal-biaya.js?v=4.0.0-f4m', 'js/excel.js?v=4.0.0-f4m', 'js/hal-master.js?v=4.0.0-f4m', 'js/hal-customers.js?v=4.0.0-f4m', 'js/hal-tracking.js?v=4.0.0-f4m', 'js/grafik.js?v=4.0.0-f4m', 'js/hal-laporan.js?v=4.0.0-f4m', 'js/hal-capaian.js?v=4.0.0-f4m', 'js/hal-margin.js?v=4.0.0-f4m', 'js/hal-evaluasi.js?v=4.0.0-f4m', 'js/hal-admin.js?v=4.0.0-f4m', 'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2',
-  'fonts/inter-latin-600-normal.woff2', 'fonts/inter-latin-700-normal.woff2'];
+var VERSI = 'ekl-4.0.0-f4p';
+var ASET = ['./', 'index.html',
+  'css/app.css?v=4.0.0-f4p',
+  'js/config.js?v=4.0.0-f4p',
+  'js/inti.js?v=4.0.0-f4p',
+  'js/hal-home.js?v=4.0.0-f4p',
+  'js/hal-aktivitas.js?v=4.0.0-f4p',
+  'js/data-perusahaan.js?v=4.0.0-f4p',
+  'js/hal-leads.js?v=4.0.0-f4p',
+  'js/hal-ql.js?v=4.0.0-f4p',
+  'js/hitung-rab.js?v=4.0.0-f4p',
+  'js/dok-penawaran.js?v=4.0.0-f4p',
+  'js/hal-penawaran.js?v=4.0.0-f4p',
+  'js/hal-biaya.js?v=4.0.0-f4p',
+  'js/excel.js?v=4.0.0-f4p',
+  'js/hal-master.js?v=4.0.0-f4p',
+  'js/hal-customers.js?v=4.0.0-f4p',
+  'js/hal-tracking.js?v=4.0.0-f4p',
+  'js/grafik.js?v=4.0.0-f4p',
+  'js/hal-laporan.js?v=4.0.0-f4p',
+  'js/hal-analisis.js?v=4.0.0-f4p',
+  'js/hal-capaian.js?v=4.0.0-f4p',
+  'js/hal-margin.js?v=4.0.0-f4p',
+  'js/hal-evaluasi.js?v=4.0.0-f4p',
+  'js/hal-admin.js?v=4.0.0-f4p',
+  'fonts/inter-latin-400-normal.woff2',
+  'fonts/inter-latin-500-normal.woff2',
+  'fonts/inter-latin-600-normal.woff2',
+  'fonts/inter-latin-700-normal.woff2'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== VERSI; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));

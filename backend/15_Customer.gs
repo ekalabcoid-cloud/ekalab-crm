@@ -178,31 +178,139 @@ function gabungKontak_(a, b) {
 
 function bolehUbahCust_(u, r) { return bolehLihat_(u, lingkup_(u), r.Sales_In_Charge, r.Cabang); }
 
-aksi('customer.simpan', { tulis: true, roles: PERAN_CUST, fn: function (ctx, p) {
-  var u = ctx.user, nama = normalNamaPT_(p.company);
-  if (!nama) throw tolak_('Nama perusahaan wajib diisi.');
-  var tambahan = Array.isArray(p.kontakTambahan) && p.kontakTambahan.length ? JSON.stringify(p.kontakTambahan) : '';
-  var arsip = Array.isArray(p.kontakArsip) && p.kontakArsip.length ? JSON.stringify(p.kontakArsip) : '';
-  var kontak = { Contact_Person_1: teks_(p.cp1), Jabatan_1: teks_(p.jabatan1), Email_1: teks_(p.email1), Phone_1: teks_(p.hp1), Contact_Person_2: teks_(p.cp2),
-    Jabatan_2: teks_(p.jabatan2), Email_2: teks_(p.email2), Phone_2: teks_(p.hp2), Kontak_Tambahan_Json: tambahan, Riwayat_Kontak_Nonaktif: arsip };
-  var profil = { Company_Name: nama, Industry: teks_(p.industri), City: teks_(p.kota), Alamat_Site: teks_(p.alamatSite), Alamat_Penagihan: teks_(p.alamatTagih), NPWP: teks_(p.npwp),
-    Nama_Konsultan: teks_(p.konsultan), CP_Konsultan: teks_(p.cpKonsultan), Phone_Konsultan: teks_(p.hpKonsultan), Email_Konsultan: teks_(p.emailKonsultan),
-    Tipe_Customer: teks_(p.tipe) || (teks_(p.konsultan) ? 'End-User (via Konsultan)' : 'Direct') };
-  if (p.relasi !== undefined) profil.Daftar_Klien_atau_Cerobong = teks_(p.relasi);
-  if (p.id) {
-    var r = DB.get('Customers', p.id); if (!r) throw tolak_('Data customer tidak ditemukan.');
-    if (!bolehUbahCust_(u, r)) throw galat_('FORBIDDEN', 'Akses ditolak.');
-    if (p.sales !== undefined && lingkup_(u) !== 'sendiri') profil.Sales_In_Charge = teks_(p.sales);
-    var kunci = (uraiPerusahaan_(nama, p.konsultan).company || nama).toLowerCase();
-    DB.update('Customers', p.id, Object.assign({}, profil, kontak));
-    DB.all('Customers').forEach(function (o) {   // baris kembar nama sama ikut disinkronkan kontaknya
-      if (o.ID !== p.id && (uraiPerusahaan_(o.Company_Name, o.Nama_Konsultan).company || '').toLowerCase() === kunci) DB.update('Customers', o.ID, kontak);
+// ---------- Data perusahaan (alamat, NPWP, kontak): dipakai bersama Lead & Customer ----------
+/** Nama isian di form -> nama kolom di tiap tab. */
+var PETA_PT = {
+  Customers: { industri: 'Industry', kota: 'City', alamatSite: 'Alamat_Site', alamatTagih: 'Alamat_Penagihan', npwp: 'NPWP', cp1: 'Contact_Person_1', jabatan1: 'Jabatan_1', hp1: 'Phone_1', email1: 'Email_1',
+    cp2: 'Contact_Person_2', jabatan2: 'Jabatan_2', hp2: 'Phone_2', email2: 'Email_2' },
+  Leads: { industri: 'Industry', kota: 'City', alamatSite: 'Alamat_Site', alamatTagih: 'Alamat_Penagihan', npwp: 'NPWP', cp1: 'Contact_Person', jabatan1: 'Jabatan_1', hp1: 'Phone', email1: 'Email',
+    cp2: 'Contact_Person_2', jabatan2: 'Jabatan_2', hp2: 'Phone_2', email2: 'Email_2' }
+};
+var DAFTAR_KONTAK_PT = { kontakTambahan: 'Kontak_Tambahan_Json', kontakArsip: 'Riwayat_Kontak_Nonaktif' };
+
+/** Tambahkan kolom yang belum ada di sheet (sisi kanan), tanpa perlu menjalankan setupAplikasi() lagi. */
+function siapkanKolomPT_(t) {
+  var kolom = ['Alamat_Site', 'Alamat_Penagihan', 'NPWP', 'Kontak_Tambahan_Json', 'Riwayat_Kontak_Nonaktif', 'Diisi_Di_V4'], npwpBaru = muatTabel_(t).head.indexOf('NPWP') < 0;
+  DB.pastikanKolom(t, kolom);
+  if (npwpBaru) { var sh = sheet_(t); sh.getRange(1, muatTabel_(t).head.indexOf('NPWP') + 1, sh.getMaxRows(), 1).setNumberFormat('@'); }   // nol di depan NPWP tidak hilang
+}
+function kunciCust_(r) { return (uraiPerusahaan_(r.Company_Name, r.Nama_Konsultan).company || '').toLowerCase(); }
+function kolomV4_(r) { return teks_(r && r.Diisi_Di_V4).split(',').filter(String); }
+function tambahKolomV4_(r, kolom) { return kolomV4_(r).concat(kolom).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(','); }
+function sidikKontak_(k) { return ['nama', 'jabatan', 'hp', 'email', 'alasan'].map(function (f) { return teks_(k[f]).toLowerCase(); }).join('|'); }
+
+/** Gabung daftar kontak: hanya tambahan & penghapusan user ini yang diterapkan, kontak yang baru ditambah orang lain tetap ada. */
+function gabungDaftarKontak_(kini, awal, baru) {
+  var s = function (l) { return l.map(sidikKontak_); }, sk = s(kini), sa = s(awal), sb = s(baru);
+  if (sk.join('\n') === sa.join('\n')) return baru;
+  return kini.filter(function (k, i) { return sa.indexOf(sk[i]) < 0 || sb.indexOf(sk[i]) > -1; })
+    .concat(baru.filter(function (k, i) { return sa.indexOf(sb[i]) < 0 && sk.indexOf(sb[i]) < 0; }));
+}
+
+/**
+ * Perubahan data perusahaan untuk satu baris. p.awal = isi form saat dibuka: isian yang tidak diubah user tidak ikut ditulis,
+ * sehingga marketing dan finance tidak saling menimpa. Kolom yang berubah dicatat di Diisi_Di_V4 agar aman dari sinkron CRM lama.
+ */
+function patchPT_(t, lama, p) {
+  var peta = PETA_PT[t], awal = p.awal || null, out = {};
+  Object.keys(peta).forEach(function (f) {
+    if (p[f] === undefined) return;
+    var v = teks_(p[f]);
+    if ((awal && awal[f] !== undefined && v === teks_(awal[f])) || v === teks_(lama[peta[f]])) return;
+    if (f === 'npwp' && v && [15, 16, 22].indexOf(v.replace(/\D/g, '').length) < 0) {
+      var ps = 'NPWP harus 15 atau 16 digit (22 digit bila memakai NITKU).'; throw galat_('VALIDATION', ps, { npwp: ps });
+    }
+    out[peta[f]] = v;
+  });
+  Object.keys(DAFTAR_KONTAK_PT).forEach(function (f) {
+    if (!Array.isArray(p[f])) return;
+    var kol = DAFTAR_KONTAK_PT[f], kini = kontakJson_(lama[kol]), baru = p[f].filter(function (k) { return k && (k.nama || k.hp || k.email); });
+    if (awal && Array.isArray(awal[f])) baru = gabungDaftarKontak_(kini, awal[f], baru);
+    if (JSON.stringify(baru) !== JSON.stringify(kini)) out[kol] = baru.length ? JSON.stringify(baru) : '';
+  });
+  var berubah = Object.keys(out);
+  if (berubah.length) out.Diisi_Di_V4 = tambahKolomV4_(lama, berubah);
+  return out;
+}
+
+/**
+ * Lengkapi kartu Customer yang sudah ada dari Lead bernama sama. Hanya mengisi yang kosong, tidak pernah menimpa.
+ * Berlaku bila Lead sudah Won atau sales-nya sama dengan PIC customer.
+ * hanyaV4: hanya isian yang diketik di v4, dan isian yang sengaja dikosongkan / diubah di kartu Customer dihormati.
+ */
+function lengkapiCustomerDariLead_(leads, hanyaV4) {
+  leads = leads.filter(function (l) { return teks_(l.Company_Name) && (!hanyaV4 || teks_(l.Diisi_Di_V4)); });
+  if (!leads.length) return;
+  var peta = {};
+  DB.all('Customers').forEach(function (c) { var k = kunciCust_(c); if (k) (peta[k] = peta[k] || []).push(c); });
+  leads.forEach(function (l) {
+    var v4 = kolomV4_(l), sales = teks_(l.Sales_Name).toLowerCase();
+    var ambil = function (f) { var kol = PETA_PT.Leads[f]; return hanyaV4 && v4.indexOf(kol) < 0 ? '' : teks_(l[kol]); };
+    (peta[kunciCust_(l)] || []).forEach(function (c) {
+      if (l.Status !== 'Won' && (!sales || teks_(c.Sales_In_Charge).toLowerCase() !== sales)) return;
+      var K = PETA_PT.Customers, jaga = kolomV4_(c), patch = {}, tanda = [];
+      var isi = function (f, v) {
+        if (!v) return;
+        if (teks_(c[K[f]]) === v) { if (v4.indexOf(PETA_PT.Leads[f]) > -1) tanda.push(K[f]); }
+        else if (!teks_(c[K[f]]) && !(hanyaV4 && jaga.indexOf(K[f]) > -1)) patch[K[f]] = v;
+      };
+      ['industri', 'kota', 'alamatSite', 'alamatTagih', 'npwp'].forEach(function (f) { isi(f, ambil(f)); });
+      // Kontak: satu orang selalu dibawa utuh supaya nomor si A tidak menempel ke nama si B.
+      var tambahan = kontakJson_(c.Kontak_Tambahan_Json), n0 = tambahan.length, hp = function (x) { return teks_(x).replace(/\D/g, ''); };
+      var sama = function (a, b) { return (teks_(a.nama) && teks_(a.nama).toLowerCase() === teks_(b.nama).toLowerCase()) || (hp(a.hp) && hp(a.hp) === hp(b.hp)); };
+      var slotCust = function (n) { return { nama: teks_(c[K['cp' + n]]), hp: teks_(c[K['hp' + n]]), email: teks_(c[K['email' + n]]) }; };
+      var taruh = function (k, n) {
+        if (n) {
+          var s = slotCust(n), kosong = !s.nama && !s.hp && !s.email, dijaga = hanyaV4 && jaga.indexOf(K['cp' + n]) > -1;
+          if ((kosong && !dijaga) || sama(s, k)) { isi('cp' + n, k.nama); isi('jabatan' + n, k.jabatan); isi('hp' + n, k.hp); isi('email' + n, k.email); return; }
+        }
+        if (hanyaV4 && jaga.indexOf('Kontak_Tambahan_Json') > -1) return;
+        if ([slotCust(1), slotCust(2)].concat(tambahan, kontakJson_(c.Riwayat_Kontak_Nonaktif)).some(function (x) { return sama(x, k); })) return;
+        tambahan.push(k);
+      };
+      [1, 2].forEach(function (n) {
+        var ubah = ['cp', 'jabatan', 'hp', 'email'].some(function (f) { return ambil(f + n); }); if (!ubah) return;
+        var L = PETA_PT.Leads, k = { nama: teks_(l[L['cp' + n]]), jabatan: teks_(l[L['jabatan' + n]]), hp: teks_(l[L['hp' + n]]), email: teks_(l[L['email' + n]]) };
+        if (k.nama || k.hp || k.email) taruh(k, n);
+      });
+      kontakJson_(l.Kontak_Tambahan_Json).forEach(function (k) { taruh(k, 0); });
+      if (tambahan.length > n0) patch.Kontak_Tambahan_Json = JSON.stringify(tambahan);
+      var v4Baru = tambahKolomV4_(c, Object.keys(patch).concat(tanda));
+      if (v4Baru !== teks_(c.Diisi_Di_V4)) patch.Diisi_Di_V4 = v4Baru;
+      if (!Object.keys(patch).length) return;
+      siapkanKolomPT_('Customers');
+      DB.update('Customers', c.ID, patch);
     });
-    catat_(u.email, 'Update Data Customer: ' + nama);
-    return { pesan: 'Profil customer & kontak diperbarui.' };
+  });
+}
+
+aksi('customer.simpan', { tulis: true, roles: PERAN_CUST.concat(['FINANCE']), fn: function (ctx, p) {
+  var u = ctx.user, nama = normalNamaPT_(p.company), r = null;
+  if (p.id) { r = DB.get('Customers', p.id); if (!r) throw tolak_('Data customer tidak ditemukan.'); }
+  // Finance boleh melengkapi data perusahaan customer mana pun, tetapi tidak mengubah nama, tipe, konsultan, atau PIC.
+  var penuh = punyaPeran_(u, PERAN_CUST) && (!r || bolehUbahCust_(u, r));
+  if (!penuh && !(r && punyaPeran_(u, ['FINANCE']))) throw galat_('FORBIDDEN', 'Akses ditolak.');
+  if (penuh && !nama) throw tolak_('Nama perusahaan wajib diisi.');
+  siapkanKolomPT_('Customers');
+  var awal = p.awal || {}, profil = {};
+  if (penuh) {
+    [['company', 'Company_Name', nama], ['konsultan', 'Nama_Konsultan'], ['cpKonsultan', 'CP_Konsultan'], ['hpKonsultan', 'Phone_Konsultan'], ['emailKonsultan', 'Email_Konsultan'],
+      ['tipe', 'Tipe_Customer', teks_(p.tipe) || (teks_(p.konsultan) ? 'End-User (via Konsultan)' : 'Direct')], ['relasi', 'Daftar_Klien_atau_Cerobong']].forEach(function (x) {
+      if (x[0] === 'relasi' && p.relasi === undefined) return;
+      if (r && awal[x[0]] !== undefined && teks_(awal[x[0]]) === teks_(p[x[0]])) return;   // tidak diubah user
+      profil[x[1]] = x[2] !== undefined ? x[2] : teks_(p[x[0]]);
+    });
+  }
+  if (r) {
+    if (penuh && p.sales !== undefined && lingkup_(u) !== 'sendiri') profil.Sales_In_Charge = teks_(p.sales);
+    var kunci = kunciCust_(r), kembar = DB.all('Customers').filter(function (o) { return o.ID !== p.id && kunci && kunciCust_(o) === kunci; });
+    DB.update('Customers', p.id, Object.assign(profil, patchPT_('Customers', r, p)));
+    kembar.forEach(function (o) { var x = patchPT_('Customers', o, p); if (Object.keys(x).length) DB.update('Customers', o.ID, x); });   // baris kembar nama sama = 1 kartu
+    catat_(u.email, (penuh ? 'Update Data Customer: ' : 'Lengkapi Data Perusahaan: ') + (nama || r.Company_Name));
+    return { pesan: penuh ? 'Profil customer & kontak diperbarui.' : 'Alamat, NPWP, dan kontak perusahaan diperbarui.' };
   }
   var id = idBaru_('CUST');
-  DB.insert('Customers', [Object.assign({ ID: id, Date_Won: sekarang_(), Sales_In_Charge: u.nama, Cabang: u.cabang }, profil, kontak)]);
+  DB.insert('Customers', [Object.assign({ ID: id, Date_Won: sekarang_(), Sales_In_Charge: u.nama, Cabang: u.cabang }, profil, patchPT_('Customers', {}, p))]);
   catat_(u.email, 'Add Direct Customer: ' + nama + ' (' + profil.Tipe_Customer + ')');
   return { pesan: 'Customer ditambahkan.', id: id };
 } });
