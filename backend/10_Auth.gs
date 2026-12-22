@@ -6,7 +6,7 @@ var MENU = [
   { id: 'aktivitas', label: 'Aktivitas Harian', grup: 'utama', ikon: 'list', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'leads', label: 'My Leads', grup: 'utama', ikon: 'users', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES'] },
   { id: 'rab', label: 'Penawaran & RAB', grup: 'utama', ikon: 'calc', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
-  { id: 'customers', label: 'Customers', grup: 'utama', ikon: 'building', badge: 'WON', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT'] },
+  { id: 'customers', label: 'Customers', grup: 'utama', ikon: 'building', badge: 'WON', peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV', 'SALES', 'ADMIN_INPUT', 'FINANCE'] },
   { id: 'tracking', label: 'Tracking & Planner', grup: 'utama', ikon: 'flask', badge: 'LAB', fase: 2, peran: null },
   { id: 'executive', label: 'Executive Summary', grup: 'laporan', ikon: 'briefcase', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
@@ -76,6 +76,8 @@ aksi('auth.boot', { cache: true, fn: function (ctx) {
       approverDok: approverDok_(u),
       sensorHarga: sensorHarga_(u),
       lintasSales: lingkup_(u) !== 'sendiri',
+      dataPT: true,                                        // backend sudah mengenal alamat/NPWP/kontak tambahan di Lead
+      custDataSaja: !punyaPeran_(u, PERAN_CUST),           // Finance: hanya melengkapi alamat, NPWP, dan kontak
       backdate: punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'ADMIN_INPUT']),
       approvalHarga: levelApprover_(u)
     },

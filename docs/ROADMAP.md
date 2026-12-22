@@ -35,6 +35,11 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - Superadmin punya alat untuk menggabungkan data ganda.
 - Halaman 360 per perusahaan dalam satu linimasa: kontak PIC, konsultan, follow-up, penawaran, layanan aktif, job, status bayar.
 - Master konsultan: kontak, daftar klien yang dibawa, omzet.
+- [22 Des, f4o] Langkah awal tanpa mengubah arsitektur (master ber-ID belum dikerjakan):
+  - Lead dan Customer sama-sama menyimpan alamat lokasi, alamat penagihan, NPWP, dan kontak tak terbatas dengan jabatan. Data Lead mengisi yang kosong di kartu Customer bernama sama saat Won.
+  - FINANCE mendapat menu Customers, hanya untuk melengkapi data perusahaan (bukan nama, tipe, konsultan, PIC, layanan).
+  - Form mengirim isi awalnya (`awal`); server hanya menulis isian yang diubah, jadi marketing dan finance tidak saling menimpa.
+  - Kolom `Diisi_Di_V4` mencatat isian perusahaan yang diubah di v4. Sinkron CRM lama melewati kolom itu; kolom lain tetap mengikuti CRM lama.
 
 ## Fase 6 — Layanan berkala & agenda
 - Kontrak berkala: siklus dan tanggal jatuh tempo berikutnya dihitung otomatis dari katalog layanan.
