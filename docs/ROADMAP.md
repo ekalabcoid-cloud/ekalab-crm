@@ -50,6 +50,11 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [23 Des, f4r] Revisi berkas, folder Drive, dan ukuran PDF:
+  - Berkas pekerjaan yang diganti tidak dibuang. Versi lama tersimpan di Drive (nama berkas diberi `Rev.1`, `Rev.2`) dan tercatat di kolom baru `Job_Tracking.Riwayat_Berkas_Json`; untuk invoice, di baris terminnya. Isinya: revisi ke berapa, waktu, oleh siapa, alasan.
+  - Setiap revisi, termasuk LHUS dan draft LHU, tetap perlu izin SPV/Manajer (1x per penggantian) dan alasan. Versi sebelumnya tetap bisa dibuka siapa pun yang boleh melihat berkas itu.
+  - Folder Drive v4 bisa disatukan dengan CRM lama lewat `cekFolderLama()` lalu `gabungFolderLama()` (06_Migrasi.gs). Susunannya sama: {PT}/{Tahun}/{pekerjaan}. Pekerjaan yang melewati tahun baru tetap memakai folder yang sudah ada.
+  - PDF dikecilkan di browser sebelum diunggah dengan qpdf (lossless). PDF bertanda tangan digital atau berpassword tidak disentuh. Batas 20 MB dihitung setelah dikecilkan.
 - [23 Des, f4q] Termin luwes dari penawaran sampai invoice, arsitektur tetap:
   - Satu daftar termin per QL di kolom baru `Quotations.Termin_Json` (rencana, penagihan, riwayat). Kolom lama (skema, status bayar, nomor/file invoice, jatuh tempo) tetap diisi sebagai ringkasan. QL tanpa kolom ini dibaca dari data lama.
   - Baris: persen, rupiah, atau sisanya; waktu tagih; tempo. 8 pilihan lama menjadi isi cepat. Marketing dan Finance mengubah daftar yang sama; setelah Won wajib beralasan; baris yang sudah ditagih/lunas terkunci; nominalnya dibekukan saat ditagih.
@@ -61,6 +66,6 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - Nama pemilik data milik sales lain hanya terlihat oleh manajemen (SUPERADMIN, ADMIN, DIREKTUR, MANAGER_SALES, ADMIN_SUPPORT). Sales melihat "sales lain".
 - Selama masa uji, tim tetap input di CRM lama. Sinkron delta berjalan satu arah (lama → baru) sampai cutover.
 - Saat cutover:
-  - FOLDER_QL_ID dan FOLDER_OPS_ID diarahkan ke folder produksi
+  - FOLDER_QL_ID dan FOLDER_OPS_ID diarahkan ke folder produksi (jalankan `gabungFolderLama()`)
   - kunci AI diisi ulang lewat Superadmin
 - [22 Des, f4m] Menu Capaian Sales: omzet PO Won (DPP) per bulan buku. Sales melihat dirinya, SPV/Kepala Cabang melihat cabangnya, Manajer Sales ke atas melihat semua. Target opsional, diisi Manajer Sales ke atas, disimpan di Pengaturan (`TARGET_SALES_<tahun>`); tanpa target, batang membandingkan omzet antar sales.

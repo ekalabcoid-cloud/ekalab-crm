@@ -129,7 +129,7 @@ var QLAksi = {
       UI.bidang('PDF penawaran', '<input class="in" type="file" name="file" accept="application/pdf,.pdf">', { penuh: true, bantu: q.linkPdf ? 'Sudah ada PDF. Unggah lagi hanya bila ingin mengganti (perlu izin bila terkunci).' : 'Maksimal 20 MB. Disimpan ke folder arsip Google Drive.' }) + '</div>',
       tombol: [{ label: 'Batal' }, { label: 'Simpan & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
         if (!angka($('[name=dpp]', m.el).value)) return UI.tandaiSalah(m.el, { dpp: 'Nilai DPP wajib diisi.' });
-        UI.berkas($('[name=file]', m.el)).then(function (f) {
+        UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
           var d = { id: q.id, dpp: angka($('[name=dpp]', m.el).value), statusPpn: $('[name=statusPpn]', m.el).value }; if (f) d.file = f;
           return simpanLalu('ql.kirim', d, b, { modal: m });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
@@ -149,7 +149,7 @@ var QLAksi = {
       '<p style="margin:0 0 10px">PDF penawaran dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
       '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
       tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
-        UI.berkas($('[name=file]', m.el)).then(function (f) {
+        UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
           var d = { id: q.id }; if (f) d.file = f;
           return simpanLalu('ql.kirim', d, b, { modal: m });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
@@ -208,7 +208,7 @@ var QLAksi = {
         var d = UI.dataForm(m.el), files = {}, kos = [], tugas = [];
         $$('[data-slot]', m.el).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (f) { files[inp.getAttribute('data-slot')] = f; })); });
         $$('[data-kosong]', m.el).forEach(function (c) { if (c.checked) kos.push(c.getAttribute('data-kosong')); });
-        Promise.all(tugas).then(function () {
+        UI.proses(b, function () { return Promise.all(tugas); }).then(function () {
           var p = { id: q.id, dpp: d.dpp ? angka(d.dpp) : '', statusPpn: d.statusPpn, files: files, kosongkan: kos };
           if (!won || form.berubah()) { p.termin = { ver: tm.ver, rows: form.rows(), alasan: form.alasan() }; p.skemaBayar = teksTermin_(form.rows()); }
           if (!won) { p.polaKontrak = d.polaKontrak; p.jumlahTahap = d.jumlahTahap; if (d.tanggalWon) p.tanggalWon = d.tanggalWon; } else p.kelolaSaja = true;

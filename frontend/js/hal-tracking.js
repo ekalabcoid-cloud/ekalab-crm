@@ -55,25 +55,40 @@ function stepper(a) {
   }).join('') + '</div>';
 }
 
+function namaRevisi(n) { return +n ? 'Rev.' + n : 'Versi awal'; }
+/** Daftar versi berkas, terbaru di atas. */
+function riwayatBerkas(daftar, kini) {
+  if (!daftar || !daftar.length || (daftar.length < 2 && !daftar[0].x)) return '';
+  return '<details class="riwayat"><summary>Riwayat ' + daftar.length + ' versi</summary>' + daftar.slice().reverse().map(function (x) {
+    return '<div class="versi"><b>' + namaRevisi(x.n) + '</b>' + (x.u === kini ? ' <span class="lencana hijau">Dipakai</span>' : '') + ' ' + linkDok(x.u, 'Lihat') +
+      '<div class="kecil redup">' + esc([x.t ? tglId(x.t, true) : '', x.o || ''].filter(Boolean).join(' · ')) + (x.a ? (x.t ? ' · ' : '') + 'Alasan: ' + esc(x.a) : '') + (x.x ? (x.t ? ' · ' : '') + 'dikosongkan ' + esc(tglId(x.xt, true) + ' oleh ' + (x.xo || '')) : '') + '</div></div>';
+  }).join('') + '</details>';
+}
+function revKini(daftar, kini) { var x = (daftar || []).filter(function (v) { return v.u === kini; })[0]; return x && +x.n ? ' <span class="lencana biru">Rev.' + x.n + '</span>' : ''; }
+/** Isian file. Bila sudah ada berkas, memilih file baru memunculkan isian alasan revisi (terisi dari alasan saat minta izin). */
+function isianFile(attr, ada, izin) {
+  return '<span class="unggah" data-unggah><input type="file" class="in" ' + attr + ' accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx">' +
+    (ada ? '<input class="in tersembunyi" data-alasan-file maxlength="200" placeholder="Alasan revisi (wajib)" aria-label="Alasan revisi" value="' + esc((izin && izin.status === 'APPROVED' && izin.reason) || '') + '">' : '') + '</span>';
+}
 var JobAksi = {
   data: function () { var e = Data.c[Data.kunci('tracking.list', {})]; return e ? e.d : { jobs: [], hak: {}, matriks: [] }; },
   cari: function (id) { return this.data().jobs.filter(function (j) { return j.id === id; })[0]; },
   /* slot dokumen: kosong → unggah; terisi → 🔒 kecuali izin 1x / approver */
   slot: function (j, kode, boleh) {
-    var d = SLOT_JOB[kode], url = j[d[0]], peta = petaKunciQL(), e = peta['JOB:' + j.id + ':' + kode] || (kode === 'JOB_SCOPE' ? peta['QL:' + j.qlId + ':DOC_SCOPE'] : null);
+    var d = SLOT_JOB[kode], url = j[d[0]], riw = (j.riwayat || {})[kode], peta = petaKunciQL(), e = peta['JOB:' + j.id + ':' + kode] || (kode === 'JOB_SCOPE' ? peta['QL:' + j.qlId + ':DOC_SCOPE'] : null);
     var approver = Sesi.hak('approverDok'), terkunci = url && !approver && !(e && e.status === 'APPROVED');
     var status = !url ? '<span class="lencana">Belum ada file</span>' : terkunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' + (e && e.status === 'PENDING' ? ' <span class="lencana kuning">Menunggu izin</span>' : '')
       : '<span class="lencana hijau">' + ikon('bukaKunci') + (e && e.status === 'APPROVED' ? ' Izin ganti 1x' : ' Bisa diganti (approver)') + '</span>';
     var kanan = !boleh ? '' : terkunci ? (e && e.status === 'PENDING' ? '' : '<button type="button" class="btn kecil" data-minta="' + kode + '">Minta izin ganti</button>')
-      : '<input type="file" class="in" style="max-width:250px" data-slot="' + kode + '" accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx">' + (url ? '<label class="kecil redup"><input type="checkbox" data-kosong="' + kode + '"> kosongkan</label>' : '');
-    return '<div class="slot ' + (terkunci ? 'terkunci' : '') + '" data-slot-wadah="' + kode + '"><div class="isi-penuh"><div class="tebal">' + esc(d[1]) + '</div><div class="baris" style="margin-top:4px">' + status + linkDok(url, 'Lihat') + '</div></div>' + kanan + '</div>';
+      : isianFile('data-slot="' + kode + '"', url, e) + (url ? '<label class="kecil redup"><input type="checkbox" data-kosong="' + kode + '"> kosongkan</label>' : '');
+    return '<div class="slot ' + (terkunci ? 'terkunci' : '') + '" data-slot-wadah="' + kode + '"><div class="isi-penuh"><div class="tebal">' + esc(d[1]) + '</div><div class="baris" style="margin-top:4px">' + status + revKini(riw, url) + linkDok(url, 'Lihat') + '</div>' + riwayatBerkas(riw, url) + '</div>' + kanan + '</div>';
   },
   /* file invoice milik satu termin (terkunci setelah diunggah, sama seperti slot dokumen lain) */
   berkasTermin: function (j, r, b, boleh) {
     var url = b.url, e = petaKunciQL()['JOB:' + j.id + ':JOB_INVOICE#' + r.id.toUpperCase()], kunci = url && !Sesi.hak('approverDok') && !(e && e.status === 'APPROVED');
-    return '<label>File invoice</label><div class="baris">' + linkDok(url, 'Lihat') + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
+    return '<label>File invoice</label><div class="baris">' + linkDok(url, 'Lihat') + revKini(b.rv, url) + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
       (e && e.status === 'PENDING' ? '<span class="lencana kuning">Menunggu izin</span>' : '<button type="button" class="btn kecil" data-minta="JOB_INVOICE#' + r.id.toUpperCase() + '">Minta izin ganti</button>')
-      : '<input type="file" class="in" data-file-termin="' + r.id + '" accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx">' + (url ? '<label class="cek kecil"><input type="checkbox" data-kosong-termin="' + r.id + '"> kosongkan</label>' : '')) + '</div>';
+      : isianFile('data-file-termin="' + r.id + '"', url, e) + (url ? '<label class="cek kecil"><input type="checkbox" data-kosong-termin="' + r.id + '"> kosongkan</label>' : '')) + '</div>' + riwayatBerkas(b.rv, url);
   },
   /* pekerjaan lain dalam 1 QL/PO (multi-perusahaan / multi-cerobong / batch) */
   saudaraQL: function (j) {
@@ -174,6 +189,7 @@ var JobAksi = {
     pratinjauDraft();
     m.el.addEventListener('change', function (e) {
       var f = e.target.closest('[data-panel]'); if (!f) return;
+      if (e.target.type === 'file') { var al = $('[data-alasan-file]', e.target.closest('[data-unggah]')); if (al) { al.classList.toggle('tersembunyi', !e.target.files.length); if (e.target.files.length) al.focus(); } return; }
       if (e.target.name === 'targetLhu') { $$('[name=targetLhu]', m.el).forEach(function (x) { if (x !== e.target) x.value = e.target.value; }); pratinjauDraft(); var pd = $('[data-plan-draft]', m.el); if (pd) pd.textContent = e.target.value ? tglId(tambahHari(-hMin, e.target.value)) : '-'; }
       if (e.target.name === 'tglReg' && !$('[name=targetLhu]', f).value && e.target.value) { $('[name=targetLhu]', f).value = tambahHari(sla, e.target.value); pratinjauDraft(); }
       if (e.target.name === 'tglRencana') { var sel = $('[name=tglSelesaiRencana]', f); if (sel && (!sel.value || sel.value < e.target.value)) sel.value = e.target.value; }
@@ -204,6 +220,9 @@ var JobAksi = {
   },
   simpan: function (j, m, b) {
     var f = $('[data-panel]:not(.tersembunyi)', m.el), k = f.getAttribute('data-panel'), d = UI.dataForm(f), files = {}, kos = [], tugas = [];
+    var tanpaAlasan = $$('[data-alasan-file]:not(.tersembunyi)', f).filter(function (x) { return !x.value.trim(); })[0];
+    if (tanpaAlasan) { tanpaAlasan.focus(); return UI.toast('Tulis alasan revisi untuk file yang diganti.', 'peringatan'); }
+    var alasan = function (inp) { var x = $('[data-alasan-file]', inp.closest('[data-unggah]')); return x ? x.value.trim() : ''; };
     var p = { jobId: j.id, stage: k };
     if (k === 'SAMPLING') ['tglRencana', 'tglSelesaiRencana', 'tglRealisasi', 'petugas', 'stSampling', 'stTitik', 'catSampling'].forEach(function (x) { p[x] = d[x]; });
     if (k === 'REGISTRASI') {
@@ -219,13 +238,14 @@ var JobAksi = {
       var salahT = m.termin.periksa(); if (salahT) return UI.toast(salahT, 'peringatan');
       p.termin = { ver: j.termin.ver, bayar: m.termin.bayar(), penanda: d.penanda, bulan: d.bulan, kosongkan: $$('[data-kosong-termin]', f).filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-kosong-termin'); }) };
       if (m.termin.berubah()) { p.termin.rows = m.termin.rows(); p.termin.alasan = m.termin.alasan(); }
-      p.filesTermin = {};
-      $$('[data-file-termin]', f).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (x) { p.filesTermin[inp.getAttribute('data-file-termin')] = x; })); });
+      p.filesTermin = {}; p.termin.alasanFile = {};
+      $$('[data-file-termin]', f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var id = inp.getAttribute('data-file-termin'); p.termin.alasanFile[id] = alasan(inp); tugas.push(UI.berkas(inp).then(function (x) { p.filesTermin[id] = x; })); });
       var cekSync = $('[name=syncQl]', f); p.syncQl = !!(cekSync && cekSync.checked);
     }
-    $$('[data-slot]', f).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (x) { files[inp.getAttribute('data-slot')] = x; })); });
+    p.alasanFile = {};
+    $$('[data-slot]', f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var s = inp.getAttribute('data-slot'); p.alasanFile[s] = alasan(inp); tugas.push(UI.berkas(inp).then(function (x) { files[s] = x; })); });
     $$('[data-kosong]', f).forEach(function (c) { if (c.checked) kos.push(c.getAttribute('data-kosong')); });
-    Promise.all(tugas).then(function () {
+    UI.proses(b, function () { return Promise.all(tugas); }).then(function () {
       p.files = files; p.kosongkan = kos;
       return simpanLalu('tracking.simpan', p, b, { modal: m });
     }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
@@ -269,7 +289,7 @@ var JobAksi = {
       var d = UI.dataForm(m.el), files = {}, tugas = [];
       if (d.nomorQlMode === 'MANUAL' && !d.nomorQlManual) return UI.tandaiSalah(m.el, { nomorQlManual: 'Wajib pada mode Manual.' });
       $$('[data-bd]', m.el).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (x) { files[inp.getAttribute('data-bd')] = x; })); });
-      Promise.all(tugas).then(function () {
+      UI.proses(b, function () { return Promise.all(tugas); }).then(function () {
         d.nilaiDpp = angka(d.nilaiDpp); d.files = files;
         return simpanLalu('tracking.backdate', d, b, lagi ? {} : { modal: m }).then(function (r) {
           if (lagi && r) { ['company', 'konsultan', 'nomorQlManual', 'nilaiDpp', 'tglWon', 'nomorWoLhu', 'nomorInvoice', 'linkPdfQl', 'linkPo', 'catatan', 'subText', 'unitCerobong', 'cpName', 'cpPhone', 'cpEmail'].forEach(function (n) { var el = $('[name="' + n + '"]', m.el); if (el) el.value = ''; });

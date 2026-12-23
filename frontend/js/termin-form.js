@@ -43,14 +43,14 @@ function TerminForm(wadah, o) {
   }
   function gambar() {
     var simpanFile = {}, alasan = F.alasan();                       // file yang sudah dipilih tidak hilang saat baris digambar ulang
-    $$('[data-tm-berkas]', wadah).forEach(function (x) { var f = $('input[type=file]', x); if (f && f.files.length) simpanFile[x.getAttribute('data-tm-berkas')] = f; });
+    $$('[data-tm-berkas]', wadah).forEach(function (x) { var f = $('input[type=file]', x); if (f && f.files.length) simpanFile[x.getAttribute('data-tm-berkas')] = f.closest('[data-unggah]') || f; });
     wadah.innerHTML = (o.kira ? '<div class="bantu tm-kira">Termin lama hanya berupa tulisan' + (o.teksLama ? ' <b>"' + esc(o.teksLama) + '"</b>' : '') + '. Susunan di bawah adalah perkiraan, mohon diperiksa.</div>' : '') +
       (o.baca || adaKunci() ? '' : '<div class="tm-cepat"><select class="in" data-tm-cepat aria-label="Isi cepat termin"><option value="">Isi cepat dari pilihan umum…</option>' + TERMIN_CEPAT.map(function (c, i) { return '<option value="' + i + '">' + esc(c.label) + '</option>'; }).join('') + '</select></div>') +
       rows.map(barisHtml).join('') +
       '<div class="tm-kaki">' + (o.baca ? '' : '<button type="button" class="btn kecil" data-tm-tambah>' + ikon('plus') + ' Tambah termin</button>') + '<span data-tm-jumlah></span></div>' +
       (o.alasan && !o.baca ? '<div class="tm-alasan tersembunyi"><label class="wajib">Alasan perubahan termin</label><input class="in" name="terminAlasan" value="' + esc(alasan) + '" placeholder="Mis. klien minta DP lebih kecil"></div>' : '') +
       (o.log && o.log.length ? '<details class="tm-log"><summary>Riwayat perubahan termin (' + o.log.length + ')</summary>' + o.log.map(function (l) { return '<div><b>' + esc(l.o) + '</b> · ' + tglId(l.t, true) + '<br>' + esc(l.k) + (l.a ? '<br><span class="redup">Alasan: ' + esc(l.a) + '</span>' : '') + '</div>'; }).join('') + '</details>' : '');
-    Object.keys(simpanFile).forEach(function (id) { var x = $('[data-tm-berkas="' + id + '"] input[type=file]', wadah); if (x) x.replaceWith(simpanFile[id]); });
+    Object.keys(simpanFile).forEach(function (id) { var x = $('[data-tm-berkas="' + id + '"] input[type=file]', wadah); if (x) (x.closest('[data-unggah]') || x).replaceWith(simpanFile[id]); });
     angkaSaja();
   }
   function angkaSaja() {
