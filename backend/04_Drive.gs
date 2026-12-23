@@ -5,11 +5,14 @@
 var BATAS_UNGGAH_MB = 20;
 
 /** Ambil/buat subfolder berdasarkan nama, ID dicache 6 jam agar tidak mencari ulang. */
+function bersihNamaFolder_(nama) { return String(nama || 'Tanpa Nama').replace(/[\\\/:*?"<>|]/g, '-').trim().slice(0, 120) || 'Tanpa Nama'; }
+function subFolderAda_(induk, nama) { var it = induk.getFoldersByName(nama); while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) return f; } return null; }
 function subFolder_(induk, nama) {
-  nama = String(nama || 'Tanpa Nama').replace(/[\\\/:*?"<>|]/g, '-').trim().slice(0, 120) || 'Tanpa Nama';
+  var asli = String(nama || '').trim();                 // CRM lama memakai nama PT apa adanya, jadi folder itu dicari lebih dulu
+  nama = bersihNamaFolder_(nama);
   var c = CacheService.getScriptCache(), k = 'fd_' + hashPendek_(induk.getId() + '|' + nama), id = c.get(k);
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
-  var it = induk.getFoldersByName(nama), f = it.hasNext() ? it.next() : induk.createFolder(nama);
+  var f = (asli && asli !== nama && subFolderAda_(induk, asli)) || subFolderAda_(induk, nama) || induk.createFolder(nama);
   c.put(k, f.getId(), 21600);
   return f;
 }

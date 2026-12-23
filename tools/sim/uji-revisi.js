@@ -1,0 +1,92 @@
+/* Uji mandiri (tanpa data asli): riwayat revisi berkas pekerjaan & invoice per termin, folder lintas tahun, dan penyatuan folder CRM lama.
+ * Pakai: node tools/sim/uji-revisi.js */
+'use strict';
+const S = require('./gas-sim'), path = require('path');
+const ctx = S.buatKonteks(path.join(__dirname, '../../backend'));
+let gagal = 0;
+const cek = (nama, ok, info) => { console.log((ok ? '  ✓ ' : '  ✗ ') + nama + (ok || info === undefined ? '' : '  ' + JSON.stringify(info))); if (!ok) gagal++; };
+S.jalankanFungsi(ctx, 'setupAplikasi');
+ctx.__seed = function () {
+  const now = ctx.sekarang_();
+  ctx.DB.insert('Users', [['Fina', 'FINANCE'], ['Andi', 'ANALIS'], ['Rina', 'REPORTING'], ['Dimas', 'DIREKTUR'], ['Tono', 'SAMPLING']]
+    .map(a => ({ Timestamp: now, Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Pusat' })));
+  ctx.DB.insert('Quotations', [1, 2, 3].map(n => ({ QL_ID: 'Q' + n, Timestamp: now, Nomor_QL: 'QL.01.PST.000' + n + '.XII.2026', Nama_Perusahaan: n === 3 ? 'PT A/B: Uji' : 'PT Uji', Kategori_Layanan: '01', Kode_Cabang: 'PST', Sales_Name: 'Ani',
+    Nilai_DPP: 10e6, Nilai_Total: 10e6, Status_QL: 'Won', Tanggal_Won: '2026-12-20 09:00:00', Skema_Kontrak_Bayar: 'Termin 50% DP - 50% Pelunasan' })));
+  ctx.DB.insert('Job_Tracking', [1, 2, 3].map(n => ({ Job_ID: 'J' + n, QL_ID: 'Q' + n, Nomor_QL: 'QL.01.PST.000' + n + '.XII.2026', Nama_Perusahaan: n === 3 ? 'PT A/B: Uji' : 'PT Uji', Kategori_Layanan: '01', Kode_Cabang: 'PST',
+    Tanggal_Won: '2026-12-20 09:00:00', Skema_Tagihan_Termin: 'Termin 50% DP - 50% Pelunasan', Status_Bayar: 'Belum Invoice' })));
+  ctx.flush_();
+};
+S.jalankanFungsi(ctx, '__seed'); S.resetCache();
+const tok = {}, masuk = n => tok[n] || (tok[n] = S.post(ctx, 'auth.login', { email: n + '@uji.id', password: 'rahasia123' }).data.token);
+const kirim = (n, aksi, p) => S.post(ctx, aksi, p, masuk(n));
+const job = (n, id) => kirim(n, 'tracking.list', {}).data.jobs.find(j => j.id === id);
+const f = nama => ({ data: Buffer.from('%PDF-' + nama).toString('base64'), mime: 'application/pdf', nama });
+const berkas = url => S.DRIVE[url.match(/\/d\/([^/]+)/)[1]];
+const isi = d => d.sub.filter(x => !x.trashed);
+let r, j;
+const izin = (n, id, slot) => { kirim(n, 'dok.mintaIzin', { targetType: 'JOB', targetId: id, docSlot: slot, docLabel: slot, reason: 'Revisi' }); return kirim('dimas', 'dok.putuskan', { reqKey: 'JOB:' + id + ':' + slot, keputusan: 'APPROVED' }).ok; };
+
+console.log('1. LHUS & draft LHU lebih dari satu revisi');
+const lhus = (n, nama, alasan, x) => kirim(n, 'tracking.simpan', Object.assign({ jobId: 'J1', stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: f(nama) }, alasanFile: { JOB_LHUS: alasan } }, x));
+r = lhus('andi', 'lhus.pdf', ''); cek('unggahan pertama tersimpan', r.ok, r.error);
+const awal = job('andi', 'J1').linkLhus;
+r = lhus('andi', 'lhus.pdf', ''); cek('ganti file tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
+r = lhus('andi', 'lhus.pdf', 'Salah satuan'); cek('alasan saja tidak cukup tanpa izin SPV', !r.ok && r.error.code === 'LOCKED', r);
+izin('andi', 'J1', 'JOB_LHUS'); r = lhus('andi', 'lhus.pdf', 'Salah satuan'); cek('revisi 1 setelah izin diterima', r.ok, r.error);
+r = lhus('andi', 'lhus.pdf', 'Lagi'); cek('izin hanya berlaku 1x', !r.ok && r.error.code === 'LOCKED', r);
+izin('andi', 'J1', 'JOB_LHUS'); r = lhus('andi', '[02_LAB_LHUS] Rev.1 lhus.pdf', 'Tambah parameter'); cek('revisi 2 diterima', r.ok, r.error);
+j = job('andi', 'J1');
+cek('3 versi berurutan, yang terakhir dipakai', j.riwayat.JOB_LHUS.map(x => x.n).join() === '0,1,2' && j.riwayat.JOB_LHUS[2].u === j.linkLhus, j.riwayat);
+cek('alasan dan pengunggah tercatat', j.riwayat.JOB_LHUS[2].a === 'Tambah parameter' && j.riwayat.JOB_LHUS[2].o === 'Andi');
+cek('berkas lama tetap ada di Drive', !berkas(awal).trashed);
+cek('nama berkas memuat nomor revisi', berkas(j.linkLhus).name === '[02_LAB_LHUS] Rev.2 lhus.pdf', berkas(j.linkLhus).name);
+r = kirim('andi', 'tracking.simpan', { jobId: 'J1', stage: 'LAB', stLab: 'LHUS Terbit', kosongkan: ['JOB_LHUS'], alasanFile: { JOB_LHUS: 'x' } }); cek('mengosongkan tetap perlu izin', !r.ok && r.error.code === 'LOCKED', r);
+const lhu = (s, a) => (a && s === 'JOB_DRAFT_LHU' && izin('rina', 'J1', s), kirim('rina', 'tracking.simpan', { jobId: 'J1', stage: 'REPORTING', stRep: 'Draft LHU', files: { [s]: f('lhu.pdf') }, alasanFile: { [s]: a } }));
+r = [lhu('JOB_DRAFT_LHU', ''), lhu('JOB_DRAFT_LHU', 'Revisi klien 1'), lhu('JOB_DRAFT_LHU', 'Revisi klien 2')]; cek('draft LHU bisa direvisi berkali-kali', r.every(x => x.ok) && job('rina', 'J1').riwayat.JOB_DRAFT_LHU.length === 3, r);
+r = [lhu('JOB_FINAL_LHU', ''), lhu('JOB_FINAL_LHU', 'ganti')]; cek('LHU final tetap terkunci', r[0].ok && !r[1].ok && r[1].error.code === 'LOCKED', r);
+r = kirim('dimas', 'tracking.simpan', { jobId: 'J1', stage: 'SAMPLING', stSampling: 'Terjadwal' }); cek('peran tanpa hak tahap tetap ditolak', !r.ok);
+
+console.log('2. Data lama: berkas tanpa riwayat menjadi versi awal');
+ctx.__lama = function () { ctx.DB.update('Job_Tracking', 'J2', { Link_LHUS: 'https://drive.google.com/file/d/LAMA/view' }); ctx.flush_(); }; S.jalankanFungsi(ctx, '__lama'); S.resetCache();
+cek('tanpa riwayat tidak menambah isi layar', !job('andi', 'J2').riwayat);
+izin('andi', 'J2', 'JOB_LHUS');
+r = kirim('andi', 'tracking.simpan', { jobId: 'J2', stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: f('b.pdf') }, alasanFile: { JOB_LHUS: 'Koreksi' } });
+j = job('andi', 'J2'); cek('berkas lama tercatat sebagai versi awal', r.ok && j.riwayat.JOB_LHUS[0].u.includes('LAMA') && j.riwayat.JOB_LHUS[1].n === 1, r.error || j.riwayat);
+
+console.log('3. Invoice per termin');
+const inv = (id, a, x) => { const t = job('fina', 'J1').termin; return kirim('fina', 'tracking.simpan', { jobId: 'J1', stage: 'FINANCE', filesTermin: { [id]: f('inv-' + id + '.pdf') }, termin: Object.assign({ ver: t.ver, bayar: { [id]: { st: 'Terkirim', no: 'INV-' + id } }, alasanFile: { [id]: a } }, x) }); };
+r = [inv('t1', ''), inv('t2', '')]; j = job('fina', 'J1');
+cek('termin 1 dan 2 punya file sendiri', r.every(x => x.ok) && j.termin.bayar.t.t1.url && j.termin.bayar.t.t1.url !== j.termin.bayar.t.t2.url, r);
+const invLama = j.termin.bayar.t.t1.url;
+r = inv('t1', 'Alamat salah'); cek('ganti invoice tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
+izin('fina', 'J1', 'JOB_INVOICE#T1');
+r = inv('t1', 'Alamat salah'); j = job('fina', 'J1');
+cek('setelah izin, revisi invoice termin 1 tercatat', r.ok && j.termin.bayar.t.t1.rv.length === 2 && j.termin.bayar.t.t1.rv[1].a === 'Alamat salah' && !berkas(invLama).trashed, r.error || j.termin.bayar);
+cek('invoice termin 2 tidak ikut berubah', j.termin.bayar.t.t2.rv.length === 1);
+r = kirim('fina', 'tracking.simpan', { jobId: 'J1', stage: 'FINANCE', termin: { ver: j.termin.ver, bayar: { t1: { st: 'Lunas' } } } }); cek('simpan biasa tidak menghapus riwayat', r.ok && job('fina', 'J1').termin.bayar.t.t1.rv.length === 2, r.error);
+cek('peran tanpa akses harga tidak menerima riwayat invoice', !JSON.stringify(job('rina', 'J1')).includes(invLama) && !JSON.stringify(job('andi', 'J1')).includes(invLama));
+
+console.log('4. Satukan folder dengan CRM lama');
+const D = ctx.DriveApp, induk = D.createFolder('Ekalab CRM System'), qlLama = induk.createFolder('Arsip Quotation (QL)'), opsLama = induk.createFolder('Arsip Operasional & LHU (Job Tracking)');
+const jobLama = opsLama.createFolder('PT Uji').createFolder('2027').createFolder('QL.01.PST.0001.XII.2026'); opsLama.createFolder('PT A/B: Uji');
+ctx.__prop = function () { ctx.setProp_('FOLDER_LAMA_QL_ID', qlLama.getUrl()); ctx.flushProp_(); }; S.jalankanFungsi(ctx, '__prop');
+const sebelum = job('rina', 'J1'), idV4 = sebelum.folder;
+cek('cekFolderLama hanya melihat', S.jalankanFungsi(ctx, 'cekFolderLama').hasil === false && job('rina', 'J1').folder === idV4);
+r = S.jalankanFungsi(ctx, 'gabungFolderLama'); S.resetCache(); j = job('rina', 'J1');
+cek('pindah tuntas', r.hasil === true, r.log);
+cek('J2 ikut pindah ke folder lama', berkas(job('andi', 'J2').linkLhus).induk.parent.parent.parent === opsLama);
+cek('link berkas tidak berubah', j.linkDraft === sebelum.linkDraft && !berkas(j.linkDraft).trashed);
+cek('folder pekerjaan diperbarui', j.folder !== idV4 && !S.DRIVE[j.folder].trashed && S.DRIVE[idV4].trashed);
+cek('hanya ada satu folder per PT', isi(opsLama).filter(x => x.name === 'PT Uji').length === 1);
+cek('diulang tetap aman', S.jalankanFungsi(ctx, 'gabungFolderLama').hasil === true);
+
+console.log('5. Pergantian tahun & nama PT');
+ctx.__kosong = function () { ctx.DB.update('Job_Tracking', 'J1', { Folder_Job_ID: '' }); ctx.flush_(); };
+isi(isi(opsLama).find(x => x.name === 'PT Uji')).find(x => x.name === '2026').sub.filter(x => x.name.includes('0001')).forEach(x => x.setTrashed(true));
+S.jalankanFungsi(ctx, '__kosong'); S.resetCache(); r = lhu('JOB_DRAFT_LHU', 'Revisi 2027');
+cek('pekerjaan 2026 memakai foldernya yang sudah ada di 2027', r.ok && job('rina', 'J1').folder === jobLama.getId(), r.error || job('rina', 'J1').folder);
+r = kirim('andi', 'tracking.simpan', { jobId: 'J3', stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: f('c.pdf') } });
+cek('nama PT dengan garis miring memakai folder lama yang sama', r.ok && isi(opsLama).length === 2, isi(opsLama).map(x => x.name));
+
+console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
+process.exit(gagal ? 1 : 0);

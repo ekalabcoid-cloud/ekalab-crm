@@ -10,8 +10,9 @@ var SLOT_DOK = [['DOC_QL', 'linkPdf', 'Dokumen Penawaran (QL PDF)'], ['DOC_PO', 
 
 function totalPpn(dpp, st) { var n = angka(dpp); return /belum|exclude/i.test(st || '') ? Math.round(n * 1.11) : n; }
 function bulanBukuIni() {
-  var d = new Date(), c = (Sesi.boot && Sesi.boot.pengaturan && Sesi.boot.pengaturan.cutoff) || 25, m = d.getMonth() + 1, y = d.getFullYear();
-  if (d.getDate() > c && m !== 12) m++; else if (m === 12 && d.getDate() > 20) { m = 1; y++; }
+  // sama dengan bulanBuku_ di backend: Desember memakai tanggal tutup buku tahun itu, bulan lain memakai tanggal reguler
+  var d = new Date(), P = (Sesi.boot && Sesi.boot.pengaturan) || {}, c = P.cutoff || 25, m = d.getMonth() + 1, y = d.getFullYear(), des = String(P.cutoffDes || '');
+  if (m === 12 && des.slice(0, 4) === String(y) ? isoHari(d) > des : d.getDate() > c) m++;
   if (m > 12) { m = 1; y++; }
   return y + '-' + ('0' + m).slice(-2);
 }
@@ -93,6 +94,12 @@ function htmlBackdate() {
     UI.bidang('Sales pemilik', UI.pilih('salesPemilik', [['', 'Saya sendiri']].concat((Sesi.boot.sales || []).map(function (x) { return [x, x]; })), '')) + '</div></details>';
 }
 
+/* Termin QL dari server; backend yang belum diperbarui hanya mengirim teks skemanya. */
+function terminDariQL(q) {
+  if (q.termin) return q.termin;
+  var h = uraiTermin_(q.skema); return { ver: 0, rows: h.rows, bayar: { t: {} }, kira: !h.pasti };
+}
+
 var QLAksi = {
   buat: function (awal) {
     awal = awal || {};
@@ -123,7 +130,7 @@ var QLAksi = {
       UI.bidang('PDF penawaran', '<input class="in" type="file" name="file" accept="application/pdf,.pdf">', { penuh: true, bantu: q.linkPdf ? 'Sudah ada PDF. Unggah lagi hanya bila ingin mengganti (perlu izin bila terkunci).' : 'Maksimal 20 MB. Disimpan ke folder arsip Google Drive.' }) + '</div>',
       tombol: [{ label: 'Batal' }, { label: 'Simpan & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
         if (!angka($('[name=dpp]', m.el).value)) return UI.tandaiSalah(m.el, { dpp: 'Nilai DPP wajib diisi.' });
-        UI.berkas($('[name=file]', m.el)).then(function (f) {
+        UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
           var d = { id: q.id, dpp: angka($('[name=dpp]', m.el).value), statusPpn: $('[name=statusPpn]', m.el).value }; if (f) d.file = f;
           return simpanLalu('ql.kirim', d, b, { modal: m });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
@@ -143,7 +150,7 @@ var QLAksi = {
       '<p style="margin:0 0 10px">PDF penawaran dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
       '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
       tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
-        UI.berkas($('[name=file]', m.el)).then(function (f) {
+        UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
           var d = { id: q.id }; if (f) d.file = f;
           return simpanLalu('ql.kirim', d, b, { modal: m });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
@@ -193,16 +200,18 @@ var QLAksi = {
       '<div class="penuh pratinjau" data-pratinjau></div>' +
       (won || !Sesi.hak('backdate') ? '' : UI.bidang('Tanggal Won', UI.input('tanggalWon', '', { tipe: 'date' }), { bantu: 'Kosongkan = hari ini. Isi untuk pekerjaan lampau.' })) +
       (won ? '' : UI.bidang('Pola kontrak', UI.pilih('polaKontrak', POLA_KONTRAK, 'SINGLE')) + UI.bidang('Jumlah tahap', UI.input('jumlahTahap', '1', { tipe: 'number', attr: ' min="1" max="24"' }), { bantu: 'Untuk kontrak berkala: tahap 2 dst. otomatis dijadwalkan.' })) +
-      UI.bidang('Skema pembayaran', UI.pilih('skemaBayar', SKEMA_BAYAR, String(q.skema || '').split(' • ').pop() || SKEMA_BAYAR[0]), { penuh: won }) +
+      '<fieldset class="penuh"><legend>Termin pembayaran</legend><div class="penuh" data-termin></div></fieldset>' +
       '<div class="penuh"><label>Dokumen deal (otomatis terkunci setelah diunggah)</label><div data-slot-akar style="display:grid;gap:8px">' + tampil(petaKunciQL()) + '</div></div>' +
       UI.bidang('Rincian multi lokasi / cerobong (opsional)', UI.area('subText', '', { ph: 'Satu baris per lokasi/cerobong. Kosongkan bila tidak berubah.', baris: 3 }), { penuh: true }) +
       UI.bidang('Siklus regulasi', UI.pilih('siklus', SIKLUS, '', 'Otomatis sesuai kategori')) + UI.bidang('Rincian uji', UI.input('rincianUji', '')) + '</div>',
       tombol: [{ label: 'Batal' }, { label: won ? 'Simpan dokumen' : 'Simpan Deal (Won)', kelas: 'hijau', aksi: function (m, b) {
+        var salahT = form.periksa(); if (salahT) { $('[data-termin]', m.el).scrollIntoView({ block: 'center' }); return UI.toast(salahT, 'peringatan'); }
         var d = UI.dataForm(m.el), files = {}, kos = [], tugas = [];
         $$('[data-slot]', m.el).forEach(function (inp) { if (inp.files && inp.files[0]) tugas.push(UI.berkas(inp).then(function (f) { files[inp.getAttribute('data-slot')] = f; })); });
         $$('[data-kosong]', m.el).forEach(function (c) { if (c.checked) kos.push(c.getAttribute('data-kosong')); });
-        Promise.all(tugas).then(function () {
-          var p = { id: q.id, dpp: d.dpp ? angka(d.dpp) : '', statusPpn: d.statusPpn, skemaBayar: d.skemaBayar, files: files, kosongkan: kos };
+        UI.proses(b, function () { return Promise.all(tugas); }).then(function () {
+          var p = { id: q.id, dpp: d.dpp ? angka(d.dpp) : '', statusPpn: d.statusPpn, files: files, kosongkan: kos };
+          if (!won || form.berubah()) { p.termin = { ver: tm.ver, rows: form.rows(), alasan: form.alasan() }; p.skemaBayar = teksTermin_(form.rows()); }
           if (!won) { p.polaKontrak = d.polaKontrak; p.jumlahTahap = d.jumlahTahap; if (d.tanggalWon) p.tanggalWon = d.tanggalWon; } else p.kelolaSaja = true;
           if (d.subText) { p.subText = d.subText; p.siklus = d.siklus; p.rincianUji = d.rincianUji; }
           if (!won && !Object.keys(files).length && !q.linkPo && !q.linkSpk) {
@@ -211,7 +220,9 @@ var QLAksi = {
           return simpanLalu('ql.deal', p, b, { modal: m });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
       } }] });
-    pasangRupiah(m.el, function () { pratinjauPpn(m); }); pratinjauPpn(m);
+    var tm = terminDariQL(q), form = TerminForm($('[data-termin]', m.el), { rows: tm.rows, kunci: (tm.bayar || {}).t, kira: tm.kira, teksLama: tm.teks || (tm.kira ? intiSkema_(q.skema) : ''), log: tm.log, alasan: won,
+      total: function () { return totalPpn($('[name=dpp]', m.el).value || q.dpp, $('[name=statusPpn]', m.el).value); } });
+    pasangRupiah(m.el, function () { pratinjauPpn(m); form.segar(); }); pratinjauPpn(m);
     m.el.addEventListener('click', function (e) {
       var t = e.target.closest('[data-minta]'); if (!t) return;
       var s = SLOT_DOK.filter(function (x) { return x[0] === t.getAttribute('data-minta'); })[0];
@@ -243,6 +254,7 @@ var QLAksi = {
       ['Tanggal', tglId(q.tanggal, true)], ['Status', lencanaStatus(q.status) + (q.revisiKe ? ' <span class="lencana">Revisi ' + q.revisiKe + '</span>' : '')]];
     if (!sensor) info.push(['Nilai', rp(q.total) + ' <span class="redup kecil">(DPP ' + rp(q.dpp) + ', ' + esc(q.statusPpn || '-') + ')</span>']);
     if (q.status === 'Won') info.push(['Bulan buku', namaBulanBuku(q.bulanBuku)], ['Skema', esc(q.skema || '-')]);
+    if (!sensor && q.termin && q.termin.rows.length > 1) info.push(['Termin', q.termin.rows.map(function (r) { var s = stTermin_(q.termin.bayar, r.id); return esc(teksTermin_([r])) + ' <span class="lencana ' + (s === 'Lunas' ? 'hijau' : s === 'Terkirim' ? 'biru' : '') + '">' + esc(s === 'Belum' ? 'Belum ditagih' : s === 'Terkirim' ? 'Invoice terkirim' : s) + '</span>'; }).join('<br>')]);
     if (q.lokasi) info.push(['Lokasi / cerobong', esc(q.lokasi)]);
     if (q.alasanLost) info.push(['Alasan lost', esc(q.alasanLost)]);
     if (q.basBerubah) info.push(['Titik BAS', '<span class="lencana kuning">Perlu penyesuaian</span> ' + esc(q.catatanTitik || q.statusTitik || '')]);

@@ -70,42 +70,27 @@ function periodeLap_(p) {
   return o;
 }
 
-/** Realisasi Finance per QL dari Job_Tracking (status bayar + rincian termin). */
-function finansialJob_() {
-  var peta = {};
-  DB.all('Job_Tracking').forEach(function (j) {
-    var id = teks_(j.QL_ID); if (!id) return;
-    var t = {}; try { t = JSON.parse(j.Rincian_Termin_Json || '{}') || {}; } catch (e) { }
-    var f = peta[id] = peta[id] || { status: [], tertagih: 0, lunas: 0, jumlah: 0 };
-    f.status.push(teks_(j.Status_Bayar) || 'Belum Invoice'); f.jumlah++;
-    f.tertagih += angka_(t.nominalTertagih); f.lunas += angka_(t.nominalLunas);
+/**
+ * Realisasi Finance per QL, dari daftar termin tiap pekerjaan. Nilai QL dibagi rata ke pekerjaannya, lalu dikalikan porsi yang sudah ditagih/lunas.
+ * Persentase memakai termin yang sebenarnya. Nominal tertagih catatan lama yang sama persis di beberapa pekerjaan (hasil sinkron) dihitung sekali.
+ */
+function realisasiQL_(nilai, q, jobs) {
+  if (!jobs || !jobs.length) return { inv: 0, lunas: 0, co: nilai };
+  var T = bacaTermin_(q, jobs), total = totalQL_(q), inv = 0, lunas = 0, nt = 0, nl = 0, lihat = {};
+  jobs.forEach(function (j) {
+    var b = bayarJob_(T, j), p = porsiTermin_(T.rows, b, total), sidik = teks_(j.Nomor_Invoice) + '|' + teks_(j.Rincian_Termin_Json);
+    inv += nilai / jobs.length * p[0]; lunas += nilai / jobs.length * p[1];
+    if ((b.nt || b.nl) && !lihat[sidik]) { lihat[sidik] = 1; nt += b.nt || 0; nl += b.nl || 0; }
   });
-  return peta;
-}
-/** Porsi tertagih & lunas sebuah job berdasarkan status bayar (dipakai bila nominal termin tidak diisi). */
-function porsiBayar_(sb) {
-  var s = String(sb || '');
-  if (s === 'Lunas (Paid)' || s === 'Lunas 100% (Paid)') return [1, 1];
-  if (s === 'Invoice Terkirim') return [1, 0];
-  if (/Termin 2/.test(s) && /60%/.test(s)) return [0.6, /Lunas/.test(s) ? 0.6 : 0];
-  if (/Termin 1/.test(s) && /40%/.test(s)) return [0.4, /Lunas/.test(s) ? 0.4 : 0];
-  if (/Termin 1/.test(s) && /50%/.test(s)) return [0.5, /Lunas/.test(s) ? 0.5 : 0];
-  return [0, 0];
-}
-function realisasiQL_(nilai, f) {
-  if (!f) return { inv: 0, lunas: 0, co: nilai };
-  var inv = 0, lunas = 0;
-  if (f.tertagih > 0) inv = Math.min(nilai, f.tertagih);
-  else f.status.forEach(function (s) { inv += nilai / f.jumlah * porsiBayar_(s)[0]; });
-  if (f.lunas > 0) lunas = Math.min(nilai, f.lunas);
-  else f.status.forEach(function (s) { lunas += nilai / f.jumlah * porsiBayar_(s)[1]; });
+  if (nt > 0) inv = Math.min(nilai, nt);
+  if (nl > 0) lunas = Math.min(nilai, nl);
   inv = Math.round(inv); lunas = Math.round(Math.min(lunas, inv || lunas));
   return { inv: inv, lunas: lunas, co: Math.max(0, nilai - inv) };
 }
 
 // ============================================================ EXECUTIVE SUMMARY
 aksi('exec.data', { cache: true, roles: PERAN_LAP, fn: function (ctx, p) {
-  var u = ctx.user, ck = cakupanLap_(u, p), per = periodeLap_(p), fin = finansialJob_();
+  var u = ctx.user, ck = cakupanLap_(u, p), per = periodeLap_(p), jobQL = petaJobQL_();
   var kat = {}; Object.keys(KATEGORI).forEach(function (k) { kat[k] = { kode: k, label: KATEGORI[k], won: 0, wonN: 0, pipeline: 0, n: 0 }; });
   var k = { won: 0, tagihanWon: 0, wonN: 0, pipeline: 0, terkirimN: 0, lostN: 0, draftN: 0, inv: 0, lunas: 0, co: 0, coN: 0, kontrak: 0, kontrakN: 0 };
   var bulan = {}, cabang = {}, tahunTren = per.tahun;
@@ -113,7 +98,7 @@ aksi('exec.data', { cache: true, roles: PERAN_LAP, fn: function (ctx, p) {
     if (!q.QL_ID) return;
     var stt = teks_(q.Status_QL), kc = teks_(q.Kode_Cabang).toUpperCase() || 'PST';
     if (!ck.global && kc !== ck.kode) return;
-    var nilai = omzet_(q), bb = bbQL_(q), kd = kodeKategori_(q.Kategori_Layanan), r = stt === 'Won' ? realisasiQL_(nilai, fin[q.QL_ID]) : null;
+    var nilai = omzet_(q), bb = bbQL_(q), kd = kodeKategori_(q.Kategori_Layanan), r = stt === 'Won' ? realisasiQL_(nilai, q, jobQL[teks_(q.QL_ID)]) : null;
     // tren bulanan (tahun periode, atau semua bila ALL)
     if (['Won', 'Terkirim', 'Lost'].indexOf(stt) > -1 && (per.tipe === 'ALL' || bb.slice(0, 4) === tahunTren)) {
       var m = bulan[bb] = bulan[bb] || { bulan: bb, qlN: 0, qlNilai: 0, wonN: 0, won: 0, inv: 0, lunas: 0, co: 0, lostN: 0, terkirimN: 0 };
