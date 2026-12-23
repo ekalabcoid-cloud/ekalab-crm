@@ -334,6 +334,17 @@ function titikTampil_(s, harga) { s = teks_(s) || 'Sesuai QL Awal'; return harga
 /** Buang kolom kosong agar respons ringkas (klien memperlakukan yang hilang sebagai ''). */
 function ringkasObj_(o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] === null || o[k] === undefined) delete o[k]; }); return o; }
 
+/** Nomor urut WO/LHU berikutnya: melanjutkan nomor terbesar pada tahun kalender yang sama, jadi tiap Januari mulai lagi dari 001. */
+function urutWoBaru_(jobs, tpl, thn) {
+  var pola = teks_(tpl).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('\\{NO\\}', '(\\d+)').replace(/\\\{[A-Z]+\\\}/g, '.+?'), re = new RegExp('^\\s*' + pola + '\\s*$', 'i'), maks = 0, n = 0;
+  jobs.forEach(function (j) {
+    var wo = teks_(j.Nomor_WO_LHU); if (!wo) return;
+    var y = wo.match(/(?:^|\D)(20\d{2})(?!\d)/g), th = y ? +y[y.length - 1].slice(-4) : (tglObj_(j.Tgl_Registrasi_Sampel) || tglObj_(j.Tanggal_Won) || new Date(0)).getFullYear();
+    if (th !== thn) return;
+    n++; var m = wo.match(re); if (m) maks = Math.max(maks, +m[1]);
+  });
+  return (maks || n) + 1;
+}
 function petaJobQL_() { var m = {}; DB.all('Job_Tracking').forEach(function (j) { var id = teks_(j.QL_ID); if (id && j.Job_ID) (m[id] = m[id] || []).push(j); }); return m; }
 aksi('tracking.list', { cache: true, fn: function (ctx) {
   if (jobHilang_() > 0) { kunci_(function () { return sinkronSemuaJob_(); }); }
@@ -346,12 +357,12 @@ aksi('tracking.list', { cache: true, fn: function (ctx) {
   };
   var matriks = pengaturan_('SAMPLE_MATRIX_CODES', 'UA:Udara Ambien,AL:Air Limbah').split(',').map(function (s) {
     var p = String(s).split(':'), kode = teks_(p[0]).toUpperCase(); return kode ? { kode: kode, label: teks_(p[1] || p[0]) } : null; }).filter(Boolean);
-  var nWo = 0, jobs = DB.all('Job_Tracking').filter(function (r) { if (teks_(r.Nomor_WO_LHU)) nWo++; return !!r.Job_ID; })
+  var jobs = DB.all('Job_Tracking').filter(function (r) { return !!r.Job_ID; })
     .map(function (r) { return ringkasObj_(objJob_(r, { blind: blind, harga: harga, kontak: kontak, ql: ql, jobQL: jobQL, termin: termin })); }).reverse();
   var tpl = pengaturan_('WO_FORMAT_TEMPLATE', '{NO}/EKA-LHU/{BULAN}/{TAHUN}'), now = new Date();
   return {
     jobs: jobs, matriks: matriks, woTemplate: tpl,
-    saranWo: tpl.replace('{NO}', ('000' + (nWo + 1)).slice(-3)).replace('{BULAN}', BULAN_ROMAWI[now.getMonth()]).replace('{TAHUN}', String(now.getFullYear())).replace('{CABANG}', 'EKA'),
+    saranWo: tpl.replace('{NO}', (function (x) { return x.length < 3 ? ('00' + x).slice(-3) : x; })(String(urutWoBaru_(DB.all('Job_Tracking'), tpl, now.getFullYear())))).replace('{BULAN}', BULAN_ROMAWI[now.getMonth()]).replace('{TAHUN}', String(now.getFullYear())).replace('{CABANG}', 'EKA'),
     sla: +pengaturan_('SLA_LHU_DAYS', '10') || 10, hMinus: +pengaturan_('DRAFT_LHU_H_MINUS', '2') || 2,
     hak: { blind: blind, harga: harga, termin: 1, tahap: Object.keys(TAHAP_JOB).filter(function (t) { return bolehTahap_(u, t); }), backdate: bolehBackdate_(u), batch: !blind && (bolehSalahSatuTahap_(u) || punyaPeran_(u, PERAN.SALES_MENU)) }
   };

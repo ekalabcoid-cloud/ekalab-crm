@@ -10,8 +10,9 @@ var SLOT_DOK = [['DOC_QL', 'linkPdf', 'Dokumen Penawaran (QL PDF)'], ['DOC_PO', 
 
 function totalPpn(dpp, st) { var n = angka(dpp); return /belum|exclude/i.test(st || '') ? Math.round(n * 1.11) : n; }
 function bulanBukuIni() {
-  var d = new Date(), c = (Sesi.boot && Sesi.boot.pengaturan && Sesi.boot.pengaturan.cutoff) || 25, m = d.getMonth() + 1, y = d.getFullYear();
-  if (d.getDate() > c && m !== 12) m++; else if (m === 12 && d.getDate() > 20) { m = 1; y++; }
+  // sama dengan bulanBuku_ di backend: Desember memakai tanggal tutup buku tahun itu, bulan lain memakai tanggal reguler
+  var d = new Date(), P = (Sesi.boot && Sesi.boot.pengaturan) || {}, c = P.cutoff || 25, m = d.getMonth() + 1, y = d.getFullYear(), des = String(P.cutoffDes || '');
+  if (m === 12 && des.slice(0, 4) === String(y) ? isoHari(d) > des : d.getDate() > c) m++;
   if (m > 12) { m = 1; y++; }
   return y + '-' + ('0' + m).slice(-2);
 }

@@ -50,6 +50,10 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [23 Des, f4s] Ganti tahun buku:
+  - Tutup buku Desember 2026 = 23 Desember (`YEAR_END_CUTOFF_JSON`). Mulai 24 Desember masuk buku Januari 2027. Diatur di CRM lama selama masa uji, karena Pengaturan disalin dari sana.
+  - Nomor mengikuti tanggal kalender: QL 24–31 Desember tetap `.XII.2026`, QL Januari mulai `0001.I.2027`. Nomor WO mulai lagi dari 001 tiap Januari.
+  - Bulan buku di layar dan tahun buku bawaan laporan memakai tanggal tutup buku yang sama dengan backend.
 - [23 Des, f4r] Revisi berkas, folder Drive, dan ukuran PDF:
   - Berkas pekerjaan yang diganti tidak dibuang. Versi lama tersimpan di Drive (nama berkas diberi `Rev.1`, `Rev.2`) dan tercatat di kolom baru `Job_Tracking.Riwayat_Berkas_Json`; untuk invoice, di baris terminnya. Isinya: revisi ke berapa, waktu, oleh siapa, alasan.
   - Setiap revisi, termasuk LHUS dan draft LHU, tetap perlu izin SPV/Manajer (1x per penggantian) dan alasan. Versi sebelumnya tetap bisa dibuka siapa pun yang boleh melihat berkas itu.
