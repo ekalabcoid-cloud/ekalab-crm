@@ -166,10 +166,10 @@ var Pen = {
       (kunci ? '' : '<button class="btn kecil" data-aksi="tambah-bagian">' + ikon('plus') + ' Bagian</button>') + '</div><div data-items>' + Pen.htmlItems() + '</div></div>';
     var harga = '<div class="kartu isi"><h3 class="ed-judul">4. Harga, pajak & pembayaran</h3><div class="form">' +
       UI.bidang('Status PPN', UI.pilih('ppn', STATUS_PPN, q.Status_PPN, undefined, ' data-f="Status_PPN"')) +
-      UI.bidang('Termin pembayaran', UI.input('termin', q.Termin, { attr: ' data-f="Termin" list="daftar-termin"' }) + '<datalist id="daftar-termin">' + SKEMA_BAYAR.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>') +
       UI.bidang('Diskon (%)', UI.input('diskonP', q.Diskon_Persen || '', { tipe: 'number', attr: ' step="0.01" min="0" max="100" data-f="Diskon_Persen"' }), { bantu: 'Diskon ikut dihitung sebagai potongan dari harga standar.' }) +
       UI.bidang('atau diskon nominal (Rp)', '<input class="in" name="diskonN" inputmode="numeric" data-rupiah data-f="Diskon_Nominal" value="' + (q.Diskon_Nominal ? Math.round(q.Diskon_Nominal).toLocaleString('id-ID') : '') + '" placeholder="0">') +
       (M.lihatHpp ? UI.bidang('PPh di RAB (%)', UI.input('pph', q.PPh_Persen === undefined || q.PPh_Persen === '' ? '' : q.PPh_Persen, { tipe: 'number', attr: ' step="0.01" data-f="PPh_Persen" placeholder="' + M.cfg.PPH_PERSEN + '"' })) : '') +
+      '<fieldset class="penuh"><legend>Termin pembayaran</legend><div class="penuh" data-termin></div>' + UI.bidang('Tulisan di dokumen', UI.input('termin', q.Termin, { attr: ' data-f="Termin"' }), { penuh: true, bantu: 'Terisi otomatis dari daftar di atas. Boleh diedit bila kalimat di dokumen perlu berbeda.' }) + '</fieldset>' +
       '</div></div>';
     var ket = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">5. Ketentuan</h3>' + (kunci ? '' : '<div class="baris"><button class="btn kecil" data-aksi="ket-katalog">Muat dari katalog</button><button class="btn kecil" data-aksi="ket-tambah">' + ikon('plus') + ' Ketentuan</button></div>') + '</div>' +
       '<div class="form" style="margin:10px 0">' +
@@ -309,6 +309,7 @@ var Pen = {
     var nItem = E.q.sections.reduce(function (s, x) { return s + x.items.length; }, 0);
     h += '<div class="kecil redup" style="margin-top:10px">' + nItem + ' item · ' + E.q.lokasi.length + ' end-user</div>';
     el.innerHTML = h;
+    if (E.termin) E.termin.segar();
     var stEl = $('[data-ed-status]', Pen.akar()); if (stEl) stEl.innerHTML = Pen.teksStatus();
   },
   mintaMargin: debounce(function () {
@@ -350,6 +351,11 @@ var Pen = {
     if (!$('#daftar-satuan')) document.body.insertAdjacentHTML('beforeend', '<datalist id="daftar-satuan">' + SATUAN_UMUM.map(function (s) { return '<option value="' + s + '">'; }).join('') + '</datalist>');
     if (Pen.terkunci()) { $$('.ed-kolom input, .ed-kolom select, .ed-kolom textarea', el).forEach(function (x) { x.disabled = true; }); }
     else pasangSaranQL(el, {});
+    var uT = uraiTermin_(q.Termin);
+    E.termin = TerminForm($('[data-termin]', el), { rows: q.terminRows || uT.rows, baca: Pen.terkunci(), kira: !q.terminRows && !uT.pasti, teksLama: q.Termin, total: function () { return E.calc.totals.Total; },
+      ubah: function (rows) { q.terminRows = JSON.parse(JSON.stringify(rows)); q.Termin = teksTermin_(rows); $('[name=termin]', el).value = q.Termin; Pen.ubah(); } });
+    // kalimat diketik langsung dengan persentase yang jelas: daftar terminnya ikut menyesuaikan
+    ctx.on('change', '[name=termin]', function (inp) { var h = uraiTermin_(inp.value); if (h.pasti && inp.value.trim() && !samaTermin_(h.rows, E.termin.rows())) { q.terminRows = h.rows; E.termin.isi(h.rows); } });
     var nama = $('[name=company]', el), kons = $('[name=konsultan]', el);
     // kolom kepala
     ctx.on('input', '[data-f]', function (inp) {
@@ -602,6 +608,8 @@ var Pen = {
   simpan: function (btn) {
     var E = Pen.E, q = E.q, el = Router.ctx && Router.ctx.el;
     if (!String(q.Nama_Pelanggan || '').trim()) { if (el) UI.tandaiSalah(el, { company: 'Nama perusahaan wajib diisi.' }); UI.toast('Nama perusahaan wajib diisi.', 'galat'); return Promise.resolve(false); }
+    var salahT = q.terminRows ? cekSusunanTermin_(q.terminRows, E.calc.totals.Total) : ''; if (salahT) { UI.toast('Termin pembayaran: ' + salahT, 'peringatan'); var wT = el && $('[data-termin]', el); if (wT) wT.scrollIntoView({ block: 'center' }); return Promise.resolve(false); }
+    if (!q.terminRows && uraiTermin_(q.Termin).pasti) q.terminRows = uraiTermin_(q.Termin).rows;
     var kirim = Pen.bersih();
     return UI.proses(btn, function () { return T('pen.simpan', { quote: kirim }, { sesudah: [['ql.list', {}], ['dok.kunciList', {}]] }); }).then(function (r) {
       var baru = !q.ID_Draft;

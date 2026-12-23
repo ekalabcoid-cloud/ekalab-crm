@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f4p';
+var VERSI_APP = '4.0.0-f4q';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -445,6 +445,8 @@ var UI = {
   },
   area: function (nama, nilai, o) { o = o || {}; return '<textarea class="in" name="' + nama + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.baris ? ' rows="' + o.baris + '"' : '') + '>' + esc(nilai) + '</textarea>'; },
   pilih: function (nama, daftar, nilai, kosong, attr) { return '<select class="in" name="' + nama + '"' + (attr || '') + '>' + UI.pilihan(daftar, nilai, kosong) + '</select>'; },
+  /* select yang tidak pernah membuang nilai tersimpan: nilai di luar daftar ikut ditampilkan sebagai pilihan */
+  pilihAman: function (nama, daftar, nilai) { var ada = !nilai || daftar.some(function (x) { return String(Array.isArray(x) ? x[0] : x) === String(nilai); }); return UI.pilih(nama, ada ? daftar : [[nilai, nilai]].concat(daftar), nilai); },
   kosong: function (teks) { return '<div class="kosong">' + esc(teks) + '</div>'; },
   /* tabel dengan "muat lagi" (render bertahap untuk ratusan baris) */
   tabelBertahap: function (ctx, kunci, baris, fnBaris, kepala, o) {

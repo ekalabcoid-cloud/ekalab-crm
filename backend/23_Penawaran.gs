@@ -54,7 +54,7 @@ function bacaPenawaran_(h) {
   return {
     ID_Draft: h.ID_Draft, QL_ID: h.QL_ID, Nomor_QL: h.Nomor_QL, Revisi_Ke: nomor_(h.Revisi_Ke), Tanggal: h.Tanggal, Kategori_CRM: teks_(h.Kategori_CRM) || '01', Tipe_Penawaran: h.Tipe_Penawaran || 'RAB',
     Nama_Pelanggan: h.Nama_Pelanggan, Lead_Cust_ID: h.Lead_Cust_ID, Alamat: h.Alamat, Kepada_Yth: h.Kepada_Yth, Nama_Konsultan: h.Nama_Konsultan, Perihal: h.Perihal, Paragraf_Pembuka: h.Paragraf_Pembuka,
-    Lokasi_Pekerjaan: h.Lokasi_Pekerjaan, Mulai: h.Mulai, Selesai: h.Selesai, Nomor_Tender: h.Nomor_Tender, Deadline_Tender: isoTgl_(h.Deadline_Tender), Termin: h.Termin,
+    Lokasi_Pekerjaan: h.Lokasi_Pekerjaan, Mulai: h.Mulai, Selesai: h.Selesai, Nomor_Tender: h.Nomor_Tender, Deadline_Tender: isoTgl_(h.Deadline_Tender), Termin: h.Termin, terminRows: (json_aman_((h.QL_ID && DB.get('Quotations', h.QL_ID) || {}).Termin_Json, null) || {}).rows || null,
     Diskon_Persen: nomor_(h.Diskon_Persen), Diskon_Nominal: nomor_(h.Diskon_Nominal), Status_PPN: h.Status_PPN || 'Belum Termasuk PPN 11%', PPh_Persen: h.PPh_Persen,
     lokasi: json_aman_(h.Lokasi_Perusahaan_Json, []), ketentuan: json_aman_(h.Ketentuan_Json, []), variabel: json_aman_(h.Variabel_Json, {}),
     biayaInternal: json_aman_(h.Biaya_Internal_Json, []), lain: json_aman_(h.Lain_Json, []),
@@ -124,11 +124,14 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
   if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
   terapkanBiayaServer_(u, q, lama);
+  var rowsT = Array.isArray(q.terminRows) && q.terminRows.length ? rapikanTermin_(q.terminRows) : null;
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
   var nama = normalNamaPT_(q.Nama_Pelanggan), kat = kodeKategori_(q.Kategori_CRM), kons = teks_(q.Nama_Konsultan) ? normalNamaPT_(q.Nama_Konsultan) : '';
   var sub = lokasiKeSub_(q.lokasi, kons, kat), ringkas = ringkasLokasi_(sub);
   var stPpn = teks_(q.Status_PPN) || 'Belum Termasuk PPN 11%';
+
+  if (rowsT) { var salahT = cekSusunanTermin_(rowsT, t.Total); if (salahT) throw galat_('VALIDATION', 'Termin pembayaran: ' + salahT); }
 
   // 1) Quotations (nomor QL resmi + Lead otomatis) — dibuat saat simpan pertama
   var qlId = lama ? lama.QL_ID : '', nomor = lama ? lama.Nomor_QL : '', leadId = lama ? lama.Lead_Cust_ID : '', leadBaru = false;
@@ -151,6 +154,10 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   } else {
     DB.update('Quotations', qlId, { Nama_Perusahaan: nama, Kategori_Layanan: kat, Nilai_DPP: t.DPP, Status_PPN: stPpn, Nilai_Total: t.Total, Nama_Konsultan: kons,
       Rincian_Lokasi_Perusahaan: ringkas, Sub_Companies_Json: sub.length ? JSON.stringify(sub) : '' });
+  }
+  if (rowsT) {                                                          // susunan termin ikut terbawa ke Deal dan Finance
+    var Tq = bacaTermin_(DB.get('Quotations', qlId), []);
+    if (!Tq.v4 || !samaTermin_(Tq.rows, rowsT)) { DB.pastikanKolom('Quotations', ['Termin_Json']); DB.update('Quotations', qlId, { Termin_Json: isiTermin_({ ver: Tq.ver + 1, rows: rowsT, bayar: {}, log: [] }) }); }
   }
 
   // 2) Penawaran (kepala)
@@ -237,7 +244,7 @@ function hapusPenawaranQL_(qlId) {
 /** Peta QL_ID → ID_Draft untuk daftar penawaran (penanda "RAB"). Aman bila tab belum dibuat. */
 function petaRabQL_() {
   var m = {};
-  try { DB.all('Penawaran').forEach(function (r) { if (r.QL_ID) m[r.QL_ID] = { id: r.ID_Draft, apr: teks_(r.Approval_Status), tier: nomor_(r.Approval_Tier_Perlu), tipe: r.Tipe_Penawaran }; }); } catch (e) { }
+  try { DB.all('Penawaran').forEach(function (r) { if (r.QL_ID) m[r.QL_ID] = { id: r.ID_Draft, apr: teks_(r.Approval_Status), tier: nomor_(r.Approval_Tier_Perlu), tipe: r.Tipe_Penawaran, termin: teks_(r.Termin) }; }); } catch (e) { }
   return m;
 }
 

@@ -16,6 +16,15 @@ var KOLOM_DIJAGA = { Users: ['Pass_Hash', 'Pass_Salt', 'Last_Login', 'Password']
 /** Kolom yang hanya diisi dari sumber selama di v4 masih kosong (setelah diisi di v4, nilai v4 menang). */
 var JAGA_BILA_ISI = {};
 
+/** Kolom termin & penagihan: setelah diisi lewat daftar termin v4, CRM lama tidak lagi menimpanya. */
+function kolomTerminV4_(t, r) {
+  if (t !== 'Quotations' && t !== 'Job_Tracking') return [];
+  var q = t === 'Quotations' ? r : DB.get('Quotations', r.QL_ID) || {}, o = json_aman_(q.Termin_Json || (t === 'Job_Tracking' ? r.Rincian_Termin_Json : ''), null);
+  if (!o || !o.rows) return [];
+  if (t === 'Quotations') return ['Skema_Kontrak_Bayar'];
+  return ['Skema_Tagihan_Termin'].concat(o.bayar && (o.bayar['*'] || o.bayar[r.Job_ID]) ? ['Status_Bayar', 'Nomor_Invoice', 'Link_Invoice', 'Tgl_Jatuh_Tempo_Invoice', 'Rincian_Termin_Json'] : []);
+}
+
 function sumber_() {
   var id = String(prop_('SUMBER_SPREADSHEET_ID')).trim(), m = id.match(/\/d\/([A-Za-z0-9_-]{20,})/); if (m) id = m[1];
   if (!id) throw new Error('Isi Script Properties SUMBER_SPREADSHEET_ID dengan ID spreadsheet CRM lama.');
@@ -62,6 +71,7 @@ function rencanaTab_(t, src) {
     if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
     var r = tgt.rows[idx[k]], beda = false;
     teks_(r.Diisi_Di_V4).split(',').forEach(function (h) { if (h) delete bersih[h]; });   // data perusahaan yang diisi di v4 tidak ditimpa / dikosongkan
+    kolomTerminV4_(t, r).forEach(function (h) { delete bersih[h]; });
     (JAGA_BILA_ISI[t] || []).forEach(function (h) { if (teks_(r[h]) !== '') delete bersih[h]; });
     Object.keys(bersih).forEach(function (h) { if (h.charAt(0) !== '_' && String(r[h] === undefined ? '' : r[h]) !== String(bersih[h])) beda = true; });
     if (beda) { ubah.push({ i: idx[k], data: bersih }); lap.ubah++; } else lap.sama++;

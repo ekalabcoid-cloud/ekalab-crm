@@ -50,6 +50,12 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [23 Des, f4q] Termin luwes dari penawaran sampai invoice, arsitektur tetap:
+  - Satu daftar termin per QL di kolom baru `Quotations.Termin_Json` (rencana, penagihan, riwayat). Kolom lama (skema, status bayar, nomor/file invoice, jatuh tempo) tetap diisi sebagai ringkasan. QL tanpa kolom ini dibaca dari data lama.
+  - Baris: persen, rupiah, atau sisanya; waktu tagih; tempo. 8 pilihan lama menjadi isi cepat. Marketing dan Finance mengubah daftar yang sama; setelah Won wajib beralasan; baris yang sudah ditagih/lunas terkunci; nominalnya dibekukan saat ditagih.
+  - Antrean Finance: DP sejak Won, termin "sebelum LHU" sejak sampel diregistrasi, sisanya setelah LHU final. Reporting diperingatkan (tidak diblokir) bila termin sebelum LHU belum lunas.
+  - Sinkron CRM lama tidak menimpa skema QL yang terminnya sudah disimpan di v4, dan tidak menimpa penagihan pekerjaan yang sudah diisi Finance di v4.
+  - Sampling boleh mengunggah BA dari tahap 1. Lab/Analis tidak menerima BA, FPPS, QL tanpa nominal, folder. Peran tanpa akses harga tidak menerima nominal, PO, SPK, invoice.
 - [22 Des, f4n] Pencarian Customers mencakup semua nama di penawaran (induk, konsultan, end-user) dan layanan. Nama yang belum punya kartu tampil di tabel terpisah, tidak menambah hitungan customer/tier. Lingkupnya sama dengan daftar penawaran per peran; FINANCE & ADMIN_SUPPORT hanya melihat nama dari QL Won.
 - [17 Des, f4i] Port v3.8.0 CRM lama: Tahap 5 Finance untuk QL multi-perusahaan/multi-cerobong cukup diisi 1x. Centang "terapkan ke semua pekerjaan dalam QL" menyalin status bayar, nomor invoice, termin, jatuh tempo, catatan & file invoice ke semua job ber-QL sama; Tahap 1–4 tetap per site. Default dicentang bila PT/cerobong berbeda; batch kontrak berkala (PT & cerobong sama) default tidak dicentang.
 - Nama pemilik data milik sales lain hanya terlihat oleh manajemen (SUPERADMIN, ADMIN, DIREKTUR, MANAGER_SALES, ADMIN_SUPPORT). Sales melihat "sales lain".
