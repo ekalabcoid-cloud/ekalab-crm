@@ -50,6 +50,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [27 Des, f4z] Lab subkon: banyak kontak dan banyak rekening per lab (kolom baru `M_Lab_Subkon.Kontak_Json` dan `Rekening_Json`, dibuat otomatis saat simpan pertama). Kolom Lab Subkon di parameter menjadi dropdown dari tab itu; ganti nama lab ikut mengganti parameternya. Yang bisa mengubah: Superadmin, Admin, Direktur, Manajer Teknis.
 - [27 Des, f4y] Termin yang langsung ditandai Lunas tidak lagi diberi tanggal tagih otomatis (Finance mengisi tanggal invoice). Nama file per termin menyebut terminnya: `[05_INVOICE] Rev.1 DP - nama.pdf`.
 - [27 Des, backend saja] Folder tahun: `cekFolderTahun()` dan `siapkanFolderTahun()` (06_Migrasi.gs) menyiapkan folder tahun buku berjalan untuk PT aktif di kedua arsip.
   - Folder QL mengikuti tahun di nomor QL, folder pekerjaan mengikuti tahun Won. QL 24-31 Desember 2026 bernomor `.XII.2026`, jadi berkasnya tetap di folder 2026 walau masuk buku 2027.

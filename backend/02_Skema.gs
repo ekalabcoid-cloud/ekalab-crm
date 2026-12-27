@@ -23,7 +23,7 @@ var SKEMA = {
   M_Paket_Jasa: { pk: 'ID_Paket', kolom: ['ID_Paket', 'Kategori_CRM', 'Nama_Paket', 'Deskripsi_Default', 'Satuan', 'HPP', 'Harga_Standar', 'Aktif', 'Siklus_Bulan'], teks: ['Kategori_CRM'] },
   M_Komponen_Biaya: { pk: 'Kode', kolom: ['Kode', 'Nama', 'Kelompok', 'Satuan_1', 'Satuan_2', 'Tarif_HPP', 'Harga_Jual_Standar', 'Tipe', 'Aktif'], teks: [] },
   M_Ketentuan: { pk: 'ID', kolom: ['ID', 'Kategori_CRM', 'Urutan', 'Teks', 'Default'], teks: ['Kategori_CRM'] },
-  M_Lab_Subkon: { pk: 'ID', kolom: ['ID', 'Nama_Lab', 'Kontak', 'Catatan'], teks: ['Kontak'] },
+  M_Lab_Subkon: { pk: 'ID', kolom: ['ID', 'Nama_Lab', 'Kontak', 'Catatan', 'Kontak_Json', 'Rekening_Json'], teks: ['Kontak'] },
   Usulan_Parameter: { pk: 'ID', kolom: ['ID', 'Tanggal', 'Pengusul', 'Nama_Parameter', 'Regulasi_Terkait', 'Satuan', 'Metode', 'Alasan', 'Status', 'Diverifikasi_Oleh', 'Catatan_Teknis', 'ID_Parameter_Baru'], teks: [] },
 
   // ---------- Fase 4: penawaran berbasis RAB (tertaut ke Quotations lewat QL_ID) ----------
