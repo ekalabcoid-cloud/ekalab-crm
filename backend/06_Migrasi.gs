@@ -213,3 +213,29 @@ function pindahIsi_(dari, ke, peta, hit, habis, tingkatJob) {
   }
   return true;
 }
+
+/**
+ * Rapikan folder "2026-R1", "2026-T2", dan sejenisnya di Arsip Quotation (QL): isinya dipindah ke folder tahunnya ("2026").
+ * Link berkas tidak berubah. Aman diulang. Folder kosongnya baru dibuang setelah sinkron CRM lama dimatikan,
+ * karena CRM lama masih bisa menyimpan berkas ke folder itu.
+ */
+function rapikanFolderTahun() {
+  var t0 = Date.now(), habis = function () { return Date.now() - t0 > MIGRASI_BATAS_MS; }, root = DriveApp.getFolderById(prop_('FOLDER_QL_ID')), pt = {}, hit = { berkas: 0 }, nFolder = 0, tuntas = true;
+  var sinkron = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'migrasiSalin'; });
+  DB.all('Quotations').forEach(function (q) { if (/-[RT]\d+/i.test(teks_(q.Nomor_QL)) && teks_(q.Nama_Perusahaan)) pt[teks_(q.Nama_Perusahaan)] = 1; });
+  var daftar = Object.keys(pt), ganti = {};
+  for (var i = 0; i < daftar.length && tuntas; i++) {
+    if (habis()) { tuntas = false; break; }
+    var nama = daftar[i], induk = subFolderAda_(root, nama) || subFolderAda_(root, bersihNamaFolder_(nama)); if (!induk) continue;
+    var it = induk.getFolders(), salah = [], f, m;
+    while (it.hasNext()) { f = it.next(); if (!f.isTrashed() && FOLDER_TAHUN_REVISI.test(f.getName())) salah.push(f); }
+    for (var k = 0; k < salah.length; k++) {
+      m = salah[k].getName().match(FOLDER_TAHUN_REVISI); f = subFolderAda_(induk, m[1]) || induk.createFolder(m[1]);
+      if (!pindahIsi_(salah[k], f, {}, hit, habis, 9)) { tuntas = false; break; }
+      nFolder++; if (!sinkron) { ganti[salah[k].getId()] = f.getId(); salah[k].setTrashed(true); }
+    }
+  }
+  if (Object.keys(ganti).length) kunci_(function () { DB.all('Quotations').forEach(function (q) { var b = ganti[teks_(q.Folder_ID)]; if (b) DB.update('Quotations', q.QL_ID, { Folder_ID: b }); }); });
+  Logger.log(hit.berkas + ' berkas dipindah dari ' + nFolder + ' folder revisi ke folder tahunnya.' + (sinkron && nFolder ? ' Folder kosongnya dibiarkan selama sinkron CRM lama menyala.' : '') + (tuntas ? ' Selesai.' : ' Waktu hampir habis, jalankan sekali lagi.'));
+  return tuntas;
+}

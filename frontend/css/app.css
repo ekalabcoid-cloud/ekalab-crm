@@ -238,10 +238,10 @@ table.tb { width: 100%; border-collapse: separate; border-spacing: 0; }
 .tm-nilai { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 6px; } .tm-nilai select { padding-left: 8px; padding-right: 4px; }
 .tm input[type=number] { appearance: textfield; -moz-appearance: textfield; } .tm input[type=number]::-webkit-inner-spin-button { display: none; }
 .tm-isi > .tm-ujung { flex: 1 1 170px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: flex-end; min-height: 38px; }
-.tm-tagih { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--garis); } .tm-berkas { grid-column: 1 / -1; } .tm-berkas input[type=file] { flex: 1; min-width: 0; max-width: 320px; }
+.tm-tagih { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--garis); } .tm-berkas { grid-column: 1 / -1; } .tm-berkas.tm-resi { grid-column: 2 / -1; } .tm-berkas input[type=file] { flex: 1; min-width: 0; max-width: 320px; }
 .tm-kaki { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; font-size: 12.5px; } .tm-pas { color: var(--hijau); font-weight: 600; } .tm-salah { color: var(--merah); font-weight: 600; }
 .tm-log { font-size: 12px; } .tm-log summary { cursor: pointer; color: var(--redup); font-weight: 600; } .tm-log > div { padding: 8px 0; border-bottom: 1px solid var(--garis); overflow-wrap: anywhere; }
-@media (max-width: 640px) { .tm-tagih { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tm-tagih { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tm-kurir, .tm-berkas.tm-resi { grid-column: 1 / -1; } }
 /* planner */
 .kepala-kal { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .kal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }

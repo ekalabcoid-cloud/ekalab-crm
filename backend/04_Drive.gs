@@ -16,6 +16,8 @@ function subFolder_(induk, nama) {
   c.put(k, f.getId(), 21600);
   return f;
 }
+/** Nomor revisi "...2026-R1" dulu ikut menjadi nama folder tahun. Folder tahun seharusnya hanya angka. */
+var FOLDER_TAHUN_REVISI = /^(20\d{2})-[RT]\d+/i;
 function folderQL_(perusahaan, tahun) {
   var root = prop_('FOLDER_QL_ID');
   if (!root) throw galat_('SETUP', 'FOLDER_QL_ID belum diatur di Script Properties.');

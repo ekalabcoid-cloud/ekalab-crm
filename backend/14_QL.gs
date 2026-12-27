@@ -164,7 +164,7 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
       out.url = fl.getUrl(); out.folder = fo.getId(); out.urlBaru.push(out.url); out.otomatis = true;
     } else if (p.file && p.file.data) {
       cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);
-      var f = folderQL_(q.Nama_Perusahaan, String(q.Nomor_QL).split('.')[5]);
+      var f = folderQL_(q.Nama_Perusahaan, tahunQL_(q.Nomor_QL));
       var s = simpanBerkas_(f, p.file, q.Nomor_QL + ' - ' + q.Nama_Perusahaan + ' - ' + capWaktu_());
       out.url = s.url; out.folder = f.getId(); out.urlBaru.push(s.url);
     }
@@ -247,7 +247,7 @@ aksi('ql.deal', { tulis: true, roles: PERAN_QL,
     var ada = Object.keys(files).filter(function (s) { return files[s] && files[s].data && SLOT_QL[s]; });
     if (!ada.length) return out;
     var folder; try { folder = q.Folder_ID ? DriveApp.getFolderById(q.Folder_ID) : null; } catch (e) { folder = null; }
-    if (!folder) folder = folderQL_(q.Nama_Perusahaan, String(q.Nomor_QL).split('.')[5]);
+    if (!folder || FOLDER_TAHUN_REVISI.test(folder.getName())) folder = folderQL_(q.Nama_Perusahaan, tahunQL_(q.Nomor_QL));   // folder "2026-R1" buatan versi lama tidak dipakai lagi
     out.folder = folder.getId();
     var awalan = { DOC_QL: '', DOC_PO: 'PO - ', DOC_SPK: 'SPK_KONTRAK - ', DOC_SCOPE: '[QL_APPROVE_NO_PRICE] QL_Tanpa_Nominal - ' };
     ada.forEach(function (s) {
@@ -259,7 +259,7 @@ aksi('ql.deal', { tulis: true, roles: PERAN_QL,
   fn: function (ctx, p) {
     var u = ctx.user, q = ambilQLBoleh_(ctx, p.id), pr = p._pra || { url: {} }, peta = petaKunci_(), petaUbah = false, kos = p.kosongkan || [], label = [];
     var sudahWon = teks_(q.Status_QL) === 'Won' || !!p.kelolaSaja, patch = {};
-    if (pr.folder && !q.Folder_ID) patch.Folder_ID = pr.folder;
+    if (pr.folder && pr.folder !== q.Folder_ID) patch.Folder_ID = pr.folder;
     Object.keys(SLOT_QL).forEach(function (s) {
       var kol = SLOT_QL[s].kolom, k = 'QL:' + p.id + ':' + s, lama = q[kol];
       if (pr.url[s] || kos.indexOf(s) > -1) {
