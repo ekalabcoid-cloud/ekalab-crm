@@ -11,7 +11,7 @@
  *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
  *
  * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
- * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, aturanOps }
+ * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, kargo, aturanOps }
  * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
  */
 function hitungPenawaran_(q, m, cfg) {
@@ -177,7 +177,11 @@ function rapiOps_(x) {
   function pilihan(v, daftar) { return daftar.indexOf(v) > -1 ? v : daftar[0]; }
   var o = { jenis: pilihan(x.jenis, ['lap', 'tiket', 'mob']), kode: String(x.kode || '').slice(0, 20) };
   if (o.jenis === 'tiket') { o.harga = n(x.harga); return o; }
-  if (o.jenis === 'mob') { o.cara = pilihan(x.cara, ['kg', 'borong']); if (o.cara === 'kg') { o.kg = n(x.kg); o.harga = n(x.harga); } else o.nilai = n(x.nilai); return o; }
+  if (o.jenis === 'mob') { o.cara = pilihan(x.cara, ['kg', 'borong']);
+    if (o.cara === 'kg') { o.kg = n(x.kg); o.harga = n(x.harga); o.lewat = pilihan(x.lewat, ['darat', 'udara']); } else o.nilai = n(x.nilai);
+    o.kota = String(x.kota || '').slice(0, 20); o.pickup = n(x.pickup); o.packing = n(x.packing); o.nilaiAlat = n(x.nilaiAlat);
+    return o;
+  }
   o.kegiatan = pilihan(x.kegiatan, ['biasa', 'iso', 'rca']); o.durasi = pilihan(x.durasi, ['24', 'sesaat']); o.kend = pilihan(x.kend, ['mobil', 'motor', 'tidak']);
   ['tek', 'spv', 'man', 'eks', 'hari', 'standby', 'makan', 'malam', 'nKend', 'hariKend', 'km', 'bbm'].forEach(function (k) { o[k] = n(x[k]); });
   o.sekamar = Number(x.sekamar) === 2 ? 2 : 1;
@@ -188,7 +192,8 @@ function rapiOps_(x) {
  * Biaya operasional dari tarif per provinsi (M_Tarif_Daerah) dan aturannya (M_Aturan_Ops).
  *   lap   : perdiem, uang makan, penginapan, kendaraan, BBM/tol untuk satu tim
  *   tiket : tiket pesawat pulang pergi per orang. Harga perkiraan, atau Tiket_PP di tabel, ditambah cadangan
- *   mob   : kirim peralatan pulang pergi. Berat x ongkos per kg x 2 arah, atau nilai borongan PP, ditambah cadangan
+ *   mob   : kirim peralatan pulang pergi. Berat (paling sedikit berat minimal ekspedisi) x ongkos per kg x 2 arah, atau nilai borongan PP,
+ *           ditambah cadangan, lalu pickup, packing, dan asuransi bila diisi. Ongkos: isian penawaran, kota di M_Tarif_Kargo, lalu Kargo_Per_Kg provinsi
  * Hasil: { lines, total, kurang } — kurang = tarif yang dibutuhkan tetapi belum diisi, sehingga HPP belum lengkap.
  */
 function hitungOps_(x, m) {
@@ -202,8 +207,14 @@ function hitungOps_(x, m) {
   if (o.jenis === 'tiket') kali('Tiket pesawat PP' + daerah + ket, 1, 'Orang', 1, 'PP', Math.round((o.harga || d.Tiket_PP || 0) * cad), 'harga tiket');
   else if (o.jenis === 'mob') {
     if (o.cara === 'borong') kali('Mob-demob peralatan PP' + daerah + ket, 1, 'Paket', 1, 'PP', Math.round(o.nilai * cad), 'biaya mob-demob');
-    else if (o.kg > 0) kali('Kirim peralatan' + daerah + ket, o.kg, 'Kg', 2, 'Arah', Math.round((o.harga || d.Kargo_Per_Kg || 0) * cad), 'ongkos kirim per kg');
-    else kurang.push('berat peralatan');
+    else if (o.kg > 0) {
+      var kota = (m.kargo || []).filter(function (t) { return t.Kode === o.kota && t.Prov === o.kode; })[0] || {}, udara = o.lewat === 'udara', min = (udara ? kota.Udara_Min : kota.Darat_Min) || 0;
+      kali('Kirim peralatan ' + (udara ? 'udara' : 'darat/laut') + (kota.Tujuan ? ' ' + kota.Tujuan + ',' : '') + daerah + (o.kg < min ? ', berat minimal' : '') + ket, Math.max(o.kg, min), 'Kg', 2, 'Arah',
+        Math.round((o.harga || (udara ? kota.Udara : kota.Darat || d.Kargo_Per_Kg) || 0) * cad), 'ongkos kirim per kg');
+    } else kurang.push('berat peralatan');
+    kali('Pickup dan antar peralatan (perkiraan)', o.pickup > 0 ? 1 : 0, 'Ls', 1, '', o.pickup, '');
+    kali('Packing peralatan (perkiraan)', o.packing > 0 ? 1 : 0, 'Ls', 1, '', o.packing, '');
+    kali('Asuransi pengiriman ' + String(a.ASURANSI || 0).replace('.', ',') + '% dari nilai alat', o.nilaiAlat > 0 ? 1 : 0, 'Paket', 2, 'Arah', Math.round(o.nilaiAlat * (a.ASURANSI || 0) / 100), 'persentase asuransi');
   } else {
     var tim = [['Teknisi', o.tek, 'Teknisi'], ['SPV', o.spv, 'SPV'], ['Manajer', o.man, 'Manajer'], ['Eksternal', o.eks, 'Eksternal']];
     var dur = o.durasi === '24' ? '24' : 'Sesaat', maks = a.MAKAN_MAKS || 3, makan = Math.min(o.makan, maks);

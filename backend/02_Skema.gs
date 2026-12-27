@@ -23,6 +23,7 @@ var SKEMA = {
   M_Paket_Jasa: { pk: 'ID_Paket', kolom: ['ID_Paket', 'Kategori_CRM', 'Nama_Paket', 'Deskripsi_Default', 'Satuan', 'HPP', 'Harga_Standar', 'Aktif', 'Siklus_Bulan'], teks: ['Kategori_CRM'] },
   M_Komponen_Biaya: { pk: 'Kode', kolom: ['Kode', 'Nama', 'Kelompok', 'Satuan_1', 'Satuan_2', 'Tarif_HPP', 'Harga_Jual_Standar', 'Tipe', 'Aktif'], teks: [] },
   M_Tarif_Daerah: { pk: 'Kode', kolom: ['Kode', 'Provinsi', 'Makan_Teknisi', 'Makan_SPV', 'Makan_Manajer', 'Makan_Eksternal', 'Inap_Teknisi', 'Inap_SPV', 'Inap_Manajer', 'Inap_Eksternal', 'Sewa_Mobil', 'Perdiem_Internal_24', 'Perdiem_Internal_Sesaat', 'Perdiem_Eksternal_24', 'Perdiem_Eksternal_Sesaat', 'Tiket_PP', 'Kargo_Per_Kg', 'Aktif'], teks: ['Kode'] },
+  M_Tarif_Kargo: { pk: 'Kode', kolom: ['Kode', 'Kode_Provinsi', 'Provinsi', 'Tujuan', 'Kabupaten', 'Darat_Per_Kg', 'Darat_Min_Kg', 'Darat_Hari', 'Udara_Per_Kg', 'Udara_Min_Kg', 'Udara_Hari', 'Aktif'], teks: ['Kode', 'Kode_Provinsi', 'Darat_Hari', 'Udara_Hari'] },
   M_Aturan_Ops: { pk: 'Kode', kolom: ['Kode', 'Nama', 'Nilai', 'Satuan', 'Keterangan'], teks: ['Kode'] },
   M_Ketentuan: { pk: 'ID', kolom: ['ID', 'Kategori_CRM', 'Urutan', 'Teks', 'Default'], teks: ['Kategori_CRM'] },
   M_Lab_Subkon: { pk: 'ID', kolom: ['ID', 'Nama_Lab', 'Kontak', 'Catatan', 'Kontak_Json', 'Rekening_Json'], teks: ['Kontak'] },
