@@ -50,6 +50,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [27 Des, f4u] Tiap termin punya info ekspedisi (`ek`) dan bukti ekspedisi (`ru`, riwayat `rr`) sendiri di `Termin_Json.bayar`, dengan izin 1x terpisah dari invoice (`JOB_RESI#T1`). Kolom `Link_Bukti_Ekspedisi` dan `Info_Ekspedisi` lama tetap dipakai untuk LHU / dokumen lain.
 - [27 Des, f4t, backend saja] Folder tahun arsip QL hanya angka. Nomor revisi (`...2026-R1`) dan jadwal kontrak (`-T2`) sebelumnya membuat folder `2026-R1`. `rapikanFolderTahun()` memindahkan isinya ke `2026`. CRM lama punya kode yang sama (uploadQLFile dan unggah dokumen Won), perlu diganti juga selama masih dipakai.
 - [23 Des, f4s] Ganti tahun buku:
   - Tutup buku Desember 2026 = 23 Desember (`YEAR_END_CUTOFF_JSON`). Mulai 24 Desember masuk buku Januari 2027. Diatur di CRM lama selama masa uji, karena Pengaturan disalin dari sana.

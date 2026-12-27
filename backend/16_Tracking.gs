@@ -259,21 +259,24 @@ function ringkasBayar_(T, j, total, patch) {
   if (b.b) r.bulanEksekusi = b.b;
   patch.Status_Bayar = statusTermin_(T.rows, b, total); patch.Nomor_Invoice = no.join(', '); patch.Link_Invoice = url; patch.Tgl_Jatuh_Tempo_Invoice = tempoTermin_(T.rows, b); patch.Rincian_Termin_Json = JSON.stringify(r);
 }
-/** Penagihan dari form Finance: status, nomor, tanggal, jatuh tempo, dan file per baris. */
+/** Penagihan dari form Finance: status, nomor, tanggal, jatuh tempo, info ekspedisi (ek), file invoice (url), dan bukti ekspedisi (ru) per baris. */
 function terapkanBayar_(T, q, j, jobs, p, url, u) {
-  var lama = bayarJob_(T, j), total = totalQL_(q), b = { t: {} }, kejadian = [], isi = p.bayar || {}, kos = p.kosongkan || [], alasan = p.alasanFile || {};
+  var lama = bayarJob_(T, j), total = totalQL_(q), b = { t: {} }, kejadian = [], isi = p.bayar || {};
   T.rows.forEach(function (r) {
     var x = isi[r.id] || {}, l = (lama.t || {})[r.id] || {}, st = ['Belum', 'Terkirim', 'Lunas'].indexOf(x.st) > -1 ? x.st : l.st || 'Belum', o = { st: st };
-    ['no', 'tgl', 'jt'].forEach(function (k) { var v = x[k] === undefined ? teks_(l[k]) : k === 'no' ? teks_(x[k]).slice(0, 80) : isoTgl_(x[k]); if (v) o[k] = v; });
+    ['no', 'tgl', 'jt', 'ek'].forEach(function (k) { var v = x[k] === undefined ? teks_(l[k]) : k === 'no' || k === 'ek' ? teks_(x[k]).slice(0, 80) : isoTgl_(x[k]); if (v) o[k] = v; });
     if (st !== 'Belum' && !o.tgl && (l.st || 'Belum') === 'Belum') o.tgl = hariIni_();
     if (st === 'Terkirim' && !o.jt && o.tgl && nomor_(r.tempo)) o.jt = tambahHariIso_(o.tgl, r.tempo);
     if (l.n > 0) o.n = l.n;
-    if (url[r.id]) o.url = url[r.id]; else if (l.url && kos.indexOf(r.id) < 0) o.url = l.url;
-    var rv = teks_(o.url) !== teks_(l.url) ? catatVersi_(l.rv, l.url, url[r.id], u, alasan[r.id]).slice(-10) : l.rv;
-    if (rv && rv.length) o.rv = rv;
-    if (l.url && url[r.id]) kejadian.push(r.nama + ': file invoice Rev.' + rv[rv.length - 1].n + (teks_(alasan[r.id]) ? ' (' + teks_(alasan[r.id]).slice(0, 120) + ')' : ''));
+    BERKAS_TERMIN.forEach(function (d) {
+      var kini = l[d.url], baru = (url[d.slot] || {})[r.id], a = teks_((p[d.alasan] || {})[r.id]);
+      if (baru) o[d.url] = baru; else if (kini && (p[d.kos] || []).indexOf(r.id) < 0) o[d.url] = kini;
+      var rv = teks_(o[d.url]) !== teks_(kini) ? catatVersi_(l[d.rv], kini, baru, u, a).slice(-10) : l[d.rv];
+      if (rv && rv.length) o[d.rv] = rv;
+      if (kini && baru) kejadian.push(r.nama + ': file ' + d.label + ' Rev.' + rv[rv.length - 1].n + (a ? ' (' + a.slice(0, 120) + ')' : ''));
+    });
     if (st !== (l.st || 'Belum')) kejadian.push(r.nama + ': ' + (l.st || 'Belum') + ' → ' + st + (o.no ? ' (' + o.no + ')' : ''));
-    if (st !== 'Belum' || o.no || o.jt || o.url || o.tgl || o.rv) b.t[r.id] = o;
+    if (st !== 'Belum' || o.no || o.jt || o.url || o.tgl || o.rv || o.ek || o.ru || o.rr) b.t[r.id] = o;
   });
   if (TERMIN_PENANDA.indexOf(teks_(p.penanda)) > -1) b.p = teks_(p.penanda);
   if (/^\d{4}-\d{2}$/.test(teks_(p.bulan))) b.b = teks_(p.bulan);
@@ -286,7 +289,7 @@ function terapkanBayar_(T, q, j, jobs, p, url, u) {
 }
 /** Bentuk ringkas untuk layar. */
 function objTermin_(T, bayar, gab) {
-  var o = { ver: T.ver, rows: T.rows, bayar: bayar }; if (gab) o.kunci = gab.t; if (!T.pasti) o.kira = 1; if (T.log.length) o.log = T.log.slice(-10).reverse(); return o;
+  var o = { ver: T.ver, rows: T.rows, bayar: bayar, resi: 1 }; if (gab) o.kunci = gab.t; if (!T.pasti) o.kira = 1; if (T.log.length) o.log = T.log.slice(-10).reverse(); return o;
 }
 
 // ---------- Baca ----------
@@ -386,14 +389,21 @@ function cekSlotJob_(ctx, j, p, tahap) {
   });
 }
 
-/** File invoice per termin: berkas yang sudah ada terkunci seperti dokumen lain (izin 1x atau approver). */
-function kunciInvoice_(j, id) { return 'JOB:' + j.Job_ID + ':JOB_INVOICE#' + String(id).toUpperCase(); }
+/** Berkas milik tiap termin (invoice & bukti ekspedisi): terkunci setelah diunggah seperti dokumen lain (izin 1x atau approver). url/rv = nama isiannya di data termin. */
+var BERKAS_TERMIN = [
+  { slot: 'JOB_INVOICE', url: 'url', rv: 'rv', files: 'filesTermin', kos: 'kosongkan', alasan: 'alasanFile', label: 'invoice' },
+  { slot: 'JOB_RESI', url: 'ru', rv: 'rr', files: 'filesResi', kos: 'kosongkanResi', alasan: 'alasanResi', label: 'bukti ekspedisi' }
+];
+function kunciTermin_(j, d, id) { return 'JOB:' + j.Job_ID + ':' + d.slot + '#' + String(id).toUpperCase(); }
+function berkasTerminAda_(p, d) { var f = p.termin && p[d.files] || {}; return Object.keys(f).filter(function (id) { return f[id] && f[id].data; }); }
 function cekFileTermin_(j, p, u) {
-  var q = DB.get('Quotations', j.QL_ID), T = bacaTermin_(q, q ? undefined : [j]), b = bayarJob_(T, j).t || {}, peta = petaKunci_(), f = p.filesTermin || {}, kos = (p.termin && p.termin.kosongkan) || [];
-  Object.keys(f).filter(function (id) { return f[id] && f[id].data; }).concat(kos).forEach(function (id) {
-    if (!/^t\d+$/.test(id)) throw tolak_('Termin tidak dikenal.');
-    var e = peta[kunciInvoice_(j, id)] || peta['JOB:' + j.Job_ID + ':JOB_INVOICE'];
-    if (b[id] && b[id].url && !((e && e.status === 'APPROVED') || approverDok_(u))) throw galat_('LOCKED', '🔒 File invoice termin ini sudah terkunci. Klik "Minta izin ganti" ke SPV/Manajer terlebih dahulu.');
+  var q = DB.get('Quotations', j.QL_ID), T = bacaTermin_(q, q ? undefined : [j]), b = bayarJob_(T, j).t || {}, peta = petaKunci_();
+  BERKAS_TERMIN.forEach(function (d) {
+    berkasTerminAda_(p, d).concat((p.termin && p.termin[d.kos]) || []).forEach(function (id) {
+      if (!/^t\d+$/.test(id)) throw tolak_('Termin tidak dikenal.');
+      var e = peta[kunciTermin_(j, d, id)] || (d.slot === 'JOB_INVOICE' ? peta['JOB:' + j.Job_ID + ':JOB_INVOICE'] : null);
+      if (b[id] && b[id][d.url] && !((e && e.status === 'APPROVED') || approverDok_(u))) throw galat_('LOCKED', '🔒 File ' + d.label + ' termin ini sudah terkunci. Klik "Minta izin ganti" ke SPV/Manajer terlebih dahulu.');
+    });
   });
 }
 
@@ -405,16 +415,19 @@ aksi('tracking.simpan', { tulis: true,
     var j = DB.get('Job_Tracking', p.jobId); if (!j) throw tolak_('Data pekerjaan tidak ditemukan.');
     cekSlotJob_(ctx, j, p, tahap);
     if (tahap === 'FINANCE') cekFileTermin_(j, p, u);
-    var ft = tahap === 'FINANCE' && p.termin ? p.filesTermin || {} : {}, adaT = Object.keys(ft).filter(function (id) { return ft[id] && ft[id].data; });
+    var adaT = tahap === 'FINANCE' && BERKAS_TERMIN.some(function (d) { return berkasTerminAda_(p, d).length; });
     var files = p.files || {}, ada = Object.keys(files).filter(function (s) { return SLOT_JOB[s] && files[s] && files[s].data; });
     var woBaru = (p.wo !== undefined && teks_(p.wo) !== '') ? teks_(p.wo) : teks_(j.Nomor_WO_LHU);
-    var perluFolder = ada.length || adaT.length || (woBaru !== teks_(j.Nomor_WO_LHU) && j.Folder_Job_ID);
+    var perluFolder = ada.length || adaT || (woBaru !== teks_(j.Nomor_WO_LHU) && j.Folder_Job_ID);
     if (!perluFolder) return out;
     var folder = folderJob_(j, woBaru); out.folder = folder.getId();
     var R = json_aman_(j.Riwayat_Berkas_Json, {}) || {}, rev = function (d, kini) { return revBerikut_(versiBerkas_(d, kini)); };
     ada.forEach(function (s) { var r = simpanBerkas_(folder, files[s], namaBerkasTahap_(SLOT_JOB[s].awalan, files[s], rev(R[s], j[SLOT_JOB[s].kolom])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); out.url[s] = r.url; out.urlBaru.push(r.url); });
-    out.urlTermin = {}; var qT = adaT.length && DB.get('Quotations', j.QL_ID), byr = adaT.length ? bayarJob_(bacaTermin_(qT, qT ? undefined : [j]), j).t || {} : {};
-    adaT.forEach(function (id) { var r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(SLOT_JOB.JOB_INVOICE.awalan, ft[id], rev((byr[id] || {}).rv, (byr[id] || {}).url)).replace(/\.[A-Za-z0-9]{1,5}$/, '')); out.urlTermin[id] = r.url; out.urlBaru.push(r.url); });
+    out.urlTermin = {}; var qT = adaT && DB.get('Quotations', j.QL_ID), byr = adaT ? bayarJob_(bacaTermin_(qT, qT ? undefined : [j]), j).t || {} : {};
+    if (adaT) BERKAS_TERMIN.forEach(function (d) {
+      var ft = p[d.files], url = out.urlTermin[d.slot] = {};
+      berkasTerminAda_(p, d).forEach(function (id) { var x = byr[id] || {}, r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(SLOT_JOB[d.slot].awalan, ft[id], rev(x[d.rv], x[d.url])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); url[id] = r.url; out.urlBaru.push(r.url); });
+    });
     return out;
   },
   fn: function (ctx, p) {
@@ -454,7 +467,11 @@ aksi('tracking.simpan', { tulis: true,
       if (p.termin.rows && gantiRencana_(T, q, jobs, p.termin, u, true)) jejak.push('susunan termin diubah');
       p.termin.semua = !q || (!!p.syncQl && jobs.length > 1);
       jejak = jejak.concat(terapkanBayar_(T, q, j, jobs, p.termin, pr.urlTermin || {}, u));
-      Object.keys(pr.urlTermin || {}).concat(p.termin.kosongkan || []).forEach(function (id) { [kunciInvoice_(j, id), 'JOB:' + j.Job_ID + ':JOB_INVOICE'].forEach(function (k) { if (peta[k]) { delete peta[k]; petaUbah = true; } }); });
+      BERKAS_TERMIN.forEach(function (d) {
+        Object.keys((pr.urlTermin || {})[d.slot] || {}).concat(p.termin[d.kos] || []).forEach(function (id) {
+          [kunciTermin_(j, d, id)].concat(d.slot === 'JOB_INVOICE' ? ['JOB:' + j.Job_ID + ':JOB_INVOICE'] : []).forEach(function (k) { if (peta[k]) { delete peta[k]; petaUbah = true; } });
+        });
+      });
       simpanTermin_(T, q, jobs);
       ['Nomor_Invoice', 'Status_Bayar', 'Skema_Tagihan_Termin', 'Rincian_Termin_Json', 'Tgl_Jatuh_Tempo_Invoice', 'Link_Invoice'].forEach(function (k) { patch[k] = j[k]; });
     } else if (tahap === 'FINANCE') {                                     // layar versi lama (belum disegarkan)

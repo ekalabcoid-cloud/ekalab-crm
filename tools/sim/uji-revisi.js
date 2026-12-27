@@ -106,5 +106,20 @@ r = S.jalankanFungsi(ctx, 'rapikanFolderTahun'); cek('berkas pindah ke 2026, fol
 ctx.ScriptApp.getProjectTriggers = pemicu;
 r = S.jalankanFungsi(ctx, 'rapikanFolderTahun'); cek('setelah sinkron mati, folder kosong dibuang', r.hasil && salahR.trashed && ptR().length === 1, r.log);
 
+console.log('7. Bukti ekspedisi per termin');
+const resi = (id, a, x) => { const t = job('fina', 'J2').termin; return kirim('fina', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', filesResi: { [id]: f('resi-' + id + '.pdf') }, termin: Object.assign({ ver: t.ver, bayar: { [id]: { ek: 'JNE ' + id } }, alasanResi: { [id]: a } }, x) }); };
+r = [resi('t1', ''), resi('t2', '')]; j = job('fina', 'J2'); const B2 = () => job('fina', 'J2').termin.bayar.t;
+cek('tiap termin punya resi dan bukti sendiri', r.every(x => x.ok) && j.termin.resi === 1 && B2().t1.ek === 'JNE t1' && B2().t2.ek === 'JNE t2' && B2().t1.ru && B2().t2.ru && B2().t1.ru !== B2().t2.ru, r.map(x => x.error));
+const ruLama = B2().t1.ru; cek('nama berkas memakai awalan ekspedisi', berkas(ruLama).name.indexOf('[06_EKSPEDISI]') === 0, berkas(ruLama).name);
+r = resi('t1', 'Salah foto'); cek('ganti bukti tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
+izin('fina', 'J2', 'JOB_INVOICE#T1'); r = resi('t1', 'Salah foto'); cek('izin invoice tidak membuka bukti ekspedisi', !r.ok && r.error.code === 'LOCKED', r);
+izin('fina', 'J2', 'JOB_RESI#T1'); r = resi('t1', 'Salah foto');
+cek('setelah izin, Rev.1 tercatat dan bukti lama tetap ada', r.ok && B2().t1.rr.length === 2 && B2().t1.rr[1].a === 'Salah foto' && !berkas(ruLama).trashed && !B2().t1.rv, r.error || B2());
+r = resi('t1', 'Lagi'); cek('izin bukti hanya 1x', !r.ok && r.error.code === 'LOCKED', r);
+r = kirim('fina', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: job('fina', 'J2').termin.ver, bayar: { t1: { st: 'Terkirim', no: 'INV-9' } } }, filesTermin: { t1: f('inv.pdf') } });
+cek('simpan invoice tidak menghapus bukti ekspedisi', r.ok && B2().t1.url && B2().t1.ru && B2().t1.ek === 'JNE t1', r.error || B2());
+r = kirim('dimas', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: job('fina', 'J2').termin.ver, bayar: {}, kosongkanResi: ['t2'] } });
+cek('peran di luar Finance tidak bisa mengosongkan', !r.ok && B2().t2.ru, r);
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

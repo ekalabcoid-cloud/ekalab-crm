@@ -16,7 +16,7 @@ var TAHAP = [
   { k: 'FINANCE', n: 5, label: 'Invoice & Ekspedisi', tim: 'Tim Finance', warna: 'hijau' }
 ];
 var SLOT_JOB = { JOB_SAMPLING: ['linkSampling', 'BA / Form Sampling'], JOB_LHUS: ['linkLhus', 'LHUS Lab'], JOB_DRAFT_LHU: ['linkDraft', 'Draft LHU'], JOB_FINAL_LHU: ['linkFinal', 'LHU Final (TTD)'],
-  JOB_INVOICE: ['linkInvoice', 'Invoice'], JOB_RESI: ['linkResi', 'Bukti Ekspedisi / Resi'], JOB_FPPS: ['linkFpps', 'FPPS'], JOB_SCOPE: ['linkScope', 'QL Approve Tanpa Nominal'] };
+  JOB_INVOICE: ['linkInvoice', 'Invoice'], JOB_RESI: ['linkResi', 'Bukti ekspedisi LHU / dokumen lain'], JOB_FPPS: ['linkFpps', 'FPPS'], JOB_SCOPE: ['linkScope', 'QL Approve Tanpa Nominal'] };
 var CEKLIS = [['BA', 'Berita Acara Sampling (BAS)'], ['FORM', 'Form Data Lapangan'], ['FISIK', 'Fisik & Wadah Sampel Sesuai']];
 var BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -83,12 +83,12 @@ var JobAksi = {
       : isianFile('data-slot="' + kode + '"', url, e) + (url ? '<label class="kecil redup"><input type="checkbox" data-kosong="' + kode + '"> kosongkan</label>' : '');
     return '<div class="slot ' + (terkunci ? 'terkunci' : '') + '" data-slot-wadah="' + kode + '"><div class="isi-penuh"><div class="tebal">' + esc(d[1]) + '</div><div class="baris" style="margin-top:4px">' + status + revKini(riw, url) + linkDok(url, 'Lihat') + '</div>' + riwayatBerkas(riw, url) + '</div>' + kanan + '</div>';
   },
-  /* file invoice milik satu termin (terkunci setelah diunggah, sama seperti slot dokumen lain) */
-  berkasTermin: function (j, r, b, boleh) {
-    var url = b.url, e = petaKunciQL()['JOB:' + j.id + ':JOB_INVOICE#' + r.id.toUpperCase()], kunci = url && !Sesi.hak('approverDok') && !(e && e.status === 'APPROVED');
-    return '<label>File invoice</label><div class="baris">' + linkDok(url, 'Lihat') + revKini(b.rv, url) + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
-      (e && e.status === 'PENDING' ? '<span class="lencana kuning">Menunggu izin</span>' : '<button type="button" class="btn kecil" data-minta="JOB_INVOICE#' + r.id.toUpperCase() + '">Minta izin ganti</button>')
-      : isianFile('data-file-termin="' + r.id + '"', url, e) + (url ? '<label class="cek kecil"><input type="checkbox" data-kosong-termin="' + r.id + '"> kosongkan</label>' : '')) + '</div>' + riwayatBerkas(b.rv, url);
+  /* file invoice atau bukti ekspedisi milik satu termin (terkunci setelah diunggah, sama seperti slot dokumen lain) */
+  berkasTermin: function (j, r, b, boleh, resi) {
+    var slot = resi ? 'JOB_RESI' : 'JOB_INVOICE', url = resi ? b.ru : b.url, riw = resi ? b.rr : b.rv, e = petaKunciQL()['JOB:' + j.id + ':' + slot + '#' + r.id.toUpperCase()], kunci = url && !Sesi.hak('approverDok') && !(e && e.status === 'APPROVED');
+    return '<label>' + (resi ? 'Bukti ekspedisi' : 'File invoice') + '</label><div class="baris">' + linkDok(url, 'Lihat') + revKini(riw, url) + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
+      (e && e.status === 'PENDING' ? '<span class="lencana kuning">Menunggu izin</span>' : '<button type="button" class="btn kecil" data-minta="' + slot + '#' + r.id.toUpperCase() + '">Minta izin ganti</button>')
+      : isianFile((resi ? 'data-file-resi' : 'data-file-termin') + '="' + r.id + '"', url, e) + (url ? '<label class="cek kecil"><input type="checkbox" ' + (resi ? 'data-kosong-resi' : 'data-kosong-termin') + '="' + r.id + '"> kosongkan</label>' : '')) + '</div>' + riwayatBerkas(riw, url);
   },
   /* pekerjaan lain dalam 1 QL/PO (multi-perusahaan / multi-cerobong / batch) */
   saudaraQL: function (j) {
@@ -164,7 +164,7 @@ var JobAksi = {
           B('Penanda', P('penanda', ST_PENANDA, byr.p || '')) + B('Bulan eksekusi (carry-over)', I('bulan', byr.b || '', { tipe: 'month' })) +
           (byr.nt ? '<div class="penuh kecil redup">Nominal tertagih di catatan lama: ' + rp(byr.nt) + '</div>' : '') : '<div class="penuh banner kuning">Backend belum diperbarui. Daftar termin muncul setelah kode Apps Script versi baru dipasang.</div>') + '</fieldset>'
           : B('Status bayar', '<div class="in statis">' + esc(j.stBayar || 'Belum Invoice') + '</div>')) +
-        B('Info ekspedisi', I('ekspedisi', j.ekspedisi, { ph: 'Kurir & no. resi' })) + B('Catatan finance', A('catFin', j.catFin, { baris: 2 })) +
+        B('Info ekspedisi LHU / dokumen lain', I('ekspedisi', j.ekspedisi, { ph: 'Kurir & no. resi' })) + B('Catatan finance', A('catFin', j.catFin, { baris: 2 })) +
         '<div class="penuh" style="display:grid;gap:8px">' + this.slot(j, 'JOB_RESI', boleh('FINANCE')) + '</div>');
     var m = UI.modal({ judul: hak.blind ? 'Pekerjaan Lab (Blind)' : 'Tracking Pekerjaan', sub: j.blind ? '' : (j.wo || j.nomorQl), lebar: true, isi: html, tanpaFokus: true,
       tombol: [{ label: 'Tutup' }, { label: 'Simpan tahap', kelas: 'utama', id: 'simpan', aksi: function (m, b) { self.simpan(j, m, b); } }] });
@@ -173,7 +173,8 @@ var JobAksi = {
     pasangRupiah(m.el);
     var wT = $('[data-termin]', m.el);
     m.termin = wT ? TerminForm(wT, { rows: tm.rows, kunci: tm.kunci || byr.t, bayar: byr, kira: tm.kira, teksLama: tm.kira ? intiSkema_(j.skemaTermin) : '', log: tm.log, alasan: true, baca: !boleh('FINANCE'),
-      siap: a.tagih.map(function (r) { return r.id; }), total: function () { return j.total || j.dpp || 0; }, berkas: function (r, b) { return self.berkasTermin(j, r, b, boleh('FINANCE')); } }) : null;
+      siap: a.tagih.map(function (r) { return r.id; }), total: function () { return j.total || j.dpp || 0; }, berkas: function (r, b) { return self.berkasTermin(j, r, b, boleh('FINANCE')); },
+      resi: tm.resi ? function (r, b) { return self.berkasTermin(j, r, b, boleh('FINANCE'), true); } : null }) : null;
     var tampilTab = function (k) {
       aktif = k;
       $$('[data-tab]', m.el).forEach(function (b) { b.classList.toggle('aktif', b.getAttribute('data-tab') === k); });
@@ -211,7 +212,7 @@ var JobAksi = {
       if (t.hasAttribute('data-minta')) {
         var kd = t.getAttribute('data-minta');
         var idT = kd.split('#')[1], tT = idT && ((byr.t || {})[idT.toLowerCase()] || {});
-        DokKunci.minta({ targetType: 'JOB', targetId: j.id, docSlot: kd, docLabel: idT ? 'Invoice ' + tm.rows.filter(function (r) { return r.id === idT.toLowerCase(); })[0].nama : SLOT_JOB[kd][1], nomor: j.wo || j.nomorQl, company: j.company, currentUrl: idT ? tT.url : j[SLOT_JOB[kd][0]] }, function () {
+        DokKunci.minta({ targetType: 'JOB', targetId: j.id, docSlot: kd, docLabel: idT ? (kd.indexOf('JOB_RESI') === 0 ? 'Bukti ekspedisi ' : 'Invoice ') + tm.rows.filter(function (r) { return r.id === idT.toLowerCase(); })[0].nama : SLOT_JOB[kd][1], nomor: j.wo || j.nomorQl, company: j.company, currentUrl: idT ? (kd.indexOf('JOB_RESI') === 0 ? tT.ru : tT.url) : j[SLOT_JOB[kd][0]] }, function () {
           if (idT) { t.outerHTML = '<span class="lencana kuning">Menunggu izin</span>'; return Q('dok.kunciList', {}, { paksa: true }); }
           Q('dok.kunciList', {}, { paksa: true }).then(function () { var w = $('[data-slot-wadah="' + kd + '"]', m.el); if (w) w.outerHTML = self.slot(j, kd, true); });
         });
@@ -236,10 +237,13 @@ var JobAksi = {
       ['ekspedisi', 'catFin'].forEach(function (x) { p[x] = d[x]; });
       if (!m.termin) return UI.toast('Backend belum diperbarui, jadi Tahap 5 belum bisa disimpan. Pasang kode Apps Script versi baru dulu.', 'peringatan');
       var salahT = m.termin.periksa(); if (salahT) return UI.toast(salahT, 'peringatan');
-      p.termin = { ver: j.termin.ver, bayar: m.termin.bayar(), penanda: d.penanda, bulan: d.bulan, kosongkan: $$('[data-kosong-termin]', f).filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-kosong-termin'); }) };
+      var centang = function (a) { return $$('[' + a + ']', f).filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute(a); }); };
+      p.termin = { ver: j.termin.ver, bayar: m.termin.bayar(), penanda: d.penanda, bulan: d.bulan, kosongkan: centang('data-kosong-termin'), kosongkanResi: centang('data-kosong-resi') };
       if (m.termin.berubah()) { p.termin.rows = m.termin.rows(); p.termin.alasan = m.termin.alasan(); }
-      p.filesTermin = {}; p.termin.alasanFile = {};
-      $$('[data-file-termin]', f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var id = inp.getAttribute('data-file-termin'); p.termin.alasanFile[id] = alasan(inp); tugas.push(UI.berkas(inp).then(function (x) { p.filesTermin[id] = x; })); });
+      [['data-file-termin', 'filesTermin', 'alasanFile'], ['data-file-resi', 'filesResi', 'alasanResi']].forEach(function (a) {
+        p[a[1]] = {}; p.termin[a[2]] = {};
+        $$('[' + a[0] + ']', f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var id = inp.getAttribute(a[0]); p.termin[a[2]][id] = alasan(inp); tugas.push(UI.berkas(inp).then(function (x) { p[a[1]][id] = x; })); });
+      });
       var cekSync = $('[name=syncQl]', f); p.syncQl = !!(cekSync && cekSync.checked);
     }
     p.alasanFile = {};

@@ -2,7 +2,7 @@
 var ST_TERMIN = [['Belum', 'Belum ditagih'], ['Terkirim', 'Invoice terkirim'], ['Lunas', 'Lunas']];
 /**
  * o: { rows, kunci:{id:{st,n}} baris yang sudah ditagih, total:fn nilai total, baca, kira, alasan (minta alasan bila berubah), ubah:fn,
- *      bayar: { t:{…} } → menampilkan isian penagihan, siap:[id], berkas:fn(baris, tagihan) → html }
+ *      bayar: { t:{…} } → menampilkan isian penagihan, siap:[id], berkas:fn(baris, tagihan) → html, resi:fn(baris, tagihan) → html bukti ekspedisi }
  */
 function TerminForm(wadah, o) {
   var awal = JSON.parse(JSON.stringify(o.rows)), rows = JSON.parse(JSON.stringify(o.rows)), kunci = o.kunci || {}, tagih = o.bayar ? JSON.parse(JSON.stringify(o.bayar.t || {})) : null, F = {};
@@ -12,7 +12,7 @@ function TerminForm(wadah, o) {
   F.berubah = function () { return !samaTermin_(awal, rows); };
   F.salah = function () { return cekSusunanTermin_(rows, o.total ? o.total() : 0, { t: kunci }); };
   F.alasan = function () { var a = $('[name=terminAlasan]', wadah); return a ? a.value.trim() : ''; };
-  F.bayar = function () { var h = {}; rows.forEach(function (r) { var b = tagih[r.id] || {}; h[r.id] = { st: b.st || 'Belum', no: b.no || '', tgl: b.tgl || '', jt: b.jt || '' }; }); return h; };
+  F.bayar = function () { var h = {}; rows.forEach(function (r) { var b = tagih[r.id] || {}; h[r.id] = { st: b.st || 'Belum', no: b.no || '', tgl: b.tgl || '', jt: b.jt || '' }; if (o.resi) h[r.id].ek = b.ek || ''; }); return h; };
   F.isi = function (baru) { rows = JSON.parse(JSON.stringify(baru)); gambar(); };
   F.segar = function () { angkaSaja(); };
   /* Pesan bila belum bisa disimpan ('' bila siap); isian yang kurang ikut ditandai. */
@@ -39,7 +39,8 @@ function TerminForm(wadah, o) {
       (tagih ? '<div class="tm-tagih">' + kotak('Status', pilihan('b.st', ST_TERMIN, b.st || 'Belum', o.baca)) + kotak('Nomor invoice', '<input class="in" data-tm="b.no" value="' + esc(b.no || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
         kotak('Tanggal tagih', '<input class="in" type="date" data-tm="b.tgl" value="' + esc(b.tgl || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
         kotak('Jatuh tempo', '<input class="in" type="date" data-tm="b.jt" value="' + esc(b.jt || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
-        '<div class="tm-berkas" data-tm-berkas="' + r.id + '">' + (o.berkas ? o.berkas(r, b) : '') + '</div></div>' : '') + '</div>';
+        '<div class="tm-berkas" data-tm-berkas="' + r.id + '">' + (o.berkas ? o.berkas(r, b) : '') + '</div>' +
+        (o.resi ? kotak('Kurir &amp; no. resi', '<input class="in" data-tm="b.ek" maxlength="80" value="' + esc(b.ek || '') + '" placeholder="Mis. JNE 0123456789"' + (o.baca ? ' disabled' : '') + '>', 'tm-kurir') + '<div class="tm-berkas tm-resi" data-tm-berkas="' + r.id + ':resi">' + o.resi(r, b) + '</div>' : '') + '</div>' : '') + '</div>';
   }
   function gambar() {
     var simpanFile = {}, alasan = F.alasan();                       // file yang sudah dipilih tidak hilang saat baris digambar ulang
