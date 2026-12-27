@@ -50,6 +50,7 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [27 Des, f4x] Executive Summary, Evaluasi Sales & AI, dan Laporan Margin RAB hanya untuk Kepala Cabang dan Manajer ke atas; SPV tidak lagi. Finance tetap melihat Executive dan Margin, Admin Support tetap melihat Executive.
 - [27 Des, f4w] Di Tracking, peran SALES murni hanya melihat pekerjaannya sendiri (`salesSaja_`). SPV, Kepala Cabang, Manajer, dan tim operasional tetap melihat semua. Logo EAE di login dan sidebar (`frontend/img`).
 - [27 Des, f4v] Tiap termin punya tanggal bayar (`tb`) dan bukti pembayaran (`ub`, riwayat `rb`), diunggah Finance saat status Lunas. Daftar Tracking menampilkan status tagihan tiap termin untuk peran yang boleh melihat harga.
 - [27 Des, f4u] Tiap termin punya info ekspedisi (`ek`) dan bukti ekspedisi (`ru`, riwayat `rr`) sendiri di `Termin_Json.bayar`, dengan izin 1x terpisah dari invoice (`JOB_RESI#T1`). Kolom `Link_Bukti_Ekspedisi` dan `Info_Ekspedisi` lama tetap dipakai untuk LHU / dokumen lain.

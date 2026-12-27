@@ -142,5 +142,13 @@ cek('sales tidak melihat pekerjaan sales lain', lihat('ani').every(x => x.sales 
 cek('SPV, Manajer, dan tim operasional melihat semua', ['sari', 'maya', 'fina', 'tono', 'andi', 'rina', 'rangkap'].every(n => lihat(n).length === jml) && jml >= 3);
 r = kirim('budi', 'tracking.batch', { qlId: 'Q2', label: 'X' }); cek('sales tidak bisa menambah batch di QL sales lain', !r.ok && r.error.code === 'FORBIDDEN', r);
 
+console.log('10. Menu khusus Manajer ke atas');
+const T3 = [['executive', 'exec.data'], ['evaluasi', 'eval.data'], ['margin', 'rabLap.ringkas']];
+const buka = n => { const b = kirim(n, 'auth.boot', {}).data.menu.map(m => m.id); return T3.map(t => { const a = kirim(n, t[1], {}).ok, m = b.includes(t[0]); return a === m ? (a ? 1 : 0) : 'beda'; }).join(''); };
+cek('SPV dan Sales tidak bisa membuka ketiganya', buka('sari') === '000' && buka('budi') === '000', [buka('sari'), buka('budi')]);
+cek('Manajer dan Direktur bisa membuka ketiganya', buka('maya') === '111' && buka('dimas') === '111', [buka('maya'), buka('dimas')]);
+cek('Finance hanya Executive dan Margin', buka('fina') === '101', buka('fina'));
+cek('SPV tetap bisa membuka Capaian, Analytics, Leaderboard, dan melihat HPP', kirim('sari', 'capaian.data', {}).ok && kirim('sari', 'analytics.data', {}).ok && kirim('sari', 'leaderboard.data', {}).ok && ctx.lihatHpp_({ peran: ['SPV_SALES'], role: 'SPV_SALES' }));
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

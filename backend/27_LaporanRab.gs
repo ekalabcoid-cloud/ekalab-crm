@@ -4,7 +4,7 @@
  * penawaran di bawah margin minimal, parameter & regulasi terpopuler, rekap parameter subkon.
  * Penawaran yang sudah digantikan revisi tidak dihitung agar nilai tidak dobel.
  */
-var PERAN_LAPORAN_RAB = PERAN_LIHAT_HPP;
+var PERAN_LAPORAN_RAB = ['KEPALA_CABANG', 'MANAGER_SALES', 'DIREKTUR', 'FINANCE', 'ADMIN', 'SUPERADMIN'];   // SPV tetap melihat HPP saat approval, bukan laporannya
 var STATUS_DEAL = ['Won', 'Jadwal Kontrak'];
 
 aksi('rabLap.ringkas', { cache: true, roles: PERAN_LAPORAN_RAB, fn: function (ctx, p) {
