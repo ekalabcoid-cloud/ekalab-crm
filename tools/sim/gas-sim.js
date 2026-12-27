@@ -127,7 +127,7 @@ class Folder {
   getFoldersByName(n) { return iter(this.sub.filter(f => f.name === n)); }
   createFile(blob) {
     const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false, blob, induk: this };
-    f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; };
+    f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.getBlob = () => blob; f.setTrashed = t => { f.trashed = t; };
     f.getParents = () => iter([f.induk]); f.moveTo = ke => { f.induk.files = f.induk.files.filter(x => x !== f); f.induk = ke; ke.files.push(f); return f; };
     this.files.push(f); DRIVE[f.id] = f; return f;
   }

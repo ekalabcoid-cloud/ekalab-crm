@@ -21,6 +21,66 @@ var OwnAksi = {
   }
 };
 
+/* Kop surat dan tanda tangan PDF penawaran: gambar dirapikan di browser, disimpan di folder Drive privat. */
+var GambarDok = {
+  JENIS: [['KOP', 'Kop surat', 'Gambar satu halaman A4 penuh (JPG atau PNG).'], ['TTD', 'Tanda tangan dan stempel', 'PNG transparan atau foto di kertas putih. Tepi kosong dipotong otomatis.']],
+  /* Daftar master penawaran di browser ini memuat pengaturan lama: ambil ulang saat dibuka lagi. */
+  lupakan: function () { delete Data.c[Data.kunci('rab.master', {})]; Pen._kop = null; },
+  muat: function (el) {
+    T('admin.dokGambar', {}).then(function (d) {
+      if (!el.isConnected) return;
+      el.innerHTML = GambarDok.JENIS.map(function (j) {
+        var g = d[j[0]] || {};
+        return UI.bidang(j[1], '<div class="kartu isi" style="min-height:120px;display:flex;align-items:center;justify-content:center;background:#fff">' +
+          (g.data ? '<img alt="' + j[1] + '" src="data:image/jpeg;base64,' + g.data + '" style="max-width:100%;max-height:' + (j[0] === 'KOP' ? 260 : 110) + 'px">' : '<span class="kecil" style="color:#64748b">' + esc(g.galat || 'Belum diunggah') + '</span>') + '</div>' +
+          '<div class="baris" style="margin-top:8px"><input class="in isi-penuh" type="file" accept="image/png,image/jpeg" data-unggah="' + j[0] + '" aria-label="Unggah ' + j[1] + '">' + (g.data ? '<button type="button" class="btn kecil merah" data-buang="' + j[0] + '">Hapus</button>' : '') + '</div>', { bantu: j[2] });
+      }).join('');
+      $$('[data-unggah]', el).forEach(function (i) { i.addEventListener('change', function () {
+        var jenis = i.getAttribute('data-unggah'); if (!i.files[0]) return; i.disabled = true;
+        GambarDok.rapikan(i.files[0], jenis).then(function (b64) { return T('admin.dokGambarSimpan', { jenis: jenis, data: b64 }); })
+          .then(function (r) { UI.toast(r.pesan, 'ok'); GambarDok.lupakan(); GambarDok.muat(el); }).catch(function (e) { i.disabled = false; i.value = ''; UI.galat(e); });
+      }); });
+      $$('[data-buang]', el).forEach(function (t) { t.addEventListener('click', function () {
+        UI.konfirmasi('Penawaran berikutnya akan dicetak tanpa gambar ini.', { judul: 'Hapus gambar?', label: 'Hapus', bahaya: true }).then(function (y) {
+          if (y) UI.proses(t, function () { return T('admin.dokGambarSimpan', { jenis: t.getAttribute('data-buang'), hapus: true }); }).then(function (r) { UI.toast(r.pesan, 'ok'); GambarDok.lupakan(); GambarDok.muat(el); }).catch(function (e) { UI.galat(e); });
+        });
+      }); });
+    }).catch(function (e) { if (el.isConnected) el.innerHTML = '<div class="kecil redup penuh">Bagian ini tersedia setelah backend diperbarui ke versi terbaru. (' + esc(e.message) + ')</div>'; });
+  },
+  /* Hasil: JPEG base64 di atas putih. Kop: 1240 px lebar A4. Tanda tangan: dipotong sampai tepi goresan, maksimal 700 px. */
+  rapikan: function (f, jenis) {
+    return new Promise(function (ok, gagal) {
+      var img = new Image(), url = URL.createObjectURL(f);
+      img.onerror = function () { gagal(new ApiError('VALIDATION', 'Gambar tidak bisa dibaca. Pilih berkas JPG atau PNG.')); };
+      img.onload = function () {
+        var kop = jenis === 'KOP', rasio = img.width / img.height, hasil, b;
+        if (kop && (rasio < 0.66 || rasio > 0.76)) return gagal(new ApiError('VALIDATION', 'Kop surat harus gambar satu halaman A4 tegak, bukan potongan bagian atas saja.'));
+        var gambar = function (sx, sy, sl, st, l, t) {
+          var k = document.createElement('canvas'), x = k.getContext('2d'); k.width = Math.round(l); k.height = Math.round(t);
+          x.fillStyle = '#fff'; x.fillRect(0, 0, k.width, k.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, sx, sy, sl, st, 0, 0, k.width, k.height); return k;
+        };
+        if (kop) hasil = gambar(0, 0, img.width, img.height, 1240, 1754);
+        else {
+          var s1 = Math.min(1, 1000 / Math.max(img.width, img.height)), k = gambar(0, 0, img.width, img.height, img.width * s1, img.height * s1), d = k.getContext('2d').getImageData(0, 0, k.width, k.height).data;
+          var x0 = k.width, y0 = k.height, x1 = -1, y1 = -1;
+          for (var y = 0; y < k.height; y++) for (var x = 0; x < k.width; x++) {
+            var n = (y * k.width + x) * 4;
+            if (Math.min(d[n], d[n + 1], d[n + 2]) < 170) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          }
+          if (x1 < 0) return gagal(new ApiError('VALIDATION', 'Tidak ada goresan yang terbaca di gambar ini.'));
+          x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(k.width, x1 + 5); y1 = Math.min(k.height, y1 + 5);
+          var s2 = Math.min(1, 700 / (x1 - x0));
+          hasil = gambar(x0 / s1, y0 / s1, (x1 - x0) / s1, (y1 - y0) / s1, (x1 - x0) * s2, (y1 - y0) * s2);
+        }
+        URL.revokeObjectURL(url);
+        for (var mutu = 0.88; mutu > 0.4; mutu -= 0.1) { b = hasil.toDataURL('image/jpeg', mutu).split(',')[1]; if (b.length * 0.75 < (kop ? 390 : 140) * 1024) break; }
+        ok(b);
+      };
+      img.src = url;
+    });
+  }
+};
+
 Router.daftar('ownership', {
   muat: function () { return [['ownership.list', {}]]; },
   render: function (ctx) {
@@ -104,7 +164,8 @@ Router.daftar('superadmin', {
           '<div><label>&nbsp;</label><label class="cek"><input type="checkbox" name="tandaiResign" checked> Tandai akun lama RESIGN (login dikunci)</label></div>' +
           '<div class="penuh"><button type="button" class="btn utama" data-aksi="handover">' + ikon('swap') + ' Jalankan handover</button></div></form></div>';
       } else if (s.tab === 'PENGATURAN') {
-        html += '<div class="kartu isi"><form class="form" data-set>' + d.pengaturan.map(function (x) {
+        html += '<div class="kartu isi" style="margin-bottom:16px"><h3 style="margin-top:0">' + ikon('file') + ' Kop surat dan tanda tangan penawaran</h3><p class="redup">Cukup diunggah sekali. Kop surat dicetak di setiap halaman, termasuk draft. Tanda tangan hanya tercetak setelah penawaran dikirim.</p><div class="form" data-gambar>Memuat…</div></div>' +
+          '<div class="kartu isi"><form class="form" data-set>' + d.pengaturan.map(function (x) {
           var panjang = /JSON|TEXT|TEMPLATE|URL/.test(x.key);
           return UI.bidang(x.key, panjang ? UI.area(x.key, x.value, { baris: /^(SOP|REKENING_LAIN)_TEXT$/.test(x.key) ? 6 : x.key === 'REKENING_TEXT' ? 3 : 2 }) : UI.input(x.key, x.value), { penuh: panjang, bantu: esc(x.desc) });
         }).join('') + '<div class="penuh"><button type="button" class="btn utama" data-aksi="simpan-set">Simpan pengaturan</button></div></form></div>' +
@@ -140,10 +201,11 @@ Router.daftar('superadmin', {
         var f = $('[data-handover]', ctx.el); if (!UI.wajib(f, ['dari', 'ke'])) return; var p = UI.dataForm(f);
         UI.konfirmasi('Pindahkan seluruh data aktif ' + p.dari + ' ke ' + p.ke + '?', { label: 'Jalankan handover', bahaya: true }).then(function (y) { if (y) simpanLalu('admin.handover', p, b).catch(function () { }); });
       });
+      if ($('[data-gambar]', ctx.el)) GambarDok.muat($('[data-gambar]', ctx.el));
       ctx.aksi('simpan-set', function (id, b) {
         var f = $('[data-set]', ctx.el), v = UI.dataForm(f), items = d.pengaturan.filter(function (x) { return String(v[x.key]) !== String(x.value); }).map(function (x) { return { key: x.key, value: v[x.key] }; });
         if (!items.length) return UI.toast('Tidak ada perubahan.', '');
-        simpanLalu('admin.pengaturanSimpan', { items: items }, b).catch(function (e) { if (e.fields) UI.tandaiSalah(f, e.fields); });
+        simpanLalu('admin.pengaturanSimpan', { items: items }, b).then(GambarDok.lupakan).catch(function (e) { if (e.fields) UI.tandaiSalah(f, e.fields); });
       });
       ctx.aksi('des', function (id, b) { var th = $('[data-tahun-des]', ctx.el).value; UI.konfirmasi('Hitung ulang bulan buku QL Desember ' + th + '?', { label: 'Selaraskan' }).then(function (y) { if (y) simpanLalu('admin.selaraskanDes', { tahun: th }, b).catch(function () { }); }); });
       ctx.aksi('simpan-ai', function (id, b) {

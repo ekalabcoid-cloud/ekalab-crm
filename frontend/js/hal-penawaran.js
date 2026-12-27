@@ -1,7 +1,7 @@
 /* PENAWARAN & RAB (Fase 4a) — daftar penawaran (QL lama + RAB) dan editor penawaran berbasis RAB.
  * Total, potongan, dan approval dihitung SEKETIKA di peramban (hitung-rab.js = mesin yang sama dengan server).
  * Margin untuk peran tanpa hak HPP diminta ke server di latar (tanpa menahan ketikan). */
-aksiBaca('rab.master pen.get pen.hitung');
+aksiBaca('rab.master pen.get pen.hitung dok.kop pen.surat');
 
 var TIPE_ITEM = { Pengujian: 'Pengujian', Paket: 'Paket jasa', Operasional: 'Operasional' };
 var SATUAN_UMUM = ['Titik', 'Sampel', 'Stack', 'Unit', 'Paket', 'Lokasi', 'Orang', 'Hari', 'Kali', 'Mobil', 'Alat', 'Lot', 'Ls'];
@@ -25,10 +25,13 @@ var Pen = {
     awal = awal || {};
     var kat = awal.Kategori_CRM || '01';
     return { ID_Draft: '', Tipe_Penawaran: awal.Tipe_Penawaran || 'RAB', Kategori_CRM: kat, Nama_Pelanggan: awal.company || '', Lead_Cust_ID: awal.leadId || '', Nama_Konsultan: awal.konsultan || '',
-      Kepada_Yth: '', Alamat: '', Perihal: 'Penawaran Harga', Lokasi_Pekerjaan: '', Nomor_Tender: '', Deadline_Tender: '', Termin: SKEMA_BAYAR[0],
-      Status_PPN: STATUS_PPN[0][0], Diskon_Persen: 0, Diskon_Nominal: 0, lokasi: [], variabel: { masa_berlaku: (Sesi.boot.pengaturan && Sesi.boot.pengaturan.qlBerlaku) || 30, periode_sampling: '', lama_analisa: 14 },
+      Kepada_Yth: '', Alamat: '', Perihal: Pen.perihalAwal(kat), Lokasi_Pekerjaan: '', Nomor_Tender: '', Deadline_Tender: '', Termin: SKEMA_BAYAR[0],
+      Status_PPN: STATUS_PPN[0][0], Diskon_Persen: 0, Diskon_Nominal: 0, lokasi: [], variabel: { masa_berlaku: (Sesi.boot.pengaturan && Sesi.boot.pengaturan.qlBerlaku) || 30, periode_sampling: '', lama_analisa: 14, hp_sales: Pen.hpSaya() },
       ketentuan: Pen.ketentuanAwal(M, kat), biayaInternal: [], lain: [], sections: [{ kode: 'A', judul: 'Lingkup Pekerjaan', items: [] }] };
   },
+  perihalAwal: function (kat) { return kat === '01' ? 'Penawaran Pengambilan dan Analisa Laboratorium' : 'Penawaran Harga'; },
+  /* Nomor HP di penawaran diingat per perangkat, jadi cukup diisi sekali. */
+  hpSaya: function (isi) { try { if (isi !== undefined) localStorage.setItem('ek_hp_penawaran', isi); return localStorage.getItem('ek_hp_penawaran') || ''; } catch (e) { return ''; } },
   ketentuanAwal: function (M, kat) { return (M.ketentuan || []).filter(function (k) { return k.Default && (k.Kategori_CRM === 'ALL' || k.Kategori_CRM === kat); }).map(function (k) { return k.Teks; }); },
 
   /* salinan bersih untuk mesin hitung / server */
@@ -156,6 +159,7 @@ var Pen = {
       UI.bidang('Perihal', UI.input('perihal', q.Perihal, { attr: ' data-f="Perihal"' })) +
       UI.bidang('Alamat', UI.input('alamat', q.Alamat, { attr: ' data-f="Alamat"' }), { penuh: true }) +
       UI.bidang('Lokasi pekerjaan', UI.input('lokasiKerja', q.Lokasi_Pekerjaan, { ph: 'Mis. Morowali, Sulawesi Tengah', attr: ' data-f="Lokasi_Pekerjaan"' })) +
+      UI.bidang('Kalimat pembuka surat', '<textarea class="in" name="pembuka" rows="3" data-f="Paragraf_Pembuka" placeholder="' + esc(pembukaSurat_(q)) + '">' + esc(q.Paragraf_Pembuka || '') + '</textarea>', { penuh: true, bantu: 'Kosongkan untuk memakai kalimat bawaan yang tampak samar.' }) +
       '<div class="penuh ed-tender"' + (q.Tipe_Penawaran === 'Tender' ? '' : ' hidden') + '><div class="form">' +
         UI.bidang('Nomor tender / paket', UI.input('noTender', q.Nomor_Tender, { attr: ' data-f="Nomor_Tender"' })) +
         UI.bidang('Batas waktu pemasukan', UI.input('deadline', q.Deadline_Tender, { tipe: 'date', attr: ' data-f="Deadline_Tender"' })) + '</div></div>' +
@@ -176,6 +180,7 @@ var Pen = {
       UI.bidang('Masa berlaku (hari)', UI.input('vMasa', q.variabel.masa_berlaku, { tipe: 'number', attr: ' data-v="masa_berlaku"' })) +
       UI.bidang('Periode sampling', UI.input('vPeriode', q.variabel.periode_sampling, { ph: 'Mis. Semester I 2027', attr: ' data-v="periode_sampling"' })) +
       UI.bidang('Lama analisa (hari kerja)', UI.input('vLama', q.variabel.lama_analisa, { tipe: 'number', attr: ' data-v="lama_analisa"' })) +
+      UI.bidang('Nomor HP Anda di penawaran', UI.input('vHp', q.variabel.hp_sales || '', { ph: 'Mis. 0812 3456 7890', attr: ' data-v="hp_sales"' }), { bantu: 'Mengisi {hp_sales}. Bila kosong, baris Mobile tidak dicetak.' }) +
       '<div class="bantu penuh">Tulisan seperti {masa_berlaku}, {periode_sampling}, {lama_analisa}, {termin}, {rekening} otomatis diganti saat dokumen dibuat.</div></div>' +
       '<div data-ket>' + Pen.htmlKetentuan() + '</div></div>';
     var internal = M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
@@ -186,7 +191,8 @@ var Pen = {
     var E = Pen.E, daftar = (E.M.dok || {}).REKENING_PILIHAN, kini = E.q.variabel.rekening || ''; if (!daftar) return '';
     var label = function (r) { var b = r.split('\n'), no = b.slice(1).join(' ').match(/\d[\d .-]{4,}\d/); return b[0] + (no ? ' · ' + no[0] : ''); };
     var pil = daftar.map(function (r, i) { return i ? [r, label(r)] : ['', (r ? label(r) : 'Belum diisi') + ' (utama)']; });
-    if (kini && daftar.indexOf(kini) < 0) pil.push([kini, label(kini) + ' (tidak ada lagi di daftar)']);
+    if (daftar.length > 1) pil.push(['SEMUA', 'Cetak semua rekening']);
+    if (kini && kini !== 'SEMUA' && daftar.indexOf(kini) < 0) pil.push([kini, label(kini) + ' (tidak ada lagi di daftar)']);
     return UI.bidang('Rekening pembayaran', UI.pilih('vRekening', pil, kini, undefined, ' data-v="rekening"'), { penuh: true, bantu: 'Tercetak di ketentuan yang memuat {rekening}.' + (daftar.length < 2 ? ' Pilihan lain ditambahkan di Superadmin, tab Pengaturan sistem.' : '') });
   },
   teksStatus: function () {
@@ -383,6 +389,7 @@ var Pen = {
     });
     ctx.on('change', 'select[data-f]', function (s) {
       q[s.getAttribute('data-f')] = s.value;
+      if (s.getAttribute('data-f') === 'Kategori_CRM' && (!q.Perihal || q.Perihal === Pen.perihalAwal('01') || q.Perihal === Pen.perihalAwal(''))) { q.Perihal = Pen.perihalAwal(s.value); $('[data-f=Perihal]', el).value = q.Perihal; }
       if (s.getAttribute('data-f') === 'Kategori_CRM' && !q.ketentuan.length) { q.ketentuan = Pen.ketentuanAwal(E.M, s.value); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); }
       Pen.ubah();
     });
@@ -393,7 +400,7 @@ var Pen = {
       $$('[data-pil-ed] button', el).forEach(function (x) { x.classList.toggle('aktif', x === b); });
       $('.ed-tender', el).hidden = q.Tipe_Penawaran !== 'Tender'; Pen.ubah();
     });
-    ctx.on('input', '[data-v]', function (inp) { q.variabel[inp.getAttribute('data-v')] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
+    ctx.on('input', '[data-v]', function (inp) { if (inp.name === 'vHp') Pen.hpSaya(inp.value.trim()); q.variabel[inp.getAttribute('data-v')] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
     // lokasi / end-user
     ctx.on('input', '[data-lok]', function (inp) { q.lokasi[+inp.getAttribute('data-lok')][inp.getAttribute('data-k')] = inp.value; Pen.ubah(); });
     var gambarLokasi = function () { $('[data-lokasi]', el).innerHTML = Pen.htmlLokasi(); Pen.ubah(); };
@@ -543,22 +550,41 @@ var Pen = {
     q.Sales_Nama = q.Sales_Nama || (Sesi.me && Sesi.me.nama) || '';
     return q;
   },
+  /* Isi PDF surat (string biner). Penawaran terkirim diambil dari server karena memuat tanda tangan; draft disusun di sini. */
+  isiSurat: function (c, st) {
+    var E = Pen.E;
+    if (st.SURAT && E.id && Pen.terkunci()) return T('pen.surat', { id: E.id }).then(function (r) { return atob(r.data); });
+    var kop = Pen._kop || (Pen._kop = st.KOP ? T('dok.kop', {}).then(function (r) { return r.data ? atob(r.data) : ''; }) : Promise.resolve(''));
+    return kop.catch(function (e) { Pen._kop = null; throw e; }).then(function (k) { return pdfSurat_(Pen.docQ(), c, st, { kop: k, catatanTtd: CATATAN_TTD }); });
+  },
   pratinjau: function (jenis) {
-    var E = Pen.E, M = E.M, c = Pen.hitung(), st = Object.assign({}, M.dok || {}), daftar = [['penawaran', 'Surat penawaran'], ['scope', 'Lingkup teknis (tanpa harga)']];
+    var E = Pen.E, M = E.M, c = Pen.hitung(), st = Object.assign({}, M.dok || {}), daftar = [['penawaran', 'Surat penawaran'], ['scope', 'Lingkup teknis (tanpa harga)']], nama = dokNamaBerkas_('penawaran', Pen.docQ());
     if (M.lihatHpp) daftar.push(['rab', 'RAB internal']);
-    var bisaArsip = E.id && !E.dirty, jenisNow = jenis || 'penawaran';
+    var bisaArsip = E.id && !E.dirty, jenisNow = jenis || 'penawaran', url = '', tunggu = null;
+    var unduh = function () { if (!url) return; var tautan = document.createElement('a'); tautan.href = url; tautan.download = nama; tautan.click(); };
     var m = UI.modal({ judul: 'Pratinjau dokumen', sub: E.q.Nomor_QL || 'Draft', lebar: true, tanpaFokus: true,
       isi: '<div class="baris antara" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="pil" data-jenis>' + daftar.map(function (x) { return '<button type="button" data-nilai="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-        '<span class="kecil redup">' + (st.KOP_ALAMAT ? '' : 'Kop alamat belum diisi di Pengaturan. ') + (bisaArsip ? '' : 'Simpan draft dulu untuk mengarsipkan PDF.') + '</span></div>' +
-        '<iframe class="pratinjau-dok" title="Pratinjau dokumen"></iframe>',
-      tombol: [{ label: 'Tutup' }, { label: ikon('file') + ' Cetak / simpan PDF', id: 'cetak', aksi: function () { var w = $('iframe', m.el).contentWindow; w.focus(); w.print(); } }]
+        '<span class="kecil redup">' + (st.SURAT && !st.KOP ? 'Kop surat belum diunggah Superadmin. ' : '') + (Pen.terkunci() ? '' : 'Tanda tangan tercetak setelah penawaran dikirim. ') + (bisaArsip ? '' : 'Simpan draft dulu untuk mengarsipkan PDF.') + '</span></div><div data-lihat></div>',
+      tombol: [{ label: 'Tutup' }, { label: ikon('file') + ' Unduh / cetak PDF', id: 'cetak', aksi: function () { if (jenisNow === 'penawaran') return unduh(); var w = $('iframe', m.el).contentWindow; w.focus(); w.print(); } }]
         .concat(bisaArsip ? [{ label: ikon('unggah') + ' Arsipkan ke Drive', kelas: 'utama', id: 'arsip', aksi: function (m2, b) {
           UI.proses(b, function () { return T('pen.pdf', { id: E.id, jenis: jenisNow }); }).then(function (r) { UI.toast(r.pesan, 'ok'); if (r.url) window.open(r.url, '_blank', 'noopener'); }).catch(function (e) { UI.galat(e); });
         } }] : []) });
+    var lihat = $('[data-lihat]', m.el);
+    function bingkai() { lihat.innerHTML = '<iframe class="pratinjau-dok" title="Pratinjau dokumen"></iframe>'; return $('iframe', lihat); }
+    function surat() {
+      lihat.innerHTML = '<div class="kosong">Menyusun surat penawaran…</div>';
+      tunggu = tunggu || Pen.isiSurat(c, st).then(function (isi) { var b = new Uint8Array(isi.length); for (var i = 0; i < isi.length; i++) b[i] = isi.charCodeAt(i); url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); });
+      tunggu.then(function () {
+        if (jenisNow !== 'penawaran' || !lihat.isConnected) return;
+        if (navigator.pdfViewerEnabled !== false) { bingkai().src = url; return; }
+        lihat.innerHTML = '<div class="kosong"><p>Surat penawaran siap. Perangkat ini tidak bisa menampilkan PDF langsung di halaman.</p><button type="button" class="btn utama" data-buka>' + ikon('file') + ' Buka PDF</button></div>';
+        $('[data-buka]', lihat).addEventListener('click', unduh);
+      }).catch(function (e) { tunggu = null; if (lihat.isConnected) lihat.innerHTML = '<div class="kosong">Surat belum bisa ditampilkan.</div>'; UI.galat(e); });
+    }
     function tampil(j) {
       jenisNow = j;
       $$('[data-jenis] button', m.el).forEach(function (b) { b.classList.toggle('aktif', b.getAttribute('data-nilai') === j); });
-      $('iframe', m.el).srcdoc = dokPenawaran_(j, Pen.docQ(), c, st);
+      if (j === 'penawaran') surat(); else bingkai().srcdoc = dokPenawaran_(j, Pen.docQ(), c, st);
     }
     $('[data-jenis]', m.el).addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) tampil(b.getAttribute('data-nilai')); });
     tampil(jenisNow);

@@ -1,6 +1,5 @@
 /**
- * DOKUMEN PENAWARAN — fungsi murni (tanpa API Google) yang merakit HTML:
- *   'penawaran' : surat penawaran + lampiran harga (untuk klien)
+ * DOKUMEN INTERNAL PENAWARAN — fungsi murni (tanpa API Google) yang merakit HTML (surat untuk klien: 31_PdfSurat.gs):
  *   'scope'     : QL tanpa nominal / lingkup teknis (untuk tim lab & sampling)
  *   'rab'       : rencana anggaran biaya (hanya peran yang boleh melihat HPP)
  * Berkas ini SAMA PERSIS dengan frontend/js/dok-penawaran.js (disalin oleh tools/salin-hitung.sh):
@@ -25,13 +24,17 @@ function dokLokasi_(l) {
   if (typeof l === 'string') return l;
   return [l.company, l.stack, l.layanan].filter(function (x) { return String(x || '').trim(); }).join(' — ');
 }
-function dokVar_(text, q, st) {
-  var v = q.variabel || {};
-  var map = {
+/** Isi tiap {variabel} ketentuan. */
+function dokIsi_(q, st) {
+  var v = q.variabel || {}, daftar = st.REKENING_PILIHAN || [st.REKENING_TEXT];
+  return {
     masa_berlaku: v.masa_berlaku || 30, periode_sampling: v.periode_sampling || '-', lama_analisa: v.lama_analisa || st.LAMA_ANALISA_HARI || 14,
-    termin: q.Termin || v.termin || '100% pembayaran setelah hasil analisa diterima.', rekening: v.rekening || st.REKENING_TEXT || '-', kontak_marketing: st.KONTAK_MARKETING || '-',
+    termin: q.Termin || v.termin || '100% pembayaran setelah hasil analisa diterima.', rekening: v.rekening === 'SEMUA' ? daftar.join('\n\n') : v.rekening || daftar[0] || '-', kontak_marketing: st.KONTAK_MARKETING || '-',
     nama_sales: q.Sales_Nama || '', hp_sales: v.hp_sales || '-', nomor_tender: q.Nomor_Tender || '-'
   };
+}
+function dokVar_(text, q, st) {
+  var map = dokIsi_(q, st);
   return String(text || '').replace(/\{(\w+)\}/g, function (all, k) { return map.hasOwnProperty(k) ? map[k] : all; });
 }
 
@@ -47,52 +50,7 @@ function dokKop_(st) {
     '<td><div class="nm">' + dokEsc_(st.NAMA_PERUSAHAAN || '') + '</div><div class="al">' + dokBr_(st.KOP_ALAMAT || '') + '</div></td></tr></table>';
 }
 function dokNomor_(q) { return q.Nomor_QL ? dokEsc_(q.Nomor_QL) : '<span class="draft">DRAFT (belum bernomor)</span>'; }
-function dokParam_(it) { return (it.params || []).filter(function (p) { return p.dipilih !== false; }).map(function (p) { return dokEsc_(p.nama); }).join(', '); }
 function dokPpn_(q) { var s = String(q.Status_PPN || '').toLowerCase(); return s.indexOf('sudah') > -1 ? 'sudah' : s.indexOf('non') > -1 ? 'non' : 'belum'; }
-
-function dokSurat_(q, c, st) {
-  var t = c.totals, tender = q.Tipe_Penawaran === 'Tender', ppn = dokPpn_(q);
-  var h = dokKop_(st);
-  h += '<p>' + dokEsc_(st.KOTA_SURAT || '') + (st.KOTA_SURAT ? ', ' : '') + dokTgl_(q.Tanggal) + '</p>';
-  h += '<table style="width:auto"><tr><td>No</td><td>: ' + dokNomor_(q) + '</td></tr>' +
-    (tender && q.Nomor_Tender ? '<tr><td>Ref. Tender</td><td>: ' + dokEsc_(q.Nomor_Tender) + '</td></tr>' : '') +
-    '<tr><td>Lamp</td><td>: ' + dokEsc_((q.variabel || {}).lampiran || '1 (satu) berkas') + '</td></tr><tr><td>Perihal&nbsp;&nbsp;</td><td>: <b>' + dokEsc_(q.Perihal || (tender ? 'Penawaran Harga Tender' : 'Penawaran Harga')) + '</b></td></tr></table>';
-  h += '<p>Kepada Yth,<br>' + dokBr_(q.Kepada_Yth || 'Pimpinan') + '<br><b>' + dokEsc_(q.Nama_Pelanggan || '') + '</b>' +
-    (q.Nama_Konsultan ? '<br>u.p. ' + dokEsc_(q.Nama_Konsultan) : '') + (q.Alamat ? '<br>' + dokBr_(q.Alamat) : '') + '</p>';
-  h += '<p>Dengan hormat,</p><p style="text-align:justify">' + dokBr_(q.Paragraf_Pembuka || ('Bersama ini kami sampaikan penawaran harga jasa pengujian/pekerjaan lingkungan untuk ' + (q.Nama_Pelanggan || 'Bapak/Ibu') + ' dengan rincian sebagaimana terlampir.')) + '</p>';
-  var ket = (q.ketentuan || []).filter(function (k) { return String(k || '').trim(); });
-  if (ket.length) h += '<p class="b">KETENTUAN</p><ol>' + ket.map(function (k) { return '<li>' + dokBr_(dokVar_(k, q, st)) + '</li>'; }).join('') + '</ol>';
-  if (q.Termin) h += '<p><b>Termin pembayaran:</b> ' + dokBr_(q.Termin) + '</p>';
-  h += '<p>Demikian yang dapat kami sampaikan, atas perhatian dan kerja samanya kami ucapkan terima kasih.</p>';
-  h += '<table class="sign"><tr><td style="width:50%">Hormat kami,<br><b>' + dokEsc_(st.NAMA_PERUSAHAAN || '') + '</b><br><br><br><br><br><u>' + dokEsc_(st.PENANDATANGAN_DEFAULT || '...........................') + '</u></td>' +
-    '<td>Persetujuan Biaya dan Parameter Analisis:<br><b>' + dokEsc_(q.Nama_Pelanggan || '') + '</b><br><br><br><br>Tanda tangan &amp; Cap Perusahaan<br>Nama&nbsp;&nbsp;&nbsp;: ...........................<br>Jabatan : ...........................</td></tr></table>';
-
-  h += '<div class="pb"></div><h3>Lampiran Penawaran ' + dokNomor_(q) + '</h3>';
-  h += '<table class="grid"><tr><th style="width:24px">No</th><th>Deskripsi Pekerjaan</th><th>Qty</th><th>Satuan</th><th>Frek</th><th>Satuan</th><th>Harga Satuan<br>(Rp)</th><th>Harga Total<br>(Rp)</th></tr>';
-  c.sections.forEach(function (s) {
-    h += '<tr class="sec"><td class="c">' + dokEsc_(s.kode) + '</td><td colspan="7">' + dokEsc_(s.judul || '') + '</td></tr>';
-    s.items.forEach(function (it, i) {
-      var desc = '<b>' + dokEsc_(it.Deskripsi) + '</b>' + (it.Lokasi_Titik ? ' <span class="muted">(' + dokEsc_(it.Lokasi_Titik) + ')</span>' : '');
-      if (it.Tipe === 'Pengujian') desc += '<br><span class="muted">Regulasi : ' + dokEsc_(it.Regulasi_Judul || '-') + '</span><br><span class="muted">Parameter : ' + dokParam_(it) + '</span>';
-      else if (it.Deskripsi_Panjang) desc += '<br><span class="muted">' + dokBr_(it.Deskripsi_Panjang) + '</span>';
-      if (it.Catatan_Item) desc += '<br><span class="muted"><i>' + dokBr_(it.Catatan_Item) + '</i></span>';
-      h += '<tr><td class="c">' + (i + 1) + '</td><td>' + desc + '</td><td class="c">' + it.Qty + '</td><td class="c">' + dokEsc_(it.Satuan_Qty) + '</td><td class="c">' + it.Frek + '</td><td class="c">' + dokEsc_(it.Satuan_Frek) + '</td>' +
-        (it.Ditanggung ? '<td colspan="2" class="c"><i>Ditanggung Pelanggan</i></td>' : '<td class="r">' + dokRp_(it.Harga_Satuan) + '</td><td class="r">' + dokRp_(it.Harga_Total) + '</td>') + '</tr>';
-    });
-    if (c.sections.length > 1) h += '<tr><td colspan="7" class="r b">Sub Total ' + dokEsc_(s.kode) + '</td><td class="r b">' + dokRp_(s.subtotal) + '</td></tr>';
-  });
-  var lbl = c.sections.map(function (s) { return s.kode; }).join(' + ');
-  h += '<tr><td colspan="7" class="r b">Total' + (c.sections.length > 1 ? ' ' + lbl : '') + '</td><td class="r b">' + dokRp_(t.Subtotal) + '</td></tr>';
-  if (t.Diskon) h += '<tr><td colspan="7" class="r">Diskon' + (Number(q.Diskon_Persen) && !Number(q.Diskon_Nominal) ? ' ' + q.Diskon_Persen + '%' : '') + '</td><td class="r">(' + dokRp_(t.Diskon) + ')</td></tr>';
-  if (ppn === 'belum') {
-    if (t.Diskon) h += '<tr><td colspan="7" class="r">Total Setelah Diskon</td><td class="r">' + dokRp_(t.DPP) + '</td></tr>';
-    h += '<tr><td colspan="7" class="r">PPN ' + (st.PPN_PERSEN || 11) + '%</td><td class="r">' + dokRp_(t.PPN) + '</td></tr>';
-  }
-  h += '<tr><td colspan="7" class="r b">Total Keseluruhan' + (ppn === 'sudah' ? ' (sudah termasuk PPN)' : ppn === 'non' ? ' (Non PPN)' : '') + '</td><td class="r b">' + dokRp_(t.Total) + '</td></tr></table>';
-  var lok = (q.lokasi || []).map(dokLokasi_).filter(function (x) { return x; });
-  if (lok.length) h += '<p class="muted"><b>Lokasi / End-user:</b><br>' + lok.map(function (l, i) { return (i + 1) + '. ' + dokEsc_(l); }).join('<br>') + '</p>';
-  return h;
-}
 
 function dokScope_(q, c, st) {
   var labMap = {}, rekap = {}, mat = st.matriks || {};
@@ -177,7 +135,7 @@ function dokRab_(q, c, st) {
 
 function dokPenawaran_(jenis, q, c, st) {
   st = st || {};
-  var isi = jenis === 'scope' ? dokScope_(q, c, st) : jenis === 'rab' ? dokRab_(q, c, st) : dokSurat_(q, c, st);
+  var isi = jenis === 'scope' ? dokScope_(q, c, st) : dokRab_(q, c, st);
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' + DOK_CSS + '</head><body>' + isi + '</body></html>';
 }
 

@@ -147,7 +147,7 @@ var QLAksi = {
     }
     UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p>' +
       (q.total ? '<div class="kartu isi" style="margin-bottom:12px"><div class="baris antara"><span>Nilai DPP</span><b>' + rp(q.dpp) + '</b></div><div class="baris antara"><span>Total</span><b>' + rp(q.total) + '</b></div></div>' : '') +
-      '<p style="margin:0 0 10px">PDF penawaran dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
+      '<p style="margin:0 0 10px">PDF penawaran bertanda tangan dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
       '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
       tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
         UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
