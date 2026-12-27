@@ -393,7 +393,7 @@ aksi('ql.edit', { tulis: true, roles: PERAN_QL.concat(['FINANCE']), fn: function
  *  Dipakai autocomplete di klien (sekali muat, lalu disaring lokal → tanpa jeda saat mengetik). */
 aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
   var u = ctx.user, nm = String(u.nama).toUpperCase(), global = punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']);
-  var pt = {}, kons = {};
+  var pt = {}, kons = {}, kontakKons = {};
   function tambahKons(k) { k = normalNamaPT_(String(k || '').replace(/[\[\]]/g, '').replace(/^via\s+/i, '')); if (k && k !== '-') kons[k.toLowerCase()] = kons[k.toLowerCase()] || k; }
   function tambah(raw, id, sumber, pemilik, konsultan, r, kontak) {
     var s = String(raw || '').trim(); if (!s) return;
@@ -417,12 +417,15 @@ aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
     lengkapi(pt[k]);
     if (konsultan) tambahKons(konsultan);
   }
-  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan, r, [[r.Contact_Person_1, r.Jabatan_1], [r.Contact_Person_2, r.Jabatan_2]]); });
+  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan, r, [[r.Contact_Person_1, r.Jabatan_1], [r.Contact_Person_2, r.Jabatan_2]]);
+    var nk = teks_(r.Nama_Konsultan) && normalNamaPT_(r.Nama_Konsultan).toLowerCase(), cp = teks_(r.CP_Konsultan), ow = teks_(r.Sales_In_Charge);
+    if (nk && cp && cp !== '-' && (global || !ow || ow.toUpperCase() === nm)) { var kk = kontakKons[nk] = kontakKons[nk] || []; if (kk.indexOf(cp) < 0) kk.push(cp); }
+  });
   DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name, '', r, [[r.Contact_Person, r.Jabatan_1], [r.Contact_Person_2, r.Jabatan_2]]); });
   DB.all('Quotations').forEach(function (r) {
     if (!r.Nama_Konsultan) return; tambahKons(r.Nama_Konsultan);
     var p = pt[(uraiPerusahaan_(r.Nama_Perusahaan, r.Nama_Konsultan).company || '').toLowerCase()]; if (p && p.m) p.k = normalNamaPT_(r.Nama_Konsultan);   // k: konsultan terakhir untuk klien ini
   });
   var daftar = Object.keys(pt).map(function (k) { return pt[k]; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; });
-  return { pt: daftar, kons: Object.keys(kons).map(function (k) { return kons[k]; }).sort() };
+  return { pt: daftar, kontakKons: kontakKons, kons: Object.keys(kons).map(function (k) { return kons[k]; }).sort() };
 } });

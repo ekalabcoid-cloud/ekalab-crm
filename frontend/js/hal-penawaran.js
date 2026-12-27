@@ -154,7 +154,7 @@ var Pen = {
     var pelanggan = '<div class="kartu isi"><div class="baris antara" style="margin-bottom:12px"><h3 class="ed-judul">1. Pelanggan</h3>' + tipe + '</div><div class="form">' +
       UI.bidang('Nama perusahaan', UI.input('company', q.Nama_Pelanggan, { ph: 'Ketik nama perusahaan, mis. PT Artolite', attr: ' data-f="Nama_Pelanggan"' }) + '<div class="status-pt" data-status-pt></div>', { wajib: true, penuh: true }) +
       UI.bidang('Kategori layanan', UI.pilih('kategori', KATEGORI_QL, q.Kategori_CRM, undefined, ' data-f="Kategori_CRM"')) +
-      UI.bidang('Via konsultan (opsional)', UI.input('konsultan', q.Nama_Konsultan, { ph: 'Klik untuk melihat daftar, atau ketik nama baru', attr: ' data-f="Nama_Konsultan"' }) + '<div class="bantu" data-kons-biasa></div>', { bantu: 'Kosongkan bila langsung ke klien.' }) +
+      UI.bidang('Konsultan / referensi (opsional)', UI.input('konsultan', q.Nama_Konsultan, { ph: 'Klik untuk melihat daftar, atau ketik nama baru', attr: ' data-f="Nama_Konsultan"' }) + '<div class="bantu" data-kons-biasa></div>', { bantu: 'Kosongkan bila klien datang langsung.' }) +
       '<div class="penuh" data-kons>' + Pen.htmlKonsultan() + '</div>' +
       UI.bidang('Kepada Yth.', UI.input('kepada', q.Kepada_Yth, { ph: 'Mis. Bapak Budi (Manajer HSE)', attr: ' data-f="Kepada_Yth"' }) + '<div class="pil" data-kontak style="margin-top:6px"></div>') +
       UI.bidang('Perihal', UI.input('perihal', q.Perihal, { attr: ' data-f="Perihal"' })) +
@@ -396,10 +396,10 @@ var Pen = {
       Pen.ubah();
     });
     if (nama) nama.addEventListener('change', function () { q.Nama_Pelanggan = nama.value.trim(); Pen.ubah(); });
-    if (kons) kons.addEventListener('change', function () { q.Nama_Konsultan = kons.value.trim(); Pen.gambarKonsultan(); Pen.ubah(); });
+    if (kons) kons.addEventListener('change', function () { q.Nama_Konsultan = kons.value.trim(); Pen.gambarKonsultan(); Pen.tujuanBerubah(); });
     ctx.on('click', '[data-pakai-kons]', function (b) { kons.value = b.getAttribute('data-pakai-kons'); kons.dispatchEvent(new Event('change', { bubbles: true })); });
     ctx.on('click', '[data-kontak] button', function (b) { Pen.pilihKontak(+b.getAttribute('data-i')); });
-    ctx.on('change', '[name=vPeranKons], [name=vFeeTipe]', function (s) { q.variabel[s.name === 'vFeeTipe' ? 'fee_konsultan_tipe' : 'peran_konsultan'] = s.value; if (s.name === 'vFeeTipe') q.variabel.fee_konsultan = 0; Pen.gambarKonsultan(); Pen.ubah(); });
+    ctx.on('change', '[name=vPeranKons], [name=vFeeTipe]', function (s) { q.variabel[s.name === 'vFeeTipe' ? 'fee_konsultan_tipe' : 'peran_konsultan'] = s.value; if (s.name === 'vFeeTipe') q.variabel.fee_konsultan = 0; Pen.gambarKonsultan(); if (s.name === 'vPeranKons') Pen.tujuanBerubah(); else Pen.ubah(); });
     ctx.on('input', '[name=vFee]', function (i) { var rupiah = q.variabel.fee_konsultan_tipe === 'Nominal', v = rupiah ? angka(i.value) : angkaDesimal(i.value); if (rupiah) i.value = v ? v.toLocaleString('id-ID') : ''; q.variabel.fee_konsultan = v; Pen.ubah(); });
     ctx.on('click', '[data-pil-ed] button', function (b) {
       q.Tipe_Penawaran = b.getAttribute('data-nilai');
@@ -560,10 +560,10 @@ var Pen = {
   htmlKonsultan: function () {
     var q = Pen.E.q, v = q.variabel, dok = Pen.E.M.dok || {}; if (!q.Nama_Konsultan || !dok.FEE_KONSULTAN) return '';
     var perantara = v.peran_konsultan === 'PERANTARA', rupiah = v.fee_konsultan_tipe === 'Nominal', nilai = v.fee_konsultan ? (rupiah ? Math.round(v.fee_konsultan).toLocaleString('id-ID') : v.fee_konsultan) : '';
-    return '<fieldset><legend>Peran konsultan</legend>' +
-      UI.bidang('Peran', UI.pilih('vPeranKons', [['PERANTARA', 'Perantara (dapat fee)'], ['PEMBELI', 'Pembeli (tertulis di surat)']], perantara ? 'PERANTARA' : 'PEMBELI'), { penuh: !perantara, bantu: perantara ? 'Nama konsultan dan fee tidak tercetak di penawaran.' : 'Nama konsultan tercetak di bawah nama klien.' }) +
-      (perantara ? UI.bidang('Fee konsultan', '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
-        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee konsultan" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
+    return '<fieldset><legend>Konsultan atau referensi?</legend>' +
+      UI.bidang('Peran', UI.pilih('vPeranKons', [['PERANTARA', 'Referensi (dapat fee)'], ['PEMBELI', 'Konsultan pembeli']], perantara ? 'PERANTARA' : 'PEMBELI'), { penuh: true, bantu: perantara ? 'Klien yang membeli, jadi surat ditujukan ke klien. Nama pemberi referensi dan fee tidak tercetak di penawaran.' : 'Konsultan yang membeli, jadi surat ditujukan ke konsultan, dan nama perusahaan di atas disebut sebagai tempat pekerjaan. Isi Kepada Yth. dan Alamat dengan data konsultan.' }) +
+      (perantara ? UI.bidang('Fee referensi', '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
+        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee referensi" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
   },
   /* Tidak menggambar ulang bila isinya sama, agar klik yang bersamaan dengan pindah isian tidak hilang. */
   isiBila: function (w, html) { if (w._isi !== html) { w._isi = html; w.innerHTML = html; } },
@@ -596,17 +596,29 @@ var Pen = {
   /* Nama kontak dan alamat dari data Lead/Customer. Isian yang sudah diketik sendiri tidak ditimpa.
      dibuka = true saat draft tersimpan dibuka: hanya pilihannya yang ditampilkan, isian tidak diubah. */
   isiKontak: function (h, dibuka) {
-    var E = Pen.E, el = Pen.akar(), oto = E._oto || (E._oto = {}), pilihan = Pen.kontakTerpilih();
+    var E = Pen.E; E._klien = h; E._konsBiasa = h.k || '';
+    if (!dibuka) E.q.Nama_Pelanggan = h.n;
+    Pen.isiTujuan(dibuka); Pen.gambarBiasa();
+    if (!dibuka) { Pen.contohPembuka(); Pen.ubah(); }
+  },
+  /* Surat ditujukan ke klien, atau ke konsultan bila konsultan yang membeli. */
+  tujuan: function () {
+    var q = Pen.E.q, d = (Data.c[Data.kunci('ql.saran', {})] || {}).d || { pt: [] }; if (!konsultanTercetak_(q)) return Pen.E._klien || { n: q.Nama_Pelanggan };
+    var k = q.Nama_Konsultan.toLowerCase(), h = d.pt.filter(function (x) { return x.n.toLowerCase() === k; })[0] || {}, cs = (h.cs || []).slice();
+    ((d.kontakKons || {})[k] || []).forEach(function (c) { if (!cs.some(function (x) { return x.split(' (')[0].toLowerCase() === c.split(' (')[0].toLowerCase(); })) cs.push(c); });
+    return { n: q.Nama_Konsultan, cs: cs, a: h.a };
+  },
+  tujuanBerubah: function () { Pen.isiTujuan(); Pen.contohPembuka(); Pen.ubah(); },
+  isiTujuan: function (dibuka) {
+    var E = Pen.E, h = Pen.tujuan(), el = Pen.akar(), oto = E._oto || (E._oto = {}), pilihan = Pen.kontakTerpilih(), alamat = String(h.a || '').replace(/\s*\n\s*/g, ', ');
     var bebas = !E.q.Kepada_Yth || (pilihan && pilihan.length) || E.q.Kepada_Yth === oto.Kepada_Yth;
-    E._kontak = (h.cs || (h.c ? [h.c] : [])).slice(0, 10).map(Pen.sapaan); E._konsBiasa = h.k || '';
-    if (!dibuka) {
-      [['Kepada_Yth', E._kontak[0] || ''], ['Alamat', String(h.a || '').replace(/\s*\n\s*/g, ', ')]].forEach(function (x) {
-        if (x[0] === 'Kepada_Yth' ? !bebas || (h.n === oto.n && E.q.Kepada_Yth) : E.q.Alamat && E.q.Alamat !== oto.Alamat) return;
-        E.q[x[0]] = oto[x[0]] = x[1]; var i = $('[data-f=' + x[0] + ']', el); if (i) i.value = x[1];
-      });
-      oto.n = E.q.Nama_Pelanggan = h.n; Pen.contohPembuka(); Pen.ubah();
-    }
-    Pen.gambarKontak(); Pen.gambarBiasa();
+    E._kontak = (h.cs || (h.c ? [h.c] : [])).slice(0, 10).map(Pen.sapaan);
+    if (dibuka) { if (alamat && E.q.Alamat === alamat) oto.Alamat = alamat; }
+    else [['Kepada_Yth', E._kontak[0] || ''], ['Alamat', alamat]].forEach(function (x) {
+      if (x[0] === 'Kepada_Yth' ? !bebas || (h.n === oto.n && E.q.Kepada_Yth) : E.q.Alamat && E.q.Alamat !== oto.Alamat) return;
+      E.q[x[0]] = oto[x[0]] = x[1]; var i = $('[data-f=' + x[0] + ']', el); if (i) i.value = x[1];
+    });
+    oto.n = h.n; Pen.gambarKontak();
   },
   contohPembuka: function () { var t = $('[data-f=Paragraf_Pembuka]', Pen.akar()); if (t) t.placeholder = pembukaSurat_(Pen.E.q); },
   /* Isi PDF surat (string biner). Penawaran terkirim diambil dari server karena memuat tanda tangan; draft disusun di sini. */

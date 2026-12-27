@@ -107,7 +107,7 @@ function pdfKertas_(adaKop) {
 /** Kalimat pembuka bawaan sesuai format 2026, menyesuaikan kategori layanan. */
 function pembukaSurat_(q) {
   var jasa = { '02': 'jasa konsultan lingkungan', '03': 'pekerjaan CEMS', '04': 'pekerjaan SPARING', '05': 'pekerjaan IPAL', '06': 'jasa kalibrasi' }[q.Kategori_CRM] || 'jasa laboratorium pengujian lingkungan';
-  return 'Berdasarkan informasi yang kami dapatkan, perusahaan Bapak/Ibu sedang membutuhkan ' + jasa + ' untuk ' + (q.Lokasi_Pekerjaan ? 'pekerjaan di ' + q.Lokasi_Pekerjaan : q.Nama_Pelanggan || 'kegiatan Bapak/Ibu') +
+  return 'Berdasarkan informasi yang kami dapatkan, perusahaan Bapak/Ibu sedang membutuhkan ' + jasa + ' untuk ' + (konsultanTercetak_(q) && q.Nama_Pelanggan ? 'pekerjaan di ' + q.Nama_Pelanggan + (q.Lokasi_Pekerjaan ? ', ' + q.Lokasi_Pekerjaan : '') : q.Lokasi_Pekerjaan ? 'pekerjaan di ' + q.Lokasi_Pekerjaan : q.Nama_Pelanggan || 'kegiatan Bapak/Ibu') +
     '. Bersama ini, perkenankan kami untuk menyampaikan penawaran harga sebagai berikut :';
 }
 /**
@@ -202,8 +202,7 @@ function pdfSurat_(q, c, st, gbr) {
   var lk = tender && q.Nomor_Tender ? 62 : 40;
   kepala.forEach(function (b) { K.tulis(K.kiri, K.y + 9.9, b[0], 'F1', 11); K.tulis(K.kiri + lk, K.y + 9.9, ':', 'F1', 11); K.paragraf(b[1], { x: K.kiri + lk + 8 }); });
   K.y += 13;
-  K.paragraf('Kepada Yth,'); K.paragraf(q.Kepada_Yth || 'Bapak/ Ibu Pimpinan'); K.paragraf(q.Nama_Pelanggan || '');
-  if (konsultanTercetak_(q)) K.paragraf('u.p. ' + q.Nama_Konsultan);
+  K.paragraf('Kepada Yth,'); K.paragraf(q.Kepada_Yth || 'Bapak/ Ibu Pimpinan'); K.paragraf(konsultanTercetak_(q) ? q.Nama_Konsultan : q.Nama_Pelanggan || '');   // dibeli konsultan: surat ditujukan ke konsultan
   if (q.Alamat) K.paragraf(q.Alamat, { l: 300 });
   K.y += 13;
   K.paragraf('Dengan hormat,'); K.paragraf(q.Paragraf_Pembuka || pembukaSurat_(q), { rata: true, jarak: 8 });
