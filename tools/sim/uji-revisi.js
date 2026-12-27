@@ -88,5 +88,23 @@ cek('pekerjaan 2026 memakai foldernya yang sudah ada di 2027', r.ok && job('rina
 r = kirim('andi', 'tracking.simpan', { jobId: 'J3', stage: 'LAB', stLab: 'LHUS Terbit', files: { JOB_LHUS: f('c.pdf') } });
 cek('nama PT dengan garis miring memakai folder lama yang sama', r.ok && isi(opsLama).length === 2, isi(opsLama).map(x => x.name));
 
+console.log('6. Folder tahun penawaran revisi');
+ctx.__rev = function () {
+  ctx.DB.insert('Users', [{ Timestamp: ctx.sekarang_(), Nama: 'Ani', Email: 'ani@uji.id', Password: 'rahasia123', Role: 'SALES', Cabang: 'Pusat' }]);
+  ctx.DB.insert('Quotations', [['R1', '-R1', 'Draft'], ['R2', '-R2', 'Terkirim']].map(a => ({ QL_ID: 'Q' + a[0], Nomor_QL: 'QL.01.PST.0009.XII.2026' + a[1], Nama_Perusahaan: 'PT Revisi', Kategori_Layanan: '01', Kode_Cabang: 'PST', Sales_Name: 'Ani', Status_QL: a[2], Nilai_DPP: 5e6 })));
+  ctx.flush_();
+}; S.jalankanFungsi(ctx, '__rev'); S.resetCache();
+r = kirim('ani', 'ql.kirim', { id: 'QR1', dpp: 5e6, statusPpn: 'Non PPN', file: f('r1.pdf') });
+const ptR = () => isi(isi(qlLama).find(x => x.name === 'PT Revisi'));
+cek('PDF revisi masuk folder 2026, bukan 2026-R1', r.ok && ptR().map(x => x.name).join() === '2026', r.error || ptR().map(x => x.name));
+const salahR = isi(qlLama).find(x => x.name === 'PT Revisi').createFolder('2026-R2'), fR = salahR.createFile({ name: 'lama-R2.pdf' });
+ctx.__fid = function () { ctx.DB.update('Quotations', 'QR2', { Folder_ID: salahR.getId() }); ctx.flush_(); }; S.jalankanFungsi(ctx, '__fid'); S.resetCache();
+r = kirim('ani', 'ql.deal', { id: 'QR2', files: { DOC_PO: f('po.pdf') }, skemaBayar: '100% Setelah Selesai' });
+cek('dokumen deal revisi tidak lagi masuk folder 2026-R2', r.ok && salahR.files.length === 1, r.error || salahR.files.length);
+const pemicu = ctx.ScriptApp.getProjectTriggers; ctx.ScriptApp.getProjectTriggers = () => [{ getHandlerFunction: () => 'migrasiSalin' }];
+r = S.jalankanFungsi(ctx, 'rapikanFolderTahun'); cek('berkas pindah ke 2026, folder kosong dibiarkan selama sinkron', r.hasil && fR.induk.name === '2026' && !salahR.trashed, r.log);
+ctx.ScriptApp.getProjectTriggers = pemicu;
+r = S.jalankanFungsi(ctx, 'rapikanFolderTahun'); cek('setelah sinkron mati, folder kosong dibuang', r.hasil && salahR.trashed && ptR().length === 1, r.log);
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);
