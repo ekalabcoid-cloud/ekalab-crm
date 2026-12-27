@@ -154,7 +154,7 @@ var Pen = {
     var pelanggan = '<div class="kartu isi"><div class="baris antara" style="margin-bottom:12px"><h3 class="ed-judul">1. Pelanggan</h3>' + tipe + '</div><div class="form">' +
       UI.bidang('Nama perusahaan', UI.input('company', q.Nama_Pelanggan, { ph: 'Ketik nama perusahaan, mis. PT Artolite', attr: ' data-f="Nama_Pelanggan"' }) + '<div class="status-pt" data-status-pt></div>', { wajib: true, penuh: true }) +
       UI.bidang('Kategori layanan', UI.pilih('kategori', KATEGORI_QL, q.Kategori_CRM, undefined, ' data-f="Kategori_CRM"')) +
-      UI.bidang('Via konsultan (opsional)', UI.input('konsultan', q.Nama_Konsultan, { ph: 'Klik untuk melihat daftar, atau ketik nama baru', attr: ' data-f="Nama_Konsultan"' }) + '<div class="bantu" data-kons-biasa></div>', { bantu: 'Kosongkan bila langsung ke klien.' }) +
+      UI.bidang('Konsultan / referensi (opsional)', UI.input('konsultan', q.Nama_Konsultan, { ph: 'Klik untuk melihat daftar, atau ketik nama baru', attr: ' data-f="Nama_Konsultan"' }) + '<div class="bantu" data-kons-biasa></div>', { bantu: 'Kosongkan bila klien datang langsung.' }) +
       '<div class="penuh" data-kons>' + Pen.htmlKonsultan() + '</div>' +
       UI.bidang('Kepada Yth.', UI.input('kepada', q.Kepada_Yth, { ph: 'Mis. Bapak Budi (Manajer HSE)', attr: ' data-f="Kepada_Yth"' }) + '<div class="pil" data-kontak style="margin-top:6px"></div>') +
       UI.bidang('Perihal', UI.input('perihal', q.Perihal, { attr: ' data-f="Perihal"' })) +
@@ -560,10 +560,10 @@ var Pen = {
   htmlKonsultan: function () {
     var q = Pen.E.q, v = q.variabel, dok = Pen.E.M.dok || {}; if (!q.Nama_Konsultan || !dok.FEE_KONSULTAN) return '';
     var perantara = v.peran_konsultan === 'PERANTARA', rupiah = v.fee_konsultan_tipe === 'Nominal', nilai = v.fee_konsultan ? (rupiah ? Math.round(v.fee_konsultan).toLocaleString('id-ID') : v.fee_konsultan) : '';
-    return '<fieldset><legend>Peran konsultan</legend>' +
-      UI.bidang('Peran', UI.pilih('vPeranKons', [['PERANTARA', 'Perantara (dapat fee)'], ['PEMBELI', 'Pembeli (surat ditujukan ke konsultan)']], perantara ? 'PERANTARA' : 'PEMBELI'), { penuh: !perantara, bantu: perantara ? 'Nama konsultan dan fee tidak tercetak di penawaran.' : 'Surat ditujukan ke konsultan, dan nama perusahaan di atas disebut sebagai tempat pekerjaan. Isi Kepada Yth. dan Alamat dengan data konsultan.' }) +
-      (perantara ? UI.bidang('Fee konsultan', '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
-        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee konsultan" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
+    return '<fieldset><legend>Konsultan atau referensi?</legend>' +
+      UI.bidang('Peran', UI.pilih('vPeranKons', [['PERANTARA', 'Referensi (dapat fee)'], ['PEMBELI', 'Konsultan pembeli']], perantara ? 'PERANTARA' : 'PEMBELI'), { penuh: true, bantu: perantara ? 'Klien yang membeli, jadi surat ditujukan ke klien. Nama pemberi referensi dan fee tidak tercetak di penawaran.' : 'Konsultan yang membeli, jadi surat ditujukan ke konsultan, dan nama perusahaan di atas disebut sebagai tempat pekerjaan. Isi Kepada Yth. dan Alamat dengan data konsultan.' }) +
+      (perantara ? UI.bidang('Fee referensi', '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
+        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee referensi" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
   },
   /* Tidak menggambar ulang bila isinya sama, agar klik yang bersamaan dengan pindah isian tidak hilang. */
   isiBila: function (w, html) { if (w._isi !== html) { w._isi = html; w.innerHTML = html; } },
