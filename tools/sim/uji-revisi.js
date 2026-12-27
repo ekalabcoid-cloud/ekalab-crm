@@ -125,9 +125,14 @@ console.log('8. Bukti pembayaran per termin');
 const bukti = (st, a) => kirim('fina', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', filesBayar: { t1: f('transfer.pdf') }, termin: { ver: job('fina', 'J2').termin.ver, bayar: { t1: { st: st } }, alasanBayar: { t1: a || '' } } });
 r = bukti('Lunas'); let b1 = B2().t1;
 cek('lunas dengan bukti dan tanggal bayar', r.ok && b1.st === 'Lunas' && b1.ub && b1.tb === ctx.hariIni_() && berkas(b1.ub).name.indexOf('[07_BUKTI_BAYAR]') === 0, r.error || b1);
+cek('nama berkas menyebut terminnya', / DP - transfer\.pdf$/.test(berkas(b1.ub).name), berkas(b1.ub).name);
 cek('invoice dan bukti ekspedisi tetap ada', b1.url && b1.ru && b1.no === 'INV-9', b1);
 r = bukti('Lunas', 'Salah file'); cek('ganti bukti bayar tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
 izin('fina', 'J2', 'JOB_BAYAR#T1'); r = bukti('Lunas', 'Salah file'); cek('setelah izin menjadi Rev.1, tanggal bayar tetap', r.ok && B2().t1.rb.length === 2 && B2().t1.tb === b1.tb, r.error);
+cek('nama revisi: Rev.1 lalu terminnya', berkas(B2().t1.ub).name === '[07_BUKTI_BAYAR] Rev.1 DP - transfer.pdf', berkas(B2().t1.ub).name);
+const st2 = (st, x) => kirim('fina', 'tracking.simpan', { jobId: 'J3', stage: 'FINANCE', termin: { ver: job('fina', 'J3').termin.ver, bayar: { t2: Object.assign({ st: st }, x) } } }), B3 = () => { const b = job('fina', 'J3').termin.bayar; return b.t.t2 || {}; };
+r = st2('Lunas'); cek('langsung Lunas: tanggal tagih kosong, tanggal bayar terisi', r.ok && !B3().tgl && B3().tb === ctx.hariIni_(), r.error || B3());
+st2('Belum', { tb: '' }); r = st2('Terkirim'); cek('Invoice terkirim: tanggal tagih tetap terisi hari ini', r.ok && B3().tgl === ctx.hariIni_(), r.error || B3());
 cek('Sampling dan Analis tidak menerima bukti bayar', !JSON.stringify([job('tono', 'J2'), job('andi', 'J2')]).includes(b1.ub));
 r = kirim('tono', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: 1, bayar: {} }, filesBayar: { t2: f('x.pdf') } }); cek('selain Finance tidak bisa mengunggah', !r.ok, r);
 
