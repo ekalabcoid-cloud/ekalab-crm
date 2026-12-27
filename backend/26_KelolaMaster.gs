@@ -12,11 +12,15 @@ var KELOLA_MASTER = {
   M_Matriks: { judul: 'Matriks', key: 'Kode_Matriks', manual: true, nama: 'Nama_Matriks' },
   M_Paket_Jasa: { judul: 'Paket Jasa', key: 'ID_Paket', awalan: 'PJ', nama: 'Nama_Paket', harga: ['Harga_Standar'] },
   M_Komponen_Biaya: { judul: 'Komponen Biaya', key: 'Kode', manual: true, nama: 'Nama', harga: ['Harga_Jual_Standar'] },
+  M_Tarif_Daerah: { judul: 'Tarif Operasional', key: 'Kode', manual: true, nama: 'Provinsi' },
+  M_Aturan_Ops: { judul: 'Aturan Operasional', key: 'Kode', manual: true, nama: 'Nama' },
   M_Ketentuan: { judul: 'Ketentuan', key: 'ID', awalan: 'KET', nama: 'Teks', komersial: true },
-  M_Lab_Subkon: { judul: 'Lab Subkon', key: 'ID', awalan: 'LAB', nama: 'Nama_Lab' },
+  M_Lab_Subkon: { judul: 'Lab Subkon', key: 'ID', awalan: 'LAB', nama: 'Nama_Lab', ro: ['Kontak_Json', 'Rekening_Json'] },
   Usulan_Parameter: { judul: 'Usulan Parameter', key: 'ID', baca: true }
 };
-var KOLOM_ANGKA_MASTER = ['HPP', 'Harga_Standar', 'Tarif_HPP', 'Harga_Jual_Standar', 'Siklus_Bulan', 'Lama_Uji_Hari', 'Urutan'];
+JAGA_BILA_ISI.M_Lab_Subkon = ['Nama_Lab', 'Kontak', 'Catatan'];   // isian v4 tidak ditimpa migrasi ulang DB RAB
+var KOLOM_ANGKA_MASTER = ['HPP', 'Harga_Standar', 'Tarif_HPP', 'Harga_Jual_Standar', 'Siklus_Bulan', 'Lama_Uji_Hari', 'Urutan', 'Nilai']
+  .concat(SKEMA.M_Tarif_Daerah.kolom.slice(2, -1));
 
 function hakMaster_(u) { var h = hakBiaya_(u); h.teknis = h.hpp; return h; }
 function konfMaster_(tabel) { var k = KELOLA_MASTER[tabel]; if (!k) throw tolak_('Tabel master tidak dikenal.'); return k; }
@@ -35,10 +39,10 @@ function barisTampakMaster_(tabel, r, hak) { return hak.lihatHarga || tabel !== 
 
 aksi('master.tabel', { cache: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   var hak = hakMaster_(ctx.user), tabel = teks_(p.tabel) || 'M_Parameter', k = konfMaster_(tabel), kol = kolomMaster_(tabel, hak);
-  var rows = DB.all(tabel).filter(function (r) { return barisTampakMaster_(tabel, r, hak); }).map(function (r) { var o = {}; kol.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
+  var rows = DB.allBila(tabel).filter(function (r) { return barisTampakMaster_(tabel, r, hak); }).map(function (r) { var o = {}; kol.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
   if (tabel === 'Usulan_Parameter') rows.reverse();
   return { tabel: tabel, key: k.key, manual: !!k.manual, kolom: kol, ubah: kol.filter(function (c) { return bolehUbahKolom_(tabel, c, hak); }),
-    tambah: !k.baca && (k.komersial ? hak.harga : hak.teknis), angka: KOLOM_ANGKA_MASTER, hak: hak, rows: rows,
+    tambah: !k.baca && (k.komersial ? hak.harga : hak.teknis), angka: KOLOM_ANGKA_MASTER, hak: hak, rows: rows, lab: DB.all('M_Lab_Subkon').map(function (r) { return teks_(r.Nama_Lab); }).filter(String).sort(),
     tabs: Object.keys(KELOLA_MASTER).map(function (t) { return [t, KELOLA_MASTER[t].judul]; }) };
 } });
 
@@ -47,6 +51,7 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   if (k.baca) throw tolak_('Tab ini tidak bisa diubah langsung.');
   if (!rows.length) throw tolak_('Tidak ada perubahan.');
   if (rows.length > 2000) throw tolak_('Maksimal 2000 baris sekali simpan.');
+  DB.pastikanTab(tabel);
   var kol = SKEMA[tabel].kolom, dipakai = {};
   rows.forEach(function (src, n) {
     var id = teks_(src[k.key]), lama = id ? DB.get(tabel, id) : null, patch = {}, label = teks_(src[k.nama]) || id || ('baris ' + (n + 1));
@@ -62,6 +67,7 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
     if (lama) {
       if (!Object.keys(patch).length) return;
       if (tabel === 'M_Parameter') { patch.Diperbarui_Oleh = u.nama; patch.Diperbarui_Pada = ts; }
+      if (tabel === 'M_Lab_Subkon' && patch.Nama_Lab !== undefined) { if (!patch.Nama_Lab) throw tolak_('Nama lab wajib diisi.'); gantiNamaLab_(lama.Nama_Lab, patch.Nama_Lab, u); }
       DB.update(tabel, id, patch); upd++; return;
     }
     // baris baru
@@ -79,6 +85,41 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   if (baru.length) DB.insert(tabel, baru);
   catat_(u.email, 'Master ' + k.judul + ': ' + upd + ' diperbarui, ' + baru.length + ' baru');
   return { pesan: 'Tersimpan: ' + upd + ' diperbarui, ' + baru.length + ' baru.', diperbarui: upd, baru: baru.length };
+} });
+
+/* ---------- lab subkon: kontak dan rekening boleh lebih dari satu ---------- */
+/** Parameter menyimpan nama lab, jadi ikut diganti saat nama lab berubah. */
+function gantiNamaLab_(lama, baru, u) {
+  lama = teks_(lama); if (!lama || lama === baru) return 0;
+  var n = 0, ts = sekarang_();
+  DB.all('M_Parameter').filter(function (r) { return teks_(r.Lab_Subkon) === lama; }).forEach(function (r) { DB.update('M_Parameter', r.ID_Parameter, { Lab_Subkon: baru, Diperbarui_Oleh: u.nama, Diperbarui_Pada: ts }); n++; });
+  return n;
+}
+function daftarIsian_(rows, kolom) {
+  return (rows || []).slice(0, 30).map(function (r) { var o = {}; kolom.forEach(function (k) { o[k] = teks_((r || {})[k]).slice(0, 120); }); return o; })
+    .filter(function (o) { return kolom.some(function (k) { return o[k]; }); });
+}
+aksi('master.simpanLab', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx, p) {
+  var u = ctx.user, id = teks_(p.id), nama = teks_(p.nama), lama = id ? DB.get('M_Lab_Subkon', id) : null;
+  if (id && !lama) throw tolak_('Data lab tidak ditemukan. Klik Segarkan lalu coba lagi.');
+  if (!nama) throw galat_('VALIDATION', 'Nama lab wajib diisi.', { nama: 'Wajib diisi.' });
+  if (DB.find('M_Lab_Subkon', function (r) { return teks_(r.ID) !== id && teks_(r.Nama_Lab).toLowerCase() === nama.toLowerCase(); })) throw galat_('VALIDATION', 'Lab "' + nama + '" sudah ada.', { nama: 'Sudah ada.' });
+  var kontak = daftarIsian_(p.kontak, ['nama', 'jabatan', 'hp', 'email']), rek = daftarIsian_(p.rekening, ['bank', 'nomor', 'atasNama', 'ket']);
+  kontak.forEach(function (k, i) {
+    if (!k.nama) throw tolak_('Kontak ke-' + (i + 1) + ': nama wajib diisi.');
+    if (k.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(k.email)) throw tolak_('Email "' + k.email + '" tidak valid.');
+  });
+  rek.forEach(function (r, i) {
+    if (!r.bank || !r.nomor || !r.atasNama) throw tolak_('Rekening ke-' + (i + 1) + ': bank, nomor, dan atas nama wajib diisi.');
+    if (!/^[\d .\-]{5,}$/.test(r.nomor)) throw tolak_('Nomor rekening "' + r.nomor + '" hanya boleh berisi angka.');
+  });
+  var patch = { Nama_Lab: nama, Kontak: kontak.length ? [kontak[0].nama, kontak[0].hp].filter(String).join(' - ') : '', Catatan: teks_(p.catatan), Kontak_Json: JSON.stringify(kontak), Rekening_Json: JSON.stringify(rek) };
+  var rekUbah = teks_(lama && lama.Rekening_Json) !== patch.Rekening_Json && !!(rek.length || teks_(lama && lama.Rekening_Json)), n = 0;
+  DB.pastikanKolom('M_Lab_Subkon', ['Kontak_Json', 'Rekening_Json']);
+  if (lama) { n = gantiNamaLab_(lama.Nama_Lab, nama, u); DB.update('M_Lab_Subkon', id, patch); }
+  else { patch.ID = 'LAB-' + Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase(); DB.insert('M_Lab_Subkon', [patch]); }
+  catat_(u.email, 'Lab subkon ' + nama + ': ' + (lama ? 'diperbarui' : 'baru') + ', ' + kontak.length + ' kontak, ' + rek.length + ' rekening' + (rekUbah ? ' (data rekening diubah)' : ''));
+  return { pesan: 'Lab "' + nama + '" tersimpan.' + (n ? ' Nama lab di ' + n + ' parameter ikut diganti.' : ''), id: lama ? id : patch.ID };
 } });
 
 /** Kenaikan / penurunan massal (%) HPP atau harga standar parameter. Dibulatkan ke atas per Rp 500. */

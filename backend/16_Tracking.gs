@@ -130,9 +130,11 @@ function folderJob_(j, wo) {
 }
 /** "001-EKA-LHU-I-2027 (QL.01...)" → "QL.01..." */
 function kunciFolderJob_(n) { var m = String(n).match(/\((.+)\)$/); return m ? m[1] : String(n); }
-function namaBerkasTahap_(awalan, file, rev) {
+/** "[05_INVOICE] Rev.1 DP - invoice.pdf". termin: nama termin, hanya untuk berkas per termin. */
+function namaBerkasTahap_(awalan, file, rev, termin) {
   var asli = teks_(file && file.nama).replace(/^\[0[0-7]_[A-Z_]+\]\s*/i, '').replace(/^Rev\.\d+\s+/i, '') || (awalan + '_' + capWaktu_() + '.pdf');
-  return '[' + awalan + '] ' + (rev > 0 ? 'Rev.' + rev + ' ' : '') + asli;
+  var t = teks_(termin) ? teks_(termin) + ' - ' : ''; if (t && asli.toUpperCase().indexOf(t.toUpperCase()) === 0) t = '';
+  return '[' + awalan + '] ' + (rev > 0 ? 'Rev.' + rev + ' ' : '') + t + asli;
 }
 
 // ---------- Riwayat revisi berkas ----------
@@ -268,7 +270,7 @@ function terapkanBayar_(T, q, j, jobs, p, url, u) {
   T.rows.forEach(function (r) {
     var x = isi[r.id] || {}, l = (lama.t || {})[r.id] || {}, st = ['Belum', 'Terkirim', 'Lunas'].indexOf(x.st) > -1 ? x.st : l.st || 'Belum', o = { st: st };
     ['no', 'tgl', 'jt', 'ek', 'tb'].forEach(function (k) { var v = x[k] === undefined ? teks_(l[k]) : k === 'no' || k === 'ek' ? teks_(x[k]).slice(0, 80) : isoTgl_(x[k]); if (v) o[k] = v; });
-    if (st !== 'Belum' && !o.tgl && (l.st || 'Belum') === 'Belum') o.tgl = hariIni_();
+    if (st === 'Terkirim' && !o.tgl && (l.st || 'Belum') === 'Belum') o.tgl = hariIni_();   // langsung Lunas: tanggal invoice diisi Finance, tidak ditebak
     if (st === 'Terkirim' && !o.jt && o.tgl && nomor_(r.tempo)) o.jt = tambahHariIso_(o.tgl, r.tempo);
     if (st !== 'Lunas') delete o.tb; else if (!o.tb && l.st !== 'Lunas') o.tb = hariIni_();
     if (l.n > 0) o.n = l.n;
@@ -429,10 +431,11 @@ aksi('tracking.simpan', { tulis: true,
     var folder = folderJob_(j, woBaru); out.folder = folder.getId();
     var R = json_aman_(j.Riwayat_Berkas_Json, {}) || {}, rev = function (d, kini) { return revBerikut_(versiBerkas_(d, kini)); };
     ada.forEach(function (s) { var r = simpanBerkas_(folder, files[s], namaBerkasTahap_(SLOT_JOB[s].awalan, files[s], rev(R[s], j[SLOT_JOB[s].kolom])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); out.url[s] = r.url; out.urlBaru.push(r.url); });
-    out.urlTermin = {}; var qT = adaT && DB.get('Quotations', j.QL_ID), byr = adaT ? bayarJob_(bacaTermin_(qT, qT ? undefined : [j]), j).t || {} : {};
+    out.urlTermin = {}; var qT = adaT && DB.get('Quotations', j.QL_ID), TT = adaT ? bacaTermin_(qT, qT ? undefined : [j]) : null, byr = adaT ? bayarJob_(TT, j).t || {} : {};
+    var namaT = {}; if (adaT) TT.rows.concat((p.termin && p.termin.rows) || []).forEach(function (x) { if (x.id) namaT[x.id] = teks_(x.nama); });
     if (adaT) BERKAS_TERMIN.forEach(function (d) {
       var ft = p[d.files], url = out.urlTermin[d.slot] = {};
-      berkasTerminAda_(p, d).forEach(function (id) { var x = byr[id] || {}, r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(d.awalan, ft[id], rev(x[d.rv], x[d.url])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); url[id] = r.url; out.urlBaru.push(r.url); });
+      berkasTerminAda_(p, d).forEach(function (id) { var x = byr[id] || {}, r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(d.awalan, ft[id], rev(x[d.rv], x[d.url]), namaT[id]).replace(/\.[A-Za-z0-9]{1,5}$/, '')); url[id] = r.url; out.urlBaru.push(r.url); });
     });
     return out;
   },

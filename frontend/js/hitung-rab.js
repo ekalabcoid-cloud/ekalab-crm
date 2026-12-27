@@ -11,7 +11,7 @@
  *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
  *
  * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
- * m   : master { parameter, regulasi, regParam, paket, komponen, matriks }
+ * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, aturanOps }
  * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
  */
 function hitungPenawaran_(q, m, cfg) {
@@ -47,7 +47,7 @@ function hitungPenawaran_(q, m, cfg) {
       var o = salin(it);
       o.Qty = bil(o.Qty); o.Frek = bil(o.Frek); o.Harga_Satuan = bulat(o.Harga_Satuan);
       o.Ditanggung = (o.Ditanggung === true || o.Ditanggung === 'Y');
-      var hpp = 0, std = 0, params = [], adaHpp = true;
+      var hpp = 0, std = 0, params = [], adaHpp = true, ops = null;
       if (o.Tipe === 'Pengujian') {
         var rp = ix.rp[String(o.ID_Regulasi)] || {}, reg = ix.reg[String(o.ID_Regulasi)] || {}, snap = {};
         o.Regulasi_Judul = reg.Judul_Regulasi || o.Regulasi_Judul || '';
@@ -80,7 +80,12 @@ function hitungPenawaran_(q, m, cfg) {
         var kp = ix.komp[String(o.Kode_Komponen)] || {};
         if (o.HPP_Manual !== undefined && o.HPP_Manual !== '' && o.HPP_Manual !== null) hpp = bil(o.HPP_Manual);
         else if (kp.Tarif_HPP === undefined) adaHpp = false; else hpp = bil(kp.Tarif_HPP);
-        std = bil(kp.Harga_Jual_Standar);
+        std = o.Ops ? 0 : bil(kp.Harga_Jual_Standar);
+        if (o.Ops && !(bil(o.HPP_Manual) > 0)) {                       // hitungan operasional: HPP dari tarif provinsi, tidak pernah dari kiriman peramban
+          adaHpp = m.lihatHpp !== false; hpp = 0;
+          if (adaHpp) { ops = hitungOps_(o.Ops, m); hpp = ops.total; }
+        }
+        if (m.lihatHpp !== false && !o.Ditanggung && (ops ? ops.kurang.length : !(hpp > 0))) hppKosong.push((o.Deskripsi || kp.Nama || 'Operasional') + (ops ? ' [' + ops.kurang.join(', ') + ']' : ''));
       }
       o.HPP_Satuan = adaHpp ? bulat(hpp) : undefined;
       o.Harga_Standar = bulat(std);
@@ -97,7 +102,13 @@ function hitungPenawaran_(q, m, cfg) {
       so.subtotal += o.Harga_Total;
       if (adaHpp) {
         var line = { Uraian: (o.Deskripsi || '') + (o.Lokasi_Titik ? ' (' + o.Lokasi_Titik + ')' : ''), Vol: o.Qty, Stn: o.Satuan_Qty || '', Qty: o.Frek, Stn2: o.Satuan_Frek || '', Harga_Satuan: o.HPP_Satuan, Jumlah: bulat(n * hpp), Sumber: 'Otomatis' };
-        if (o.Tipe === 'Operasional') { if (!o.Ditanggung) { operasional += line.Jumlah; rabOps.push(line); } }
+        if (o.Tipe === 'Operasional') {
+          if (!o.Ditanggung) {
+            operasional += line.Jumlah;
+            if (ops && ops.lines.length) ops.lines.forEach(function (b) { rabOps.push({ Uraian: b.Uraian, Vol: b.Vol * n, Stn: b.Stn, Qty: b.Qty, Stn2: b.Stn2, Harga_Satuan: b.Harga_Satuan, Jumlah: bulat(b.Jumlah * n), Sumber: 'Otomatis' }); });
+            else rabOps.push(line);
+          }
+        }
         else { material += line.Jumlah; rabMat.push(line); }
       }
       so.items.push(o);
@@ -157,4 +168,63 @@ function hitungPenawaran_(q, m, cfg) {
     rab: { material: rabMat, operasional: rabOps, lain: rabLain },
     warnings: warnings, hppKosong: hppKosong, unverified: unverified
   };
+}
+
+/** Isian hitungan operasional yang boleh disimpan: angka tidak negatif, pilihan yang dikenal saja. */
+function rapiOps_(x) {
+  x = x || {};
+  function n(v) { var a = Number(v); return isNaN(a) || a < 0 ? 0 : Math.min(a, 1e11); }
+  function pilihan(v, daftar) { return daftar.indexOf(v) > -1 ? v : daftar[0]; }
+  var o = { jenis: pilihan(x.jenis, ['lap', 'tiket', 'mob']), kode: String(x.kode || '').slice(0, 20) };
+  if (o.jenis === 'tiket') { o.harga = n(x.harga); return o; }
+  if (o.jenis === 'mob') { o.cara = pilihan(x.cara, ['kg', 'borong']); if (o.cara === 'kg') { o.kg = n(x.kg); o.harga = n(x.harga); } else o.nilai = n(x.nilai); return o; }
+  o.kegiatan = pilihan(x.kegiatan, ['biasa', 'iso', 'rca']); o.durasi = pilihan(x.durasi, ['24', 'sesaat']); o.kend = pilihan(x.kend, ['mobil', 'motor', 'tidak']);
+  ['tek', 'spv', 'man', 'eks', 'hari', 'standby', 'makan', 'malam', 'nKend', 'hariKend', 'km', 'bbm'].forEach(function (k) { o[k] = n(x[k]); });
+  o.sekamar = Number(x.sekamar) === 2 ? 2 : 1;
+  return o;
+}
+
+/**
+ * Biaya operasional dari tarif per provinsi (M_Tarif_Daerah) dan aturannya (M_Aturan_Ops).
+ *   lap   : perdiem, uang makan, penginapan, kendaraan, BBM/tol untuk satu tim
+ *   tiket : tiket pesawat pulang pergi per orang. Harga perkiraan, atau Tiket_PP di tabel, ditambah cadangan
+ *   mob   : kirim peralatan pulang pergi. Berat x ongkos per kg x 2 arah, atau nilai borongan PP, ditambah cadangan
+ * Hasil: { lines, total, kurang } — kurang = tarif yang dibutuhkan tetapi belum diisi, sehingga HPP belum lengkap.
+ */
+function hitungOps_(x, m) {
+  var o = rapiOps_(x), a = m.aturanOps || {}, d = (m.tarif || []).filter(function (t) { return t.Kode === o.kode; })[0] || {}, lines = [], kurang = [], daerah = d.Provinsi ? ' ' + d.Provinsi : '';
+  function kali(uraian, vol, stn, qty, stn2, harga, namaTarif) {
+    if (!(vol > 0) || !(qty > 0)) return;
+    if (!(harga > 0)) { if (kurang.indexOf(namaTarif) < 0) kurang.push(namaTarif); return; }
+    lines.push({ Uraian: uraian, Vol: vol, Stn: stn, Qty: qty, Stn2: stn2, Harga_Satuan: harga, Jumlah: Math.round(vol * qty * harga) });
+  }
+  var cad = 1 + (a.CADANGAN || 0) / 100, ket = a.CADANGAN ? ' (perkiraan + cadangan ' + String(a.CADANGAN).replace('.', ',') + '%)' : ' (perkiraan)';
+  if (o.jenis === 'tiket') kali('Tiket pesawat PP' + daerah + ket, 1, 'Orang', 1, 'PP', Math.round((o.harga || d.Tiket_PP || 0) * cad), 'harga tiket');
+  else if (o.jenis === 'mob') {
+    if (o.cara === 'borong') kali('Mob-demob peralatan PP' + daerah + ket, 1, 'Paket', 1, 'PP', Math.round(o.nilai * cad), 'biaya mob-demob');
+    else if (o.kg > 0) kali('Kirim peralatan' + daerah + ket, o.kg, 'Kg', 2, 'Arah', Math.round((o.harga || d.Kargo_Per_Kg || 0) * cad), 'ongkos kirim per kg');
+    else kurang.push('berat peralatan');
+  } else {
+    var tim = [['Teknisi', o.tek, 'Teknisi'], ['SPV', o.spv, 'SPV'], ['Manajer', o.man, 'Manajer'], ['Eksternal', o.eks, 'Eksternal']];
+    var dur = o.durasi === '24' ? '24' : 'Sesaat', maks = a.MAKAN_MAKS || 3, makan = Math.min(o.makan, maks);
+    [['Internal', o.tek + o.spv + o.man], ['Eksternal', o.eks]].forEach(function (g) {
+      var p = d['Perdiem_' + g[0] + '_' + dur] || 0, nama = 'Perdiem ' + g[0].toLowerCase() + (o.durasi === '24' ? ' 24 jam' : ' sesaat');
+      if (o.kegiatan === 'rca') { p = a.PERDIEM_RCA || 0; nama = 'Perdiem RCA/CGA ' + g[0].toLowerCase(); }
+      if (o.kegiatan === 'iso' && g[1] > 0 && o.hari > 0) { if (a.TAMBAH_ISO > 0) { if (p > 0) p += a.TAMBAH_ISO; } else kurang.push('tambahan perdiem isokinetik'); nama += ' isokinetik'; }
+      kali(nama + daerah, g[1], 'Orang', o.hari, 'Hari', p, 'perdiem');
+    });
+    tim.forEach(function (t) { kali('Uang makan ' + t[0], t[1], 'Orang', makan * o.hari + maks * o.standby, 'Kali', d['Makan_' + t[2]] || 0, 'uang makan'); });
+    tim.forEach(function (t) {
+      var bagi = o.sekamar === 2 && (t[0] === 'Teknisi' || t[0] === 'Eksternal'), kamar = bagi ? Math.ceil(t[1] / 2) : t[1];
+      kali('Penginapan ' + t[0], kamar, 'Kamar', o.malam, 'Malam', d['Inap_' + t[2]] || 0, 'penginapan');
+    });
+    if (o.kend === 'mobil') kali('Sewa mobil', o.nKend, 'Mobil', o.hariKend, 'Hari', d.Sewa_Mobil || 0, 'sewa mobil');
+    if (o.kend === 'motor') {
+      var perHari = a.MOTOR_KM > 0 ? Math.max(o.km * a.MOTOR_KM, a.MOTOR_MIN || 0) : 0; if (a.MOTOR_MAKS > 0) perHari = Math.min(perHari, a.MOTOR_MAKS);
+      kali('Motor (' + o.km + ' km PP per hari)', o.nKend, 'Motor', o.hariKend, 'Hari', Math.round(perHari), 'tarif motor');
+    }
+    kali('BBM, tol, parkir (perkiraan)', o.bbm > 0 ? 1 : 0, 'Ls', 1, '', o.bbm, '');
+    if (!lines.length && !kurang.length) kurang.push('isian tim dan hari');
+  }
+  return { lines: lines, total: lines.reduce(function (s, l) { return s + l.Jumlah; }, 0), kurang: kurang };
 }

@@ -9,6 +9,53 @@ var PILIHAN_MASTER = { Aktif: ['Y', 'N', 'Usulan'], Terakreditasi: ['Y', 'N'], I
 var PANJANG_MASTER = ['Teks', 'Judul_Regulasi', 'Deskripsi_Default', 'Alasan', 'Catatan_Teknis'];
 var PER_HAL_MASTER = 100;
 
+/* LAB SUBKON — satu lab boleh punya banyak kontak dan banyak rekening (disimpan sebagai daftar di Kontak_Json & Rekening_Json). */
+var LabSubkon = {
+  KOLOM: { Kontak_Json: 'Kontak', Rekening_Json: 'Rekening' },
+  ISIAN: { kontak: [['nama', 'Nama'], ['jabatan', 'Jabatan'], ['hp', 'No. HP / WA'], ['email', 'Email']], rekening: [['bank', 'Bank'], ['nomor', 'No. rekening'], ['atasNama', 'Atas nama'], ['ket', 'Keterangan']] },
+  urai: function (v) { try { var a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+  teks: function (c, v) {
+    return LabSubkon.urai(v).map(function (x) {
+      return c === 'Kontak_Json' ? [x.nama + (x.jabatan ? ' (' + x.jabatan + ')' : ''), x.hp, x.email].filter(Boolean).join(' · ') : x.bank + ' ' + x.nomor + ' a.n. ' + x.atasNama + (x.ket ? ' (' + x.ket + ')' : '');
+    });
+  },
+  form: function (ctx, D, id) {
+    var r = Object.assign({}, D.rows.filter(function (x) { return x.ID === id; })[0], (Master.s().ubah.M_Lab_Subkon || {})[id]), boleh = !!(D.hak || {}).teknis;
+    var isi = { kontak: LabSubkon.urai(r.Kontak_Json), rekening: LabSubkon.urai(r.Rekening_Json) };
+    if (!isi.kontak.length && r.Kontak) isi.kontak = [{ nama: String(r.Kontak) }];      // catatan kontak lama ikut terbawa
+    if (boleh) ['kontak', 'rekening'].forEach(function (j) { if (!isi[j].length) isi[j].push({}); });
+    var bagian = function (j, judul) {
+      return '<div class="penuh"><div class="baris antara"><label>' + judul + '</label>' + (boleh ? '<button type="button" class="btn kecil lembut" data-lab-tambah="' + j + '">' + ikon('plus') + ' Tambah ' + j + '</button>' : '') + '</div><div data-lab-akar="' + j + '" style="display:grid;gap:6px"></div></div>';
+    };
+    var m = UI.modal({ judul: id ? 'Lab subkon' : 'Tambah lab subkon', sub: r.Nama_Lab || '', lebar: true, isi: '<div class="form">' +
+      UI.bidang('Nama lab', UI.input('nama', r.Nama_Lab || '', { attr: boleh ? '' : ' disabled' }), { wajib: true, penuh: true }) + bagian('kontak', 'Kontak') + bagian('rekening', 'Rekening') +
+      UI.bidang('Catatan', UI.area('catatan', r.Catatan || '', { baris: 2 }), { penuh: true }) + '</div>',
+      tombol: !boleh ? [{ label: 'Tutup' }] : [{ label: 'Batal' }, { label: ikon('cek') + ' Simpan', kelas: 'utama', aksi: function (m, b) {
+        if (!UI.wajib(m.el, ['nama'])) return;
+        baca(); var f = UI.dataForm(m.el);
+        UI.proses(b, function () { return T('master.simpanLab', { id: id, nama: f.nama, catatan: f.catatan, kontak: isi.kontak, rekening: isi.rekening }, { sesudah: [['master.tabel', { tabel: 'M_Lab_Subkon' }], ['master.tabel', { tabel: 'M_Parameter' }]] }); })
+          .then(function (h) { var u = Master.s().ubah.M_Lab_Subkon; if (u) delete u[id]; m.tutup(); UI.toast(h.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e, m.el); });
+      } }] });
+    if (!boleh) $('[name=catatan]', m.el).disabled = true;
+    function gambar(j) {
+      $('[data-lab-akar=' + j + ']', m.el).innerHTML = isi[j].map(function (x, i) {
+        return '<div class="slot kontak-pt" data-lab-baris="' + i + '">' + LabSubkon.ISIAN[j].map(function (k) {
+          return '<input class="in" data-f="' + k[0] + '" placeholder="' + k[1] + '" aria-label="' + k[1] + '" value="' + esc(x[k[0]] || '') + '"' + (k[0] === 'nomor' ? ' inputmode="numeric"' : '') + (boleh ? '' : ' disabled') + '>';
+        }).join('') + (boleh ? '<button type="button" class="btn kecil merah" data-lab-hapus="' + j + ':' + i + '" aria-label="Hapus ' + j + '">' + ikon('hapus') + '</button>' : '') + '</div>';
+      }).join('') || '<div class="kecil redup">Belum ada ' + j + '.</div>';
+    }
+    function baca() { ['kontak', 'rekening'].forEach(function (j) { $$('[data-lab-akar=' + j + '] [data-lab-baris]', m.el).forEach(function (w) { var x = isi[j][+w.getAttribute('data-lab-baris')]; $$('[data-f]', w).forEach(function (e) { x[e.getAttribute('data-f')] = e.value.trim(); }); }); }); }
+    m.el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-lab-tambah],[data-lab-hapus]'); if (!t) return;
+      e.preventDefault(); baca();
+      var j = t.getAttribute('data-lab-tambah');
+      if (j) { isi[j].push({}); gambar(j); $$('[data-lab-akar=' + j + '] [data-lab-baris]', m.el).pop().querySelector('input').focus(); return; }
+      var h = t.getAttribute('data-lab-hapus').split(':'); isi[h[0]].splice(+h[1], 1); gambar(h[0]);
+    });
+    gambar('kontak'); gambar('rekening');
+  }
+};
+
 var Master = {
   s: function () { return st('master', { tab: 'M_Parameter', cari: '', isi: 'ALL', pel: '', mat: '', hal: 0, ubah: {}, baru: {} }); },
   angka: function (D, c) { return (D.angka || []).indexOf(c) > -1; },
@@ -32,9 +79,11 @@ var Master = {
     });
   },
   sel: function (D, c, v, boleh, kunci) {
+    if (LabSubkon.KOLOM[c]) return '<td class="sel-panjang">' + (LabSubkon.teks(c, v).map(esc).join('<br>') || '<span class="redup">Belum ada</span>') + '</td>';
     var tv = Master.tampil(D, c, v), atr = ' data-k="' + esc(kunci) + '" data-c="' + esc(c) + '"';
     if (!boleh) return '<td class="' + (Master.angka(D, c) ? 'angka' : PANJANG_MASTER.indexOf(c) > -1 ? 'sel-panjang' : '') + '">' + (tv === '' ? '<span class="redup">-</span>' : esc(tv)) + '</td>';
-    if (PILIHAN_MASTER[c]) { var op = PILIHAN_MASTER[c].indexOf(String(v)) > -1 ? PILIHAN_MASTER[c] : [String(v)].concat(PILIHAN_MASTER[c]);
+    var pil = c === 'Lab_Subkon' && D.lab ? [''].concat(D.lab) : PILIHAN_MASTER[c];
+    if (pil) { var op = pil.indexOf(String(v)) > -1 ? pil : [String(v)].concat(pil);
       return '<td><select class="in sel-grid"' + atr + '>' + op.map(function (o) { return '<option value="' + esc(o) + '"' + (String(v) === o ? ' selected' : '') + '>' + esc(o === '' ? '(kosong)' : o) + '</option>'; }).join('') + '</select></td>'; }
     if (PANJANG_MASTER.indexOf(c) > -1) return '<td class="sel-panjang"><textarea class="in sel-grid" rows="2"' + atr + '>' + esc(tv) + '</textarea></td>';
     return '<td><input class="in sel-grid' + (Master.angka(D, c) ? ' angka' : '') + '"' + (Master.angka(D, c) ? ' inputmode="decimal"' : '') + atr + ' value="' + esc(tv) + '"></td>';
@@ -49,7 +98,8 @@ Router.daftar('master', {
     return Q('master.tabel', { tabel: s.tab }).then(function (D) {
       if (ctx.basi()) return;
       var t = D.tabel, hak = D.hak || {}, usulan = t === 'Usulan_Parameter', bisaUbah = D.ubah.length > 0;
-      var kol = D.kolom, baru = s.baru[t] = s.baru[t] || [], rows = Master.saring(s, D);
+      var labBaru = t === 'M_Lab_Subkon' && D.kolom.indexOf('Kontak_Json') > -1;   // backend lama belum punya kolom ini
+      var kol = labBaru ? ['ID', 'Nama_Lab', 'Kontak_Json', 'Rekening_Json', 'Catatan'] : D.kolom, baru = s.baru[t] = s.baru[t] || [], rows = Master.saring(s, D);
       var hlm = Math.max(1, Math.ceil(rows.length / PER_HAL_MASTER)); if (s.hal >= hlm) s.hal = 0;
       var tampak = rows.slice(s.hal * PER_HAL_MASTER, (s.hal + 1) * PER_HAL_MASTER);
 
@@ -72,8 +122,8 @@ Router.daftar('master', {
       if (!bisaUbah && !usulan) h += '<div class="redup kecil" style="margin:-4px 0 8px">Mode lihat saja. Perubahan hanya oleh peran yang berwenang.</div>';
       if (!hak.lihatHarga) h += '<div class="redup kecil" style="margin:-4px 0 8px">Kolom harga jual dan komponen fee tidak ditampilkan untuk peran Anda.</div>';
 
-      var ekstra = t === 'M_Regulasi' ? 1 : usulan && hak.teknis ? 1 : 0;
-      h += '<div class="kartu wadah-tabel grid-master"><table class="tb ed-tb"><thead><tr>' + (ekstra ? '<th></th>' : '') + kol.map(function (c) { return '<th' + (Master.angka(D, c) ? ' style="text-align:right"' : '') + '>' + esc(c.replace(/_/g, ' ')) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      var ekstra = t === 'M_Regulasi' || labBaru ? 1 : usulan && hak.teknis ? 1 : 0;
+      h += '<div class="kartu wadah-tabel grid-master"><table class="tb ed-tb"><thead><tr>' + (ekstra ? '<th></th>' : '') + kol.map(function (c) { return '<th' + (Master.angka(D, c) ? ' style="text-align:right"' : '') + '>' + esc(LabSubkon.KOLOM[c] || c.replace(/_/g, ' ')) + '</th>'; }).join('') + '</tr></thead><tbody>';
       // baris baru (di atas)
       baru.forEach(function (r) {
         h += '<tr class="baris-baru" data-baru="' + esc(r._id) + '">' + (ekstra ? '<td><button class="btn mini" data-aksi="hapus-baru" data-id="' + esc(r._id) + '" aria-label="Buang baris baru">' + ikon('hapus') + '</button></td>' : '') +
@@ -82,6 +132,7 @@ Router.daftar('master', {
       h += tampak.map(function (r) {
         var k = r[D.key], v = Master.nilai(s, D, r), u = (s.ubah[t] || {})[k];
         var depan = t === 'M_Regulasi' ? '<td><button class="btn mini" data-aksi="reg-param" data-id="' + esc(k) + '">Parameter</button></td>' :
+          labBaru ? '<td><button class="btn mini" data-aksi="lab" data-id="' + esc(k) + '">' + (hak.teknis ? 'Kontak &amp; rekening' : 'Lihat') + '</button></td>' :
           usulan && hak.teknis ? '<td>' + (r.Status === 'Menunggu' ? '<button class="btn mini utama" data-aksi="verifikasi" data-id="' + esc(k) + '">Verifikasi</button>' : '') + '</td>' : '';
         return '<tr data-baris="' + esc(k) + '"' + (u ? ' class="diubah"' : '') + '>' + depan + kol.map(function (c) { return Master.sel(D, c, v(c), c !== D.key && D.ubah.indexOf(c) > -1, k); }).join('') + '</tr>';
       }).join('');
@@ -116,10 +167,17 @@ function pasangMaster(ctx, s, D) {
     segarBilah();
   };
   ctx.on('input', '.sel-grid', catat);
-  ctx.on('change', '.sel-grid', function (el) { catat(el); if (Master.angka(D, el.getAttribute('data-c'))) el.value = Master.tampil(D, el.getAttribute('data-c'), Master.urai(el.value)); });
+  ctx.on('change', '.sel-grid', function (el) {
+    catat(el);
+    if (el.getAttribute('data-c') === 'Lab_Subkon' && el.value) {      // lab dipilih berarti pelaksananya subkon
+      var pel = $('[data-c="Pelaksana"]', el.closest('tr')); if (pel && pel.value !== 'Subkon') { pel.value = 'Subkon'; catat(pel); }
+    }
+    if (Master.angka(D, el.getAttribute('data-c'))) el.value = Master.tampil(D, el.getAttribute('data-c'), Master.urai(el.value)); });
   ctx.on('click', '[data-pil="tab"] button', function () { s.hal = 0; });
   ctx.aksi('hal', function (id) { s.hal = Math.max(0, +id); ctx.muatUlang(); setTimeout(function () { var g = $('.grid-master'); if (g) g.scrollIntoView({ block: 'start' }); }, 30); });
+  ctx.aksi('lab', function (id) { LabSubkon.form(ctx, D, id); });
   ctx.aksi('tambah-baris', function () {
+    if (t === 'M_Lab_Subkon' && D.kolom.indexOf('Kontak_Json') > -1) return LabSubkon.form(ctx, D, '');
     var o = { _id: '+' + Date.now() }; D.kolom.forEach(function (c) { o[c] = ''; }); if ('Aktif' in o) o.Aktif = 'Y';
     s.baru[t] = [o].concat(s.baru[t] || []); s.cari = ''; ctx.muatUlang();
     setTimeout(function () { var x = $('.baris-baru .sel-grid'); if (x) x.focus(); }, 40);
@@ -135,7 +193,7 @@ function pasangMaster(ctx, s, D) {
   });
   ctx.aksi('ekspor', function () {
     var rows = (s.baru[t] || []).concat(Master.saring(s, D).map(function (r) { var v = Master.nilai(s, D, r), o = {}; D.kolom.forEach(function (c) { o[c] = v(c); }); return o; }))
-      .map(function (r) { var o = {}; D.kolom.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
+      .map(function (r) { var o = {}; D.kolom.forEach(function (c) { o[c] = LabSubkon.KOLOM[c] ? LabSubkon.teks(c, r[c]).join('; ') : r[c] === undefined ? '' : r[c]; }); return o; });
     Excel.ekspor(rows, t + '_' + tglIso(new Date()), t);
   });
   ctx.on('change', 'input[data-impor]', function (inp) {
@@ -233,7 +291,7 @@ function verifikasiUsulan(ctx, D, id) {
     UI.bidang('Keputusan', UI.pilih('status', [['Disetujui', 'Disetujui (aktifkan di master)'], ['Ditolak', 'Ditolak']], 'Disetujui')) +
     UI.bidang('Nama parameter (baku)', UI.input('Nama_Parameter', u.Nama_Parameter), { wajib: true }) +
     UI.bidang('Satuan', UI.input('Satuan', u.Satuan)) + UI.bidang('Metode analisis', UI.input('Metode_Analisis', u.Metode)) +
-    UI.bidang('Pelaksana', UI.pilih('Pelaksana', ['Internal', 'Subkon'], 'Internal')) + UI.bidang('Lab subkon (jika subkon)', UI.input('Lab_Subkon', '')) +
+    UI.bidang('Pelaksana', UI.pilih('Pelaksana', ['Internal', 'Subkon'], 'Internal')) + UI.bidang('Lab subkon (jika subkon)', D.lab ? UI.pilih('Lab_Subkon', [['', '(kosong)']].concat(D.lab), '') : UI.input('Lab_Subkon', '')) +
     UI.bidang('Terakreditasi', UI.pilih('Terakreditasi', ['N', 'Y'], 'N')) + UI.bidang('HPP per sampel (Rp)', UI.input('HPP', '', { attr: ' inputmode="numeric"' })) +
     UI.bidang('Catatan teknis', UI.area('catatan', '', { baris: 2 }), { penuh: true }) + '</div>',
     tombol: [{ label: 'Batal' }, { label: 'Simpan keputusan', kelas: 'utama', aksi: function (m, b) {

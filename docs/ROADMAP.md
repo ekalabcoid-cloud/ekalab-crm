@@ -50,6 +50,13 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [27 Des, f5a] Rekening kantor bisa dipilih per penawaran. Daftarnya di Superadmin (`REKENING_TEXT` = utama, `REKENING_LAIN_TEXT` = lainnya, dipisah baris kosong). Pilihan disimpan di `Variabel_Json.rekening`; server menolak rekening di luar daftar.
+- [27 Des, f5b] Biaya operasional per provinsi. Dua tab Master Data baru: Tarif Operasional (`M_Tarif_Daerah`) dan Aturan Operasional (`M_Aturan_Ops`), dibuat otomatis saat pertama disimpan. Tombol "Hitung biaya operasional" di editor mengisi item tim lapangan, tiket pesawat, dan mob-demob. Isiannya disimpan di `Parameter_Json.ops`, HPP selalu dihitung server (`hitungOps_`). Sales hanya menerima nama provinsi. Angka tarif tidak disimpan di repo.
+- [27 Des, f4z] Lab subkon: banyak kontak dan banyak rekening per lab (kolom baru `M_Lab_Subkon.Kontak_Json` dan `Rekening_Json`, dibuat otomatis saat simpan pertama). Kolom Lab Subkon di parameter menjadi dropdown dari tab itu; ganti nama lab ikut mengganti parameternya. Yang bisa mengubah: Superadmin, Admin, Direktur, Manajer Teknis.
+- [27 Des, f4y] Termin yang langsung ditandai Lunas tidak lagi diberi tanggal tagih otomatis (Finance mengisi tanggal invoice). Nama file per termin menyebut terminnya: `[05_INVOICE] Rev.1 DP - nama.pdf`.
+- [27 Des, backend saja] Folder tahun: `cekFolderTahun()` dan `siapkanFolderTahun()` (06_Migrasi.gs) menyiapkan folder tahun buku berjalan untuk PT aktif di kedua arsip.
+  - Folder QL mengikuti tahun di nomor QL, folder pekerjaan mengikuti tahun Won. QL 24-31 Desember 2026 bernomor `.XII.2026`, jadi berkasnya tetap di folder 2026 walau masuk buku 2027.
+  - CRM lama memakai tahun saat unggah, sehingga mulai Januari berkas pekerjaan 2026 bisa pecah ke folder 2027. Perbaikannya satu baris di `getOrCreateJobTrackingFolder` (langkah 9 panduan).
 - [27 Des, f4x] Executive Summary, Evaluasi Sales & AI, dan Laporan Margin RAB hanya untuk Kepala Cabang dan Manajer ke atas; SPV tidak lagi. Finance tetap melihat Executive dan Margin, Admin Support tetap melihat Executive.
 - [27 Des, f4w] Di Tracking, peran SALES murni hanya melihat pekerjaannya sendiri (`salesSaja_`). SPV, Kepala Cabang, Manajer, dan tim operasional tetap melihat semua. Logo EAE di login dan sidebar (`frontend/img`).
 - [27 Des, f4v] Tiap termin punya tanggal bayar (`tb`) dan bukti pembayaran (`ub`, riwayat `rb`), diunggah Finance saat status Lunas. Daftar Tracking menampilkan status tagihan tiap termin untuk peran yang boleh melihat harga.

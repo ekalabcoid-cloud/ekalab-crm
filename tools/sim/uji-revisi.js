@@ -125,9 +125,14 @@ console.log('8. Bukti pembayaran per termin');
 const bukti = (st, a) => kirim('fina', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', filesBayar: { t1: f('transfer.pdf') }, termin: { ver: job('fina', 'J2').termin.ver, bayar: { t1: { st: st } }, alasanBayar: { t1: a || '' } } });
 r = bukti('Lunas'); let b1 = B2().t1;
 cek('lunas dengan bukti dan tanggal bayar', r.ok && b1.st === 'Lunas' && b1.ub && b1.tb === ctx.hariIni_() && berkas(b1.ub).name.indexOf('[07_BUKTI_BAYAR]') === 0, r.error || b1);
+cek('nama berkas menyebut terminnya', / DP - transfer\.pdf$/.test(berkas(b1.ub).name), berkas(b1.ub).name);
 cek('invoice dan bukti ekspedisi tetap ada', b1.url && b1.ru && b1.no === 'INV-9', b1);
 r = bukti('Lunas', 'Salah file'); cek('ganti bukti bayar tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
 izin('fina', 'J2', 'JOB_BAYAR#T1'); r = bukti('Lunas', 'Salah file'); cek('setelah izin menjadi Rev.1, tanggal bayar tetap', r.ok && B2().t1.rb.length === 2 && B2().t1.tb === b1.tb, r.error);
+cek('nama revisi: Rev.1 lalu terminnya', berkas(B2().t1.ub).name === '[07_BUKTI_BAYAR] Rev.1 DP - transfer.pdf', berkas(B2().t1.ub).name);
+const st2 = (st, x) => kirim('fina', 'tracking.simpan', { jobId: 'J3', stage: 'FINANCE', termin: { ver: job('fina', 'J3').termin.ver, bayar: { t2: Object.assign({ st: st }, x) } } }), B3 = () => { const b = job('fina', 'J3').termin.bayar; return b.t.t2 || {}; };
+r = st2('Lunas'); cek('langsung Lunas: tanggal tagih kosong, tanggal bayar terisi', r.ok && !B3().tgl && B3().tb === ctx.hariIni_(), r.error || B3());
+st2('Belum', { tb: '' }); r = st2('Terkirim'); cek('Invoice terkirim: tanggal tagih tetap terisi hari ini', r.ok && B3().tgl === ctx.hariIni_(), r.error || B3());
 cek('Sampling dan Analis tidak menerima bukti bayar', !JSON.stringify([job('tono', 'J2'), job('andi', 'J2')]).includes(b1.ub));
 r = kirim('tono', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: 1, bayar: {} }, filesBayar: { t2: f('x.pdf') } }); cek('selain Finance tidak bisa mengunggah', !r.ok, r);
 
@@ -149,6 +154,21 @@ cek('SPV dan Sales tidak bisa membuka ketiganya', buka('sari') === '000' && buka
 cek('Manajer dan Direktur bisa membuka ketiganya', buka('maya') === '111' && buka('dimas') === '111', [buka('maya'), buka('dimas')]);
 cek('Finance hanya Executive dan Margin', buka('fina') === '101', buka('fina'));
 cek('SPV tetap bisa membuka Capaian, Analytics, Leaderboard, dan melihat HPP', kirim('sari', 'capaian.data', {}).ok && kirim('sari', 'analytics.data', {}).ok && kirim('sari', 'leaderboard.data', {}).ok && ctx.lihatHpp_({ peran: ['SPV_SALES'], role: 'SPV_SALES' }));
+
+console.log('11. Siapkan folder tahun buku berjalan');
+const th11 = ctx.bulanBuku_(new Date()).slice(0, 4), lain = String(+th11 - 5);
+ctx.__ft = function () {
+  ctx.DB.insert('Quotations', [['A', th11, 'Terkirim', 'PT Baru: Aktif'], ['L', th11, 'Lost', 'PT Kalah'], ['T', lain, 'Won', 'PT Lama Sekali']].map(a => ({ QL_ID: 'QF' + a[0], Nomor_QL: 'QL.01.PST.0011.I.' + a[1], Status_QL: a[2], Nama_Perusahaan: a[3], Kode_Cabang: 'PST', Sales_Name: 'Ani' }))); ctx.flush_();
+}; S.jalankanFungsi(ctx, '__ft'); S.resetCache();
+const hitungF = () => Object.values(S.DRIVE).filter(x => x && x.sub).length, awalF = hitungF();
+r = S.jalankanFungsi(ctx, 'cekFolderTahun'); cek('cekFolderTahun hanya melihat', r.hasil === true && hitungF() === awalF, r.log);
+r = S.jalankanFungsi(ctx, 'siapkanFolderTahun');
+const punya = (akar, n) => { const p = isi(akar).filter(x => x.name === n); return p.length === 1 && isi(p[0]).filter(x => x.name === th11).length === 1; };
+cek('folder tahun dibuat di kedua arsip', r.hasil && punya(qlLama, 'PT Baru- Aktif') && punya(qlLama, 'PT Uji') && punya(opsLama, 'PT Uji'), r.log);
+cek('PT yang kalah atau lama tidak dibuatkan', !isi(qlLama).some(x => /Kalah|Lama Sekali/.test(x.name)));
+const n1 = hitungF(); r = S.jalankanFungsi(ctx, 'siapkanFolderTahun'); cek('diulang tidak membuat folder ganda', r.hasil && hitungF() === n1, r.log);
+const batas = ctx.MIGRASI_BATAS_MS; ctx.MIGRASI_BATAS_MS = -1; r = S.jalankanFungsi(ctx, 'cekFolderTahun'); ctx.MIGRASI_BATAS_MS = batas;
+cek('waktu habis: berhenti lalu bisa dilanjutkan', r.hasil === false && S.jalankanFungsi(ctx, 'cekFolderTahun').hasil === true, r.log);
 
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

@@ -48,7 +48,7 @@ function bacaPenawaran_(h) {
       Deskripsi: r.Deskripsi, Lokasi_Titik: r.Lokasi_Titik, Qty: nomor_(r.Qty), Satuan_Qty: r.Satuan_Qty, Frek: nomor_(r.Frek), Satuan_Frek: r.Satuan_Frek, Harga_Satuan: nomor_(r.Harga_Satuan),
       Ditanggung: teks_(r.Ditanggung) === 'Y', Catatan_Item: r.Catatan_Item };
     if (r.Tipe === 'Pengujian') { it.params = (pj.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih !== false }; }); it.paramsSnapshot = pj.params || []; }
-    else { if (pj.hppManual !== undefined && pj.hppManual !== '') it.HPP_Manual = pj.hppManual; if (pj.deskripsiPanjang) it.Deskripsi_Panjang = pj.deskripsiPanjang; }
+    else { if (pj.hppManual !== undefined && pj.hppManual !== '') it.HPP_Manual = pj.hppManual; if (pj.deskripsiPanjang) it.Deskripsi_Panjang = pj.deskripsiPanjang; if (pj.ops) it.Ops = pj.ops; }
     bag[k].items.push(it);
   });
   return {
@@ -123,7 +123,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (lama && !bolehPenawaran_(u, lama)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengubah penawaran ini.');
   var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
   if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
-  terapkanBiayaServer_(u, q, lama);
+  terapkanBiayaServer_(u, q, lama); cekRekening_(q, lama);
   var rowsT = Array.isArray(q.terminRows) && q.terminRows.length ? rapikanTermin_(q.terminRows) : null;
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
@@ -191,7 +191,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
     urut++;
     var iid = it.ID_Item && adaLama[it.ID_Item] ? it.ID_Item : 'IT-' + Utilities.getUuid().slice(0, 8).toUpperCase();
     var pj = it.Tipe === 'Pengujian' ? { params: (it.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih, nama: p.nama, satuan: p.satuan, metode: p.metode, akr: p.akr, baku: p.baku, waktu: p.waktu, urut: p.urut }; }),
-      regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '' };
+      regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '', ops: it.Tipe === 'Operasional' && it.Ops ? rapiOps_(it.Ops) : undefined };
     var row = { ID_Item: iid, ID_Draft: id, Bagian: s.kode, Judul_Bagian: s.judul, Urutan: urut, Tipe: it.Tipe, Kode_Matriks: it.Kode_Matriks || '', ID_Regulasi: it.ID_Regulasi || '',
       Deskripsi: it.Deskripsi || '', Lokasi_Titik: it.Lokasi_Titik || '', Qty: it.Qty, Satuan_Qty: it.Satuan_Qty || '', Frek: it.Frek, Satuan_Frek: it.Satuan_Frek || '', Harga_Satuan: it.Harga_Satuan,
       Harga_Total: it.Harga_Total, HPP_Satuan: it.HPP_Satuan === undefined ? '' : it.HPP_Satuan, Harga_Batas_Bawah: it.Harga_Batas_Bawah, Harga_Rekomendasi: it.Harga_Rekomendasi,
@@ -265,12 +265,24 @@ function logoDataUrl_() {
   return url;
 }
 
+/** Rekening kantor: satu blok teks per rekening, dipisah baris kosong. */
+function uraiRekening_(s) { return String(s || '').replace(/\r/g, '').split(/\n[ \t]*\n/).map(function (x) { return x.trim(); }).filter(String); }
+/** Pilihan rekening di penawaran: rekening utama lebih dulu. */
+function pilihanRekening_() { return [teks_(pengaturan_('REKENING_TEXT', ''))].concat(uraiRekening_(pengaturan_('REKENING_LAIN_TEXT', ''))); }
+/** Rekening di penawaran hanya boleh dari daftar Superadmin. Kosong = rekening utama. Pilihan lama yang sudah tersimpan tetap berlaku. */
+function cekRekening_(q, lama) {
+  var v = q.variabel || {}, r = String(v.rekening || '').replace(/\r/g, '').trim(), daftar = pilihanRekening_();
+  if (!r || r === daftar[0]) { delete v.rekening; return; }
+  if (daftar.indexOf(r) < 0 && r !== teks_((json_aman_(lama && lama.Variabel_Json, {}) || {}).rekening)) throw galat_('VALIDATION', 'Rekening pembayaran ini tidak ada di daftar rekening kantor. Pilih ulang rekeningnya.', { vRekening: 'Pilih ulang.' });
+  v.rekening = r;
+}
+
 /** Pengaturan kop & teks dokumen. Tidak memuat rahasia; boleh dikirim ke klien untuk pratinjau. */
 function dokSt_(denganLogo) {
   var st = {}, mat = {};
   ['NAMA_PERUSAHAAN', 'KOP_ALAMAT', 'KOTA_SURAT', 'PENANDATANGAN_DEFAULT', 'REKENING_TEXT', 'KONTAK_MARKETING', 'PPN_PERSEN', 'LAMA_ANALISA_HARI'].forEach(function (k) { st[k] = pengaturan_(k, ''); });
   DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = r.Nama_Matriks; });
-  st.matriks = mat;
+  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_();
   var lid = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
   st.LOGO = denganLogo ? logoDataUrl_() : (lid ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lid) + '&sz=w200' : '');
   return st;

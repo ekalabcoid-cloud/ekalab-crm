@@ -26,7 +26,7 @@ function TerminForm(wadah, o) {
   function kotak(label, isi, kelas) { return '<div class="' + (kelas || '') + '"><label>' + label + '</label>' + isi + '</div>'; }
   function wadahBerkas(r, b, slot, kelas) { return '<div class="tm-berkas' + kelas + '" data-tm-berkas="' + r.id + ':' + slot + '">' + (o.berkas ? o.berkas(r, b, slot) : '') + '</div>'; }
   function barisHtml(r, i) {
-    var m = o.baca || terkunci(r), d = m ? ' disabled' : '', siap = (o.siap || []).indexOf(r.id) > -1, b = tagih && (tagih[r.id] || {});
+    var m = o.baca || terkunci(r), d = m ? ' disabled' : '', b = tagih && (tagih[r.id] || {}), siap = (o.siap || []).indexOf(r.id) > -1 && (!b || !b.st || b.st === 'Belum');
     var nilai = r.jenis === 'S' ? '<input class="in" value="Otomatis" disabled>' : r.jenis === 'R' ? '<input class="in" data-tm="nilai" inputmode="numeric" value="' + (r.nilai ? Math.round(r.nilai).toLocaleString('id-ID') : '') + '" placeholder="0"' + d + '>'
       : '<input class="in" data-tm="nilai" type="number" step="any" min="0" max="100" value="' + esc(r.nilai || '') + '" placeholder="0"' + d + '>';
     return '<div class="tm-baris' + (m && !o.baca ? ' terkunci' : '') + '" data-tm-i="' + i + '"><div class="tm-isi">' +
@@ -38,7 +38,7 @@ function TerminForm(wadah, o) {
       '<div class="tm-ujung"><b data-tm-rp></b>' + (siap ? '<span class="lencana hijau">Siap ditagih</span>' : m && !o.baca ? '<span class="lencana" title="Termin yang sudah ditagih tidak bisa diubah">' + ikon('kunci') + ' ' + esc((kunci[r.id] || {}).st) + '</span>' : '') +
       (m || rows.length < 2 ? '' : '<button type="button" class="btn kecil merah" data-tm-hapus title="Hapus termin" aria-label="Hapus termin">' + ikon('hapus') + '</button>') + '</div></div>' +
       (tagih ? '<div class="tm-tagih">' + kotak('Status', pilihan('b.st', ST_TERMIN, b.st || 'Belum', o.baca)) + kotak('Nomor invoice', '<input class="in" data-tm="b.no" value="' + esc(b.no || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
-        kotak('Tanggal tagih', '<input class="in" type="date" data-tm="b.tgl" value="' + esc(b.tgl || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
+        kotak('Tanggal tagih', '<input class="in" type="date" data-tm="b.tgl" value="' + esc(b.tgl || '') + '"' + (o.baca ? ' disabled' : '') + '>' + (b.st === 'Lunas' && !b.tgl && !o.baca ? '<div class="bantu">Isi sesuai tanggal invoice.</div>' : '')) +
         kotak('Jatuh tempo', '<input class="in" type="date" data-tm="b.jt" value="' + esc(b.jt || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
         wadahBerkas(r, b, 'JOB_INVOICE', '') +
         (o.resi ? kotak('Kurir &amp; no. resi', '<input class="in" data-tm="b.ek" maxlength="80" value="' + esc(b.ek || '') + '" placeholder="Mis. JNE 0123456789"' + (o.baca ? ' disabled' : '') + '>', 'tm-kurir') + wadahBerkas(r, b, 'JOB_RESI', ' tm-resi') : '') +
@@ -84,7 +84,7 @@ function TerminForm(wadah, o) {
     var r = rows[+w.getAttribute('data-tm-i')], v = e.target.value;
     if (k === 'b.st') {
       var b = pasti(r.id); b.st = v;
-      if (v !== 'Belum' && !b.tgl) b.tgl = isoHari();
+      if (v === 'Terkirim' && !b.tgl) b.tgl = isoHari();            // langsung Lunas: tanggal invoice tidak ditebak
       if (v === 'Lunas' && !b.tb) b.tb = isoHari();
       if (v === 'Terkirim' && !b.jt && r.tempo) b.jt = tambahHari(r.tempo, b.tgl);
       return gambar();
