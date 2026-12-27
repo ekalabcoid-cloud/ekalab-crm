@@ -1,6 +1,6 @@
 /* LAPORAN — Executive Summary (dual-tracking Sales vs Finance + SCQA + Export PDF), Analytics & Laporan, Leaderboard. */
 var NAMA_CABANG = { PST: 'Pusat', SMG: 'Semarang', DPK: 'Depok' };
-function awalLap() { return { periode: 'BULAN', bulan: '', tahun: String(new Date().getFullYear()), mulai: '', selesai: '', cabang: 'ALL' }; }
+function awalLap() { return { periode: 'BULAN', bulan: '', tahun: bulanBukuIni().slice(0, 4), mulai: '', selesai: '', cabang: 'ALL' }; }
 function payloadLap(s) {
   var p = { periode: s.periode };
   if (s.periode === 'BULAN' && s.bulan) p.bulan = s.bulan;
@@ -10,7 +10,7 @@ function payloadLap(s) {
   return p;
 }
 function alatPeriode(s, d, ekstra) {
-  var th = new Date().getFullYear(), h = '<div class="alat">' + pilPil([['BULAN', 'Bulan buku'], ['BULAN_LALU', 'Bulan lalu'], ['TAHUN', 'Tahun buku'], ['ALL', 'Semua'], ['CUSTOM', 'Rentang tanggal']], s.periode, 'periode');
+  var th = +bulanBukuIni().slice(0, 4), h = '<div class="alat">' + pilPil([['BULAN', 'Bulan buku'], ['BULAN_LALU', 'Bulan lalu'], ['TAHUN', 'Tahun buku'], ['ALL', 'Semua'], ['CUSTOM', 'Rentang tanggal']], s.periode, 'periode');
   if (s.periode === 'BULAN') h += '<input class="in ringkas" type="month" data-fp="bulan" value="' + esc(s.bulan || d.bb || '') + '" aria-label="Bulan buku">';
   if (s.periode === 'TAHUN') h += '<select class="in ringkas" data-f="tahun" aria-label="Tahun buku">' + UI.pilihan([th + 1, th, th - 1, th - 2, th - 3].map(String), s.tahun) + '</select>';
   if (s.periode === 'CUSTOM') h += '<input class="in ringkas" type="date" data-fp="mulai" value="' + esc(s.mulai) + '" aria-label="Mulai"><span class="redup">s/d</span><input class="in ringkas" type="date" data-fp="selesai" value="' + esc(s.selesai) + '" aria-label="Selesai">';

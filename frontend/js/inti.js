@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f4p';
+var VERSI_APP = '4.0.0-f4s';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -378,16 +378,32 @@ var UI = {
     var f = {}; daftar.forEach(function (k) { var el = $('[name="' + k + '"]', akar); if (el && !String(el.value).trim()) f[k] = 'Wajib diisi.'; });
     UI.tandaiSalah(akar, f); if (Object.keys(f).length) { var el = $('[name="' + Object.keys(f)[0] + '"]', akar); if (el) el.focus(); return false; } return true;
   },
-  /* baca berkas → { data(base64), mime, nama } */
+  /* baca berkas (PDF dikecilkan dulu tanpa mengubah kualitas) → { data(base64), mime, nama } */
   berkas: function (input, maksMB) {
     var f = input && input.files && input.files[0]; if (!f) return Promise.resolve(null);
     maksMB = maksMB || 20;
-    if (f.size > maksMB * 1048576) return Promise.reject(new ApiError('VALIDATION', 'Ukuran berkas "' + f.name + '" melebihi ' + maksMB + ' MB.'));
-    return new Promise(function (ok, gagal) {
-      var r = new FileReader();
-      r.onload = function () { ok({ data: String(r.result).split(',')[1], mime: f.type || 'application/pdf', nama: f.name }); };
-      r.onerror = function () { gagal(new ApiError('VALIDATION', 'Berkas tidak bisa dibaca.')); };
-      r.readAsDataURL(f);
+    return UI.kecilkanPdf(f).then(function (isi) {
+      if (isi.size > maksMB * 1048576) throw new ApiError('VALIDATION', 'Ukuran berkas "' + f.name + '" ' + UI.ukuran(isi.size) + ', melebihi ' + maksMB + ' MB' + (isi !== f ? ' walau sudah dikecilkan' : '') + '.');
+      if (isi !== f && f.size - isi.size > 51200) UI.toast(f.name + ': ' + UI.ukuran(f.size) + ' menjadi ' + UI.ukuran(isi.size) + ', kualitas tetap.', 'ok', 'PDF dikecilkan');
+      return new Promise(function (ok, gagal) {
+        var r = new FileReader();
+        r.onload = function () { ok({ data: String(r.result).split(',')[1], mime: f.type || 'application/pdf', nama: f.name }); };
+        r.onerror = function () { gagal(new ApiError('VALIDATION', 'Berkas tidak bisa dibaca.')); };
+        r.readAsDataURL(isi);
+      });
+    });
+  },
+  ukuran: function (b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; },
+  /* Selalu berhasil: bila bukan PDF, tidak jadi lebih kecil, atau ada kendala, berkas aslinya yang dipakai. */
+  kecilkanPdf: function (f) {
+    if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) || f.size < 51200 || f.size > 60 * 1048576 || !window.Worker || !window.WebAssembly) return Promise.resolve(f);
+    return new Promise(function (ok) {
+      var w, batas, selesai = function (b) { clearTimeout(batas); if (w) w.terminate(); ok(b && b.byteLength > 1000 && b.byteLength < f.size * 0.98 ? new Blob([b], { type: 'application/pdf' }) : f); };
+      try {
+        w = new Worker('js/kompres-pdf.js?v=' + VERSI_APP); batas = setTimeout(selesai, 45000);
+        w.onmessage = function (e) { selesai(e.data.ok); }; w.onerror = function (e) { e.preventDefault(); selesai(); };
+        f.arrayBuffer().then(function (b) { w.postMessage(b, [b]); }).catch(function () { selesai(); });
+      } catch (e) { selesai(); }
     });
   },
   pilihan: function (daftar, nilai, kosong) {
@@ -445,6 +461,8 @@ var UI = {
   },
   area: function (nama, nilai, o) { o = o || {}; return '<textarea class="in" name="' + nama + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.baris ? ' rows="' + o.baris + '"' : '') + '>' + esc(nilai) + '</textarea>'; },
   pilih: function (nama, daftar, nilai, kosong, attr) { return '<select class="in" name="' + nama + '"' + (attr || '') + '>' + UI.pilihan(daftar, nilai, kosong) + '</select>'; },
+  /* select yang tidak pernah membuang nilai tersimpan: nilai di luar daftar ikut ditampilkan sebagai pilihan */
+  pilihAman: function (nama, daftar, nilai) { var ada = !nilai || daftar.some(function (x) { return String(Array.isArray(x) ? x[0] : x) === String(nilai); }); return UI.pilih(nama, ada ? daftar : [[nilai, nilai]].concat(daftar), nilai); },
   kosong: function (teks) { return '<div class="kosong">' + esc(teks) + '</div>'; },
   /* tabel dengan "muat lagi" (render bertahap untuk ratusan baris) */
   tabelBertahap: function (ctx, kunci, baris, fnBaris, kepala, o) {

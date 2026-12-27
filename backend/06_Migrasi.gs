@@ -16,6 +16,15 @@ var KOLOM_DIJAGA = { Users: ['Pass_Hash', 'Pass_Salt', 'Last_Login', 'Password']
 /** Kolom yang hanya diisi dari sumber selama di v4 masih kosong (setelah diisi di v4, nilai v4 menang). */
 var JAGA_BILA_ISI = {};
 
+/** Kolom termin & penagihan: setelah diisi lewat daftar termin v4, CRM lama tidak lagi menimpanya. */
+function kolomTerminV4_(t, r) {
+  if (t !== 'Quotations' && t !== 'Job_Tracking') return [];
+  var q = t === 'Quotations' ? r : DB.get('Quotations', r.QL_ID) || {}, o = json_aman_(q.Termin_Json || (t === 'Job_Tracking' ? r.Rincian_Termin_Json : ''), null);
+  if (!o || !o.rows) return [];
+  if (t === 'Quotations') return ['Skema_Kontrak_Bayar'];
+  return ['Skema_Tagihan_Termin'].concat(o.bayar && (o.bayar['*'] || o.bayar[r.Job_ID]) ? ['Status_Bayar', 'Nomor_Invoice', 'Link_Invoice', 'Tgl_Jatuh_Tempo_Invoice', 'Rincian_Termin_Json'] : []);
+}
+
 function sumber_() {
   var id = String(prop_('SUMBER_SPREADSHEET_ID')).trim(), m = id.match(/\/d\/([A-Za-z0-9_-]{20,})/); if (m) id = m[1];
   if (!id) throw new Error('Isi Script Properties SUMBER_SPREADSHEET_ID dengan ID spreadsheet CRM lama.');
@@ -62,6 +71,7 @@ function rencanaTab_(t, src) {
     if (idx[k] === undefined) { tambah.push(bersih); lap.tambah++; return; }
     var r = tgt.rows[idx[k]], beda = false;
     teks_(r.Diisi_Di_V4).split(',').forEach(function (h) { if (h) delete bersih[h]; });   // data perusahaan yang diisi di v4 tidak ditimpa / dikosongkan
+    kolomTerminV4_(t, r).forEach(function (h) { delete bersih[h]; });
     (JAGA_BILA_ISI[t] || []).forEach(function (h) { if (teks_(r[h]) !== '') delete bersih[h]; });
     Object.keys(bersih).forEach(function (h) { if (h.charAt(0) !== '_' && String(r[h] === undefined ? '' : r[h]) !== String(bersih[h])) beda = true; });
     if (beda) { ubah.push({ i: idx[k], data: bersih }); lap.ubah++; } else lap.sama++;
@@ -140,4 +150,66 @@ function pasangSinkronDelta() {
 }
 function hapusSinkronDelta() {
   ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'migrasiSalin') ScriptApp.deleteTrigger(tr); });
+}
+
+// ============================================================ SATUKAN FOLDER DRIVE DENGAN CRM LAMA
+/**
+ * Berkas v4 masuk ke folder arsip CRM lama, dengan susunan yang sama: {PT}/{Tahun}/...
+ *   1. cekFolderLama()    : hanya melihat, tidak mengubah apa pun.
+ *   2. gabungFolderLama() : arahkan v4 ke folder lama, lalu pindahkan berkas v4 yang sudah ada ke sana. Aman diulang.
+ * Folder lama dicari dari letak spreadsheet CRM lama. Bila tidak ketemu, isi Script Properties FOLDER_LAMA_QL_ID
+ * dengan link folder "Arsip Quotation (QL)" milik CRM lama. Berkas yang dipindah tetap memakai link yang sama.
+ */
+var NAMA_ARSIP_QL = 'Arsip Quotation (QL)', NAMA_ARSIP_OPS = 'Arsip Operasional & LHU (Job Tracking)';
+function folderLama_() {
+  var id = idFolder_(prop_('FOLDER_LAMA_QL_ID')), ql = null, induk = null, par;
+  if (id) { ql = DriveApp.getFolderById(id); par = ql.getParents(); induk = par.hasNext() ? par.next() : null; }
+  else {
+    par = DriveApp.getFileById(sumber_().getId()).getParents();
+    while (!ql && par.hasNext()) { induk = par.next(); ql = subFolderAda_(induk, NAMA_ARSIP_QL); }
+  }
+  if (!ql) throw new Error('Folder "' + NAMA_ARSIP_QL + '" milik CRM lama tidak ketemu di sebelah spreadsheet lama. Isi Script Properties FOLDER_LAMA_QL_ID dengan link folder itu, lalu jalankan lagi.');
+  if (!induk) throw new Error('Folder induk dari "' + ql.getName() + '" tidak bisa dibuka oleh akun ini.');
+  if (prop_('FOLDER_ROOT_ID') && induk.getId() === prop_('FOLDER_ROOT_ID')) throw new Error('Folder yang ditemukan adalah folder v4 sendiri. Isi FOLDER_LAMA_QL_ID dengan folder milik CRM lama.');
+  return { induk: induk, ql: ql, ops: subFolderAda_(induk, NAMA_ARSIP_OPS) };
+}
+function idFolder_(s) { var m = String(s || '').trim().match(/folders\/([A-Za-z0-9_-]{20,})/); return m ? m[1] : String(s || '').trim(); }
+function cekFolderLama() {
+  var L = folderLama_(), sama = prop_('FOLDER_QL_ID') === L.ql.getId();
+  Logger.log('Folder CRM lama ditemukan di "' + L.induk.getName() + '":');
+  Logger.log('- QL: ' + L.ql.getUrl());
+  Logger.log('- Operasional & LHU: ' + (L.ops ? L.ops.getUrl() : 'belum ada, akan dibuat'));
+  Logger.log(sama ? 'v4 sudah memakai folder ini.' : 'v4 masih memakai foldernya sendiri. Bila folder di atas benar, jalankan gabungFolderLama().');
+  return sama;
+}
+function gabungFolderLama() {
+  var t0 = Date.now(), P = PropertiesService.getScriptProperties(), L = folderLama_(), ops = L.ops || L.induk.createFolder(NAMA_ARSIP_OPS);
+  var sisa = json_aman_(P.getProperty('FOLDER_GABUNG_SISA'), null) || [prop_('FOLDER_QL_ID'), prop_('FOLDER_OPS_ID')];
+  // Diarahkan lebih dulu, agar unggahan yang masuk selama pemindahan langsung ke folder yang benar.
+  P.setProperties({ FOLDER_GABUNG_SISA: JSON.stringify(sisa), FOLDER_QL_ID: L.ql.getId(), FOLDER_OPS_ID: ops.getId() }); _PROP = null;
+  var peta = {}, hit = { berkas: 0 }, tuntas = true, habis = function () { return Date.now() - t0 > MIGRASI_BATAS_MS; };
+  try {
+    [[sisa[0], L.ql, 9], [sisa[1], ops, 2]].forEach(function (x) { if (x[0] && x[0] !== x[1].getId() && !pindahIsi_(DriveApp.getFolderById(x[0]), x[1], peta, hit, habis, x[2])) tuntas = false; });
+  } finally {
+    if (Object.keys(peta).length) kunci_(function () { DB.all('Job_Tracking').forEach(function (j) { var b = peta[teks_(j.Folder_Job_ID)]; if (b) DB.update('Job_Tracking', j.Job_ID, { Folder_Job_ID: b }); }); });
+  }
+  if (tuntas) P.deleteProperty('FOLDER_GABUNG_SISA');
+  Logger.log('v4 sekarang memakai folder CRM lama. ' + hit.berkas + ' berkas v4 dipindahkan.' + (tuntas ? ' Selesai.' : ' Waktu hampir habis, jalankan gabungFolderLama() sekali lagi untuk melanjutkan.'));
+  return tuntas;
+}
+/** Pindahkan isi folder ke folder tujuan. Folder senama digabung; di tingkat pekerjaan dicocokkan lewat nomor QL. */
+function pindahIsi_(dari, ke, peta, hit, habis, tingkatJob) {
+  var kunci = function (f) { return tingkatJob === 0 ? kunciFolderJob_(f.getName()) : bersihNamaFolder_(f.getName()); }, ada = {}, it = ke.getFolders(), daftar = [], f;
+  while (it.hasNext()) { f = it.next(); if (!f.isTrashed()) ada[kunci(f)] = f; }
+  it = dari.getFiles(); while (it.hasNext()) daftar.push(it.next());
+  for (var i = 0; i < daftar.length; i++) { if (habis()) return false; daftar[i].moveTo(ke); hit.berkas++; }
+  it = dari.getFolders(); daftar = []; while (it.hasNext()) daftar.push(it.next());
+  for (i = 0; i < daftar.length; i++) {
+    if (habis()) return false;
+    f = daftar[i]; if (f.isTrashed()) continue;
+    var t = ada[kunci(f)];
+    if (!pindahIsi_(f, t || (t = ke.createFolder(f.getName())), peta, hit, habis, tingkatJob - 1)) { peta[f.getId()] = t.getId(); return false; }
+    peta[f.getId()] = t.getId(); ada[kunci(f)] = t; f.setTrashed(true);
+  }
+  return true;
 }

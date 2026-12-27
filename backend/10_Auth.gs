@@ -85,7 +85,7 @@ aksi('auth.boot', { cache: true, fn: function (ctx) {
     },
     badge: badgeKunci_(u),
     sales: daftarSalesAktif_(u),
-    pengaturan: { alarmHari: +pengaturan_('ALARM_CUSTOMER_DAYS', '15'), qlBerlaku: +pengaturan_('QL_VALID_DAYS', '30'), cutoff: +pengaturan_('CUTOFF_DAY_REGULAR', '25') },
+    pengaturan: { alarmHari: +pengaturan_('ALARM_CUSTOMER_DAYS', '15'), qlBerlaku: +pengaturan_('QL_VALID_DAYS', '30'), cutoff: +pengaturan_('CUTOFF_DAY_REGULAR', '25'), cutoffDes: fmtTgl_(cutoffAkhirTahun_(new Date().getFullYear())) },
     kategori: KATEGORI,
     versi: APP_VERSION
   };

@@ -115,15 +115,22 @@ const Utilities = {
 
 // ---------------- Drive ----------------
 let fid = 0; const DRIVE = {};
+const iter = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
 class Folder {
-  constructor(name) { this.id = 'FOLDER' + (++fid).toString().padStart(22, '0'); this.name = name; this.sub = []; this.files = []; DRIVE[this.id] = this; }
+  constructor(name) { this.id = 'FOLDER' + (++fid).toString().padStart(22, '0'); this.name = name; this.sub = []; this.files = []; this.trashed = false; DRIVE[this.id] = this; }
   getId() { return this.id; } getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; } getName() { return this.name; }
   createFolder(n) { const f = new Folder(n); f.parent = this; this.sub.push(f); return f; }
-  setName(n) { this.name = n; return this; } isTrashed() { return false; }
-  getFolders() { const l = this.sub.slice(); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
-  getParents() { const l = this.parent ? [this.parent] : []; let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
-  getFoldersByName(n) { const l = this.sub.filter(f => f.name === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }
-  createFile(blob) { const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false, blob }; f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; }; this.files.push(f); DRIVE[f.id] = f; return f; }
+  setName(n) { this.name = n; return this; } isTrashed() { return this.trashed; } setTrashed(t) { this.trashed = t; return this; }
+  getFolders() { return iter(this.sub.slice()); }
+  getFiles() { return iter(this.files.filter(f => !f.trashed)); }
+  getParents() { return iter(this.parent ? [this.parent] : []); }
+  getFoldersByName(n) { return iter(this.sub.filter(f => f.name === n)); }
+  createFile(blob) {
+    const f = { id: 'FILE' + (++fid).toString().padStart(24, '0'), name: blob.name, trashed: false, blob, induk: this };
+    f.getUrl = () => 'https://drive.google.com/file/d/' + f.id + '/view'; f.getId = () => f.id; f.setTrashed = t => { f.trashed = t; };
+    f.getParents = () => iter([f.induk]); f.moveTo = ke => { f.induk.files = f.induk.files.filter(x => x !== f); f.induk = ke; ke.files.push(f); return f; };
+    this.files.push(f); DRIVE[f.id] = f; return f;
+  }
 }
 const DriveApp = {
   createFolder: n => new Folder(n), getRootFolder: () => DRIVE.root || (DRIVE.root = new Folder('root')),
