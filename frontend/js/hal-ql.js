@@ -267,6 +267,18 @@ var QLAksi = {
 
 /* Kunci dokumen: minta izin (sales) & tinjau (approver). */
 var DokKunci = {
+  /* Langsung ke tempat unggah dokumen yang sudah diizinkan: tahap pekerjaannya, atau dokumen QL-nya. */
+  bukaDokumen: function (e) {
+    var slot = String(e.docSlot).split('#')[0];
+    if (e.targetType === 'JOB') {
+      var tahap = { JOB_SAMPLING: 'REGISTRASI', JOB_LHUS: 'LAB', JOB_FPPS: 'REPORTING', JOB_DRAFT_LHU: 'REPORTING', JOB_FINAL_LHU: 'REPORTING', JOB_INVOICE: 'FINANCE', JOB_RESI: 'FINANCE', JOB_BAYAR: 'FINANCE' }[slot];
+      return Q('tracking.list', {}).then(function () { var j = JobAksi.cari(e.targetId); if (!j) throw new ApiError('VALIDATION', 'Pekerjaan ' + e.nomor + ' tidak ditemukan.'); JobAksi.buka(j, tahap); }).catch(UI.galat);
+    }
+    return cariDi('ql.list', {}, e.targetId).then(function (q) {
+      if (q.status === 'Won') return QLAksi.deal(q);
+      HST.ql = { cari: q.nomor, status: 'ALL', kat: 'ALL', sales: 'ALL', bulan: 'ALL' }; Router.ke('rab');
+    }).catch(UI.galat);
+  },
   minta: function (o, selesai) {
     UI.modal({ judul: 'Minta Izin Ganti Dokumen', sub: o.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(o.docLabel) + ' · ' + esc(o.company) + '</p><div class="form">' +
       UI.bidang('Alasan', UI.input('reason', '', { ph: 'Mis. salah upload / revisi PO dari klien' }), { penuh: true, wajib: true }) + '</div>',

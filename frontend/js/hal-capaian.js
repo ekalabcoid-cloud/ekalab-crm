@@ -25,11 +25,13 @@ var Capaian = {
   meter: function (p, label) {
     return '<div class="cap-meter' + (p >= 100 ? ' penuh' : '') + '" role="img" aria-label="' + esc(label) + '"><i style="width:' + Math.max(0, Math.min(100, p)).toFixed(1) + '%"></i></div>';
   },
-  sisaHari: function (d) { var h = selisihHari(d.selesai); return h === null || h < 0 ? '' : h === 0 ? 'tutup buku hari ini' : 'tutup buku ' + h + ' hari lagi'; },
+  sisaHari: function (d) { var h = selisihHari(d.selesai); return h === null || h < 0 ? '' : h === 0 ? 'tutup buku hari ini' : 'tutup buku ' + tglId(d.selesai) + ' (' + h + ' hari lagi)'; },
+  /** Setelah tutup buku Desember, buku yang berjalan sudah Januari tahun depan: sebutkan bahwa buku tahun ini sudah ditutup. */
+  bukuLalu: function (d) { var th = isoHari().slice(0, 4), des = ((Sesi.boot || {}).pengaturan || {}).cutoffDes; return d.kini.slice(0, 4) > th && des ? 'Buku ' + th + ' sudah ditutup ' + tglId(des) + '.' : ''; },
   kartuHome: function (d) {
     var m = +d.kini.slice(5, 7) - 1, daftar = d.sales.map(function (x) { return Capaian.ringkas(x, [m]); }), tim = d.lingkup !== 'sendiri', t = this.total(daftar), b = tim ? this.persenTim(daftar) : (t.target ? t : null);
     var punya = daftar.filter(function (r) { return r.target > 0; }), capai = punya.filter(function (r) { return r.persen >= 100; }).length;
-    return '<a class="kartu cap-home" href="#/capaian"><div class="cap-home-ik">' + ikon('target') + '</div><div class="isi-penuh"><div class="kecil redup">Capaian ' + (tim ? (d.lingkup === 'cabang' ? 'tim cabang ' + esc(d.cabangSaya) : 'semua sales') : 'Anda') + ' · buku ' + BULAN_PENUH[m] + ' ' + d.kini.slice(0, 4) + (this.sisaHari(d) ? ' · ' + this.sisaHari(d) : '') + '</div>' +
+    return '<a class="kartu cap-home" href="#/capaian"><div class="cap-home-ik">' + ikon('target') + '</div><div class="isi-penuh"><div class="kecil redup">Capaian ' + (tim ? (d.lingkup === 'cabang' ? 'tim cabang ' + esc(d.cabangSaya) : 'semua sales') : 'Anda') + ' · buku ' + BULAN_PENUH[m] + ' ' + d.kini.slice(0, 4) + (this.sisaHari(d) ? ' · ' + this.sisaHari(d) : '') + (this.bukuLalu(d) ? '<br>' + this.bukuLalu(d) : '') + '</div>' +
       '<div class="cap-home-nilai"><b>' + rpRingkas(t.won) + '</b> <span class="kecil redup">' + t.wonN + ' PO Won</span></div>' +
       (b ? this.meter(b.persen, this.persenTeks(b.persen) + ' dari target') + '<div class="kecil redup">' + this.persenTeks(b.persen) + ' dari target ' + rpRingkas(b.target) + (tim ? ' · ' + capai + ' dari ' + punya.length + ' sales sudah mencapai target' : b.sisa ? ' · kurang ' + rpRingkas(b.sisa) : ' · target tercapai') + '</div>' : '') +
       '</div>' + ikon('panah') + '</a>';

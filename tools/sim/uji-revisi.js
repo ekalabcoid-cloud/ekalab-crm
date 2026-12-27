@@ -131,5 +131,16 @@ izin('fina', 'J2', 'JOB_BAYAR#T1'); r = bukti('Lunas', 'Salah file'); cek('setel
 cek('Sampling dan Analis tidak menerima bukti bayar', !JSON.stringify([job('tono', 'J2'), job('andi', 'J2')]).includes(b1.ub));
 r = kirim('tono', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: 1, bayar: {} }, filesBayar: { t2: f('x.pdf') } }); cek('selain Finance tidak bisa mengunggah', !r.ok, r);
 
+console.log('9. Lingkup Tracking untuk Sales');
+ctx.__sl = function () {
+  ctx.DB.insert('Users', [['Budi', 'SALES'], ['Sari', 'SPV_SALES'], ['Maya', 'MANAGER_SALES'], ['Rangkap', 'SALES, REPORTING']].map(a => ({ Timestamp: ctx.sekarang_(), Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Depok' })));
+  ctx.DB.update('Job_Tracking', 'J1', { Sales_Name: 'budi ' }); ctx.DB.update('Job_Tracking', 'J2', { Sales_Name: 'Ani' }); ctx.DB.update('Job_Tracking', 'J3', { Sales_Name: 'Ani' }); ctx.flush_();
+}; S.jalankanFungsi(ctx, '__sl'); S.resetCache();
+const lihat = n => kirim(n, 'tracking.list', {}).data.jobs, jml = lihat('dimas').length;
+cek('sales hanya melihat pekerjaannya sendiri', lihat('budi').map(x => x.id).join() === 'J1', lihat('budi').map(x => x.id));
+cek('sales tidak melihat pekerjaan sales lain', lihat('ani').every(x => x.sales === 'Ani') && lihat('ani').length > 1);
+cek('SPV, Manajer, dan tim operasional melihat semua', ['sari', 'maya', 'fina', 'tono', 'andi', 'rina', 'rangkap'].every(n => lihat(n).length === jml) && jml >= 3);
+r = kirim('budi', 'tracking.batch', { qlId: 'Q2', label: 'X' }); cek('sales tidak bisa menambah batch di QL sales lain', !r.ok && r.error.code === 'FORBIDDEN', r);
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

@@ -26,6 +26,9 @@ var SLOT_JOB = {
 function superJob_(u) { return punyaPeran_(u, PERAN_SUPER_JOB); }
 function bolehTahap_(u, tahap) { return superJob_(u) || (TAHAP_JOB[tahap] && punyaPeran_(u, TAHAP_JOB[tahap].peran)); }
 function bolehSalahSatuTahap_(u) { return Object.keys(TAHAP_JOB).some(function (t) { return bolehTahap_(u, t); }); }
+/** Sales hanya melihat pekerjaannya sendiri. SPV, Kepala Cabang, Manajer, dan tim operasional tetap melihat semua. */
+function salesSaja_(u) { return punyaPeran_(u, ['SALES']) && !punyaPeran_(u, PERAN.GLOBAL.concat(PERAN.CABANG, PERAN.OPERASIONAL)); }
+function milikSales_(u, r) { return teks_(r.Sales_Name).toUpperCase() === teks_(u.nama).toUpperCase(); }
 function modeBlind_(u) { var r = u.roles || parsePeran_(u.role); return r.length > 0 && r.every(function (x) { return x === 'LAB' || x === 'ANALIS'; }); }
 function bolehLihatHarga_(u) {
   return superJob_(u) || punyaPeran_(u, ['DIREKTUR', 'MANAGER_SALES', 'FINANCE', 'SALES', 'SPV_SALES', 'KEPALA_CABANG']);
@@ -361,7 +364,8 @@ aksi('tracking.list', { cache: true, fn: function (ctx) {
   };
   var matriks = pengaturan_('SAMPLE_MATRIX_CODES', 'UA:Udara Ambien,AL:Air Limbah').split(',').map(function (s) {
     var p = String(s).split(':'), kode = teks_(p[0]).toUpperCase(); return kode ? { kode: kode, label: teks_(p[1] || p[0]) } : null; }).filter(Boolean);
-  var jobs = DB.all('Job_Tracking').filter(function (r) { return !!r.Job_ID; })
+  var sendiri = salesSaja_(u);
+  var jobs = DB.all('Job_Tracking').filter(function (r) { return !!r.Job_ID && (!sendiri || milikSales_(u, r)); })
     .map(function (r) { return ringkasObj_(objJob_(r, { blind: blind, harga: harga, kontak: kontak, ql: ql, jobQL: jobQL, termin: termin })); }).reverse();
   var tpl = pengaturan_('WO_FORMAT_TEMPLATE', '{NO}/EKA-LHU/{BULAN}/{TAHUN}'), now = new Date();
   return {
@@ -538,6 +542,7 @@ aksi('tracking.batch', { tulis: true, fn: function (ctx, p) {
   var u = ctx.user;
   if (modeBlind_(u) || !(bolehSalahSatuTahap_(u) || punyaPeran_(u, PERAN.SALES_MENU))) throw galat_('FORBIDDEN', 'Peran Anda tidak dapat menambah batch pekerjaan.');
   var q = DB.get('Quotations', p.qlId); if (!q) throw tolak_('Data QL induk tidak ditemukan.');
+  if (salesSaja_(u) && !milikSales_(u, q)) throw galat_('FORBIDDEN', 'Akses Ditolak: QL ini milik sales lain.');
   var n = DB.all('Job_Tracking').filter(function (j) { return teks_(j.QL_ID) === teks_(p.qlId); }).length + 1;
   var label = teks_(p.label) || 'Batch ' + n, id = 'JOB-' + teks_(p.qlId).replace(/^QL-/, '') + '-B' + n + '-' + String(Date.now()).slice(-3);
   var pc = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan);

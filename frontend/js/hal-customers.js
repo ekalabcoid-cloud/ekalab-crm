@@ -41,11 +41,11 @@ var CustAksi = {
       .filter(function (k) { return k[0] || k[2] || k[3]; });
     var lay = c.layanan || [], terbatas = Sesi.hak('custDataSaja'), kurang = DataPT.kurang(c);
     var m = UI.modal({ judul: c.company, sub: c.tipe, lebar: true, isi:
-      '<div class="baris" style="margin-bottom:12px">' + lencanaTier(c) + '<span class="redup kecil">' + esc(c.alasanTier || '') + '</span>' + (sensor ? '' : '<span class="lencana">Total Won ' + rpRingkas(c.totalWon) + ' · ' + (c.jumlahQLWon || 0) + ' QL</span>') + '</div>' + (kurang.length ? '<div class="banner kuning" style="margin-bottom:12px"><div class="kecil">Data belum lengkap: <b>' + esc(kurang.join(', ')) + '</b>.</div></div>' : '') +
+      '<div class="baris" style="margin-bottom:12px">' + lencanaTier(c) + '<span class="redup kecil">' + esc(c.alasanTier || '') + '</span>' + (sensor ? '' : '<span class="lencana">Total Won ' + rpRingkas(c.totalWon) + ' · ' + (c.jumlahQLWon || 0) + ' QL</span>') + '</div>' + (kurang.length ? '<div class="banner kuning" style="margin-bottom:12px"><div class="kecil isi-penuh">Data belum lengkap: <b>' + esc(kurang.join(', ')) + '</b>.</div><button class="btn kecil utama" data-lengkapi>' + ikon('edit') + ' Lengkapi data</button></div>' : '') +
       '<div class="kisi kisi-2"><div><label class="kecil redup tebal">Profil</label><table class="tb"><tbody>' +
       [['Industri', c.industri], ['Kota', c.kota], ['Alamat site', c.alamatSite], ['Alamat penagihan', c.alamatTagih], ['NPWP', c.npwp], ['Konsultan', c.konsultan], ['Relasi / cerobong', c.relasi], ['Terkait di penawaran', (c.terkait || []).map(function (t) { return t.n + (t.ql ? ' (' + t.ql + ')' : ''); }).join('; ')], ['PIC Sales', (c.sales || '-') + ' · ' + (c.cabang || '')], ['Customer sejak', tglId(c.dateWon) + (c.tenor ? ' (' + c.tenor + ')' : '')]]
         .filter(function (r) { return r[1]; }).map(function (r) { return '<tr><td class="redup" style="width:130px">' + r[0] + '</td><td>' + (r[0] === 'Customer sejak' ? r[1] : esc(r[1])) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-      '<div><label class="kecil redup tebal">Kontak (' + kontak.length + ')</label>' + (kontak.length ? kontak.map(function (k) {
+      '<div><div class="baris antara"><label class="kecil redup tebal">Kontak (' + kontak.length + ')</label><button class="btn kecil lembut" data-lengkapi="kontak">' + ikon('plus') + ' Tambah kontak</button></div>' + (kontak.length ? kontak.map(function (k) {
         var wa = waLink(k[2]);
         return '<div class="slot" style="margin-top:8px"><div class="isi-penuh"><div class="tebal">' + esc(k[0] || '-') + '</div><div class="kecil redup">' + esc([k[1], k[2], k[3]].filter(Boolean).join(' · ')) + '</div></div>' + (wa ? '<a class="btn kecil wa" target="_blank" rel="noopener" href="' + wa + '">' + ikon('wa') + '</a>' : '') + '</div>';
       }).join('') : UI.kosong('Belum ada kontak.')) +
@@ -63,6 +63,7 @@ var CustAksi = {
       tombol: (Sesi.hak('hapus') ? [{ label: ikon('hapus') + ' Hapus customer', kelas: 'merah', aksi: function (m, b) { CustAksi.hapus(c, b, m); } }] : [])
         .concat([{ label: 'Tutup' }, { label: ikon('edit') + (terbatas ? ' Lengkapi data' : ' Edit profil & kontak'), kelas: 'utama', aksi: function (m) { m.tutup(); CustAksi.form(c); } }]) });
     m.el.addEventListener('click', function (e) {
+      var x = e.target.closest('[data-lengkapi]'); if (x) { m.tutup(); return CustAksi.form(c, x.getAttribute('data-lengkapi') === 'kontak'); }
       var b = e.target.closest('[data-l]'); if (!b) return;
       var jenis = b.getAttribute('data-l'), l = lay.filter(function (x) { return x.orderId === b.getAttribute('data-o'); })[0];
       if (jenis === 'baru') { m.tutup(); CustAksi.layanan(c, null); }
@@ -71,7 +72,7 @@ var CustAksi = {
       else if (jenis === 'hapus') UI.konfirmasi('Hapus layanan "' + l.nama + '"?', { bahaya: true, label: 'Hapus' }).then(function (y) { if (y) simpanLalu('layanan.hapus', { orderId: l.orderId }, b, { modal: m }).catch(function () { }); });
     });
   },
-  form: function (c) {
+  form: function (c, keKontak) {
     c = c || {}; var baru = !c.id, terbatas = Sesi.hak('custDataSaja'), ambil;   // Finance hanya melengkapi data perusahaan
     var m = UI.modal({ judul: baru ? 'Tambah Customer' : terbatas ? 'Lengkapi Data Perusahaan' : 'Edit Customer', sub: terbatas ? c.company : '', lebar: true, isi: '<div class="form">' +
       (terbatas ? '' : UI.bidang('Nama perusahaan', UI.input('company', c.company), { wajib: true, penuh: true }) + UI.bidang('Tipe customer', UI.pilih('tipe', TIPE_CUST, c.tipe || 'Direct'))) +
@@ -86,6 +87,7 @@ var CustAksi = {
         simpanLalu('customer.simpan', d, b, { modal: m }).catch(function () { });
       } }] });
     ambil = DataPT.pasang(m, c);
+    if (keKontak) DataPT.keKontakKosong(m);
   },
   layanan: function (c, l, perbarui) {
     l = l || {}; var baru = !l.orderId || perbarui, kode = kodeSiklusDariLabel(l.siklus), terakhir = perbarui ? isoHari() : (l.tglTerakhir || isoHari());

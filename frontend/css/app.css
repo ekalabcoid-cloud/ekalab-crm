@@ -37,6 +37,8 @@ html.gelap #layar-login { background: radial-gradient(1000px 600px at 10% 0%, #1
 .kartu-login { width: 100%; max-width: 380px; background: var(--kartu); border: 1px solid var(--garis); border-radius: 22px; padding: 30px 28px; box-shadow: var(--bayang-l); }
 .merek { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; }
 .merek b { color: var(--biru); }
+.logo-eae { width: 34px; height: 34px; flex: none; } .logo-login { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto 16px; } .logo-login + p { text-align: center; }
+html.gelap .logo-eae { background: #fff; border-radius: 9px; padding: 3px; } html.gelap .logo-login { background: #fff; border-radius: 14px; padding: 12px 16px; max-width: 292px; }
 .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
 
 /* ---------- kerangka ---------- */
@@ -412,3 +414,5 @@ select.in.sel-grid { width: auto; } .grid-master tr.diubah td { background: var(
   .cap-target-b { flex-wrap: wrap; } .cap-target-b > .isi-penuh { flex: 1 0 100%; } .cap-target-b .in { flex: 1; width: auto; } .cap-bulan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) { .cap-kisi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .cap-kisi .stat { padding: 12px 14px; } .cap-kisi .stat .nilai { font-size: 19px; } }
+
+.izin-dok { gap: 10px; padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--garis); flex-wrap: nowrap; }

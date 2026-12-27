@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f4v';
+var VERSI_APP = '4.0.0-f4w';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -332,7 +332,7 @@ var UI = {
     var mf = latar.querySelector('.mf');
     (o.tombol || []).forEach(function (t) {
       var b = document.createElement('button'); b.className = 'btn ' + (t.kelas || ''); b.innerHTML = t.label; if (t.id) b.setAttribute('data-id', t.id);
-      b.onclick = function () { if (t.aksi) t.aksi(m, b); else m.tutup(); };
+      b.onclick = function () { if (!t.aksi) return m.tutup(); try { t.aksi(m, b); } catch (e) { console.error(e); UI.galat('Tombol ini gagal dijalankan: ' + e.message + '. Kirim gambar pesan ini ke pengelola.'); } };
       mf.appendChild(b);
     });
     m.tombol = function (id) { return latar.querySelector('.mf [data-id="' + id + '"]'); };
