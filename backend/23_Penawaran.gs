@@ -267,33 +267,103 @@ function logoDataUrl_() {
 
 /** Rekening kantor: satu blok teks per rekening, dipisah baris kosong. */
 function uraiRekening_(s) { return String(s || '').replace(/\r/g, '').split(/\n[ \t]*\n/).map(function (x) { return x.trim(); }).filter(String); }
-/** Pilihan rekening di penawaran: rekening utama lebih dulu. */
-function pilihanRekening_() { return [teks_(pengaturan_('REKENING_TEXT', ''))].concat(uraiRekening_(pengaturan_('REKENING_LAIN_TEXT', ''))); }
-/** Rekening di penawaran hanya boleh dari daftar Superadmin. Kosong = rekening utama. Pilihan lama yang sudah tersimpan tetap berlaku. */
+/** Nomor-nomor di dalam teks rekening: penanda rekening yang sama walau spasi atau tanda bacanya berbeda. */
+function kunciRekening_(s) { return String(s || '').replace(/\D/g, ''); }
+/** Pilihan rekening di penawaran, rekening utama lebih dulu. REKENING_TEXT yang memuat beberapa rekening ikut dipecah. */
+function pilihanRekening_() {
+  var utama = uraiRekening_(pengaturan_('REKENING_TEXT', '')), ada = {};
+  if (utama.some(function (r) { return kunciRekening_(r).length < 5; })) utama = [utama.join('\n')];   // baris kosong di tengah satu rekening
+  var daftar = utama.concat(uraiRekening_(pengaturan_('REKENING_LAIN_TEXT', ''))).filter(function (r) { var k = kunciRekening_(r) || r; if (!r || ada[k]) return false; return ada[k] = true; });
+  return daftar.length ? daftar : [''];
+}
+/** Rekening di penawaran hanya boleh dari daftar Superadmin. Kosong = rekening utama, 'SEMUA' = semua rekening. Pilihan lama yang sudah tersimpan tetap berlaku. */
 function cekRekening_(q, lama) {
-  var v = q.variabel || {}, r = String(v.rekening || '').replace(/\r/g, '').trim(), daftar = pilihanRekening_();
-  if (!r || r === daftar[0]) { delete v.rekening; return; }
-  if (daftar.indexOf(r) < 0 && r !== teks_((json_aman_(lama && lama.Variabel_Json, {}) || {}).rekening)) throw galat_('VALIDATION', 'Rekening pembayaran ini tidak ada di daftar rekening kantor. Pilih ulang rekeningnya.', { vRekening: 'Pilih ulang.' });
+  var v = q.variabel || {}, r = String(v.rekening || '').replace(/\r/g, '').trim(), daftar = pilihanRekening_(), k = kunciRekening_(r);
+  if (r === 'SEMUA') { v.rekening = r; return; }
+  var i = daftar.indexOf(r); if (i < 0 && k.length >= 5) daftar.forEach(function (d, n) { if (i < 0 && kunciRekening_(d) === k) i = n; });
+  if (!r || i === 0) { delete v.rekening; return; }
+  if (i > 0) { v.rekening = daftar[i]; return; }
+  if (r !== teks_((json_aman_(lama && lama.Variabel_Json, {}) || {}).rekening)) throw galat_('VALIDATION', 'Daftar rekening kantor sudah berubah. Muat ulang halaman, lalu pilih lagi rekeningnya.', { vRekening: 'Pilih ulang.' });
   v.rekening = r;
 }
+
+/* Kop surat dan tanda tangan: JPEG di folder Drive privat, diunggah Superadmin (Pengaturan sistem). */
+var DOK_GAMBAR = { KOP: { kunci: 'KOP_FILE_ID', nama: 'Kop surat', maks: 400 }, TTD: { kunci: 'TTD_FILE_ID', nama: 'Tanda tangan', maks: 150 } };
+function gambarDok_(jenis) {
+  var id = teks_(pengaturan_(DOK_GAMBAR[jenis].kunci, '')); if (!id) return null;
+  try { return DriveApp.getFileById(id).getBlob().getBytes(); } catch (e) { throw tolak_(DOK_GAMBAR[jenis].nama + ' tidak bisa dibaca dari Google Drive. Minta Superadmin mengunggahnya lagi di Pengaturan sistem.'); }
+}
+function byteKeBiner_(b) {
+  if (!b) return '';
+  for (var i = 0, o = []; i < b.length; i += 4096) o.push(String.fromCharCode.apply(null, b.slice(i, i + 4096).map(function (x) { return x & 255; })));
+  return o.join('');
+}
+function binerKeByte_(s) { var o = new Array(s.length); for (var i = 0; i < s.length; i++) { var k = s.charCodeAt(i) & 255; o[i] = k > 127 ? k - 256 : k; } return o; }
+
+/** Bertanda tangan hanya bila penawaran sudah (atau sedang) dikirim dan harganya tidak menunggu approval. */
+function bolehTtd_(h, sedangDikirim) {
+  if (nomor_(h.Approval_Tier_Perlu) && teks_(h.Approval_Status) !== 'Disetujui') return false;
+  if (sedangDikirim) return true;
+  var ql = h.QL_ID && DB.get('Quotations', h.QL_ID);
+  return !!ql && ['', 'Draft', 'Digantikan'].indexOf(teks_(ql.Status_QL)) < 0;
+}
+
+/** Kop surat untuk pratinjau draft di browser. Tanda tangan tidak pernah dikirim sebagai gambar terpisah ke pengguna. */
+aksi('dok.kop', { roles: PERAN_RAB, fn: function () { var b = gambarDok_('KOP'); return { data: b ? Utilities.base64Encode(b) : '' }; } });
+/** Surat penawaran resmi (dengan tanda tangan bila sudah dikirim) untuk dilihat atau diunduh; tidak menulis apa pun. */
+aksi('pen.surat', { roles: PERAN_RAB, fn: function (ctx, p) {
+  var h = DB.get('Penawaran', p.id); if (!h) throw tolak_('Penawaran tidak ditemukan.');
+  if (!bolehPenawaran_(ctx.user, h)) throw galat_('FORBIDDEN', 'Anda tidak berwenang atas penawaran ini.');
+  var d = pdfPenawaran_(ctx.user, h, 'penawaran');
+  return { data: Utilities.base64Encode(d.blob.getBytes()), nama: d.nama, ttd: d.ttd };
+} });
+aksi('admin.dokGambar', { roles: ['SUPERADMIN'], fn: function () {
+  var o = {}; Object.keys(DOK_GAMBAR).forEach(function (j) { var b = null, galat = ''; try { b = gambarDok_(j); } catch (e) { galat = e.message; } o[j] = { data: b ? Utilities.base64Encode(b) : '', galat: galat }; });
+  return o;
+} });
+aksi('admin.dokGambarSimpan', { tulis: true, roles: ['SUPERADMIN'],
+  pra: function (ctx, p) {
+    var g = DOK_GAMBAR[p.jenis]; if (!g) throw tolak_('Jenis gambar tidak dikenal.');
+    if (p.hapus) return {};
+    var b = Utilities.base64Decode(String(p.data || ''));
+    if (!pdfJpeg_(byteKeBiner_(b))) throw tolak_('Gambar tidak bisa dipakai. Pilih berkas JPG atau PNG.');
+    if (b.length > g.maks * 1024) throw tolak_('Gambar terlalu besar (maksimal ' + g.maks + ' KB).');
+    var id = prop_('FOLDER_KOP_TTD_ID'), f = null;
+    if (id) { try { f = DriveApp.getFolderById(id); if (f.isTrashed()) f = null; } catch (e) { f = null; } }
+    if (!f) { f = DriveApp.createFolder('Ekalab CRM v4 - Kop & Tanda Tangan (jangan dibagikan)'); setProp_('FOLDER_KOP_TTD_ID', f.getId()); flushProp_(); }
+    var fl = f.createFile(Utilities.newBlob(b, 'image/jpeg', g.nama + ' ' + capWaktu_() + '.jpg'));
+    return { id: fl.getId(), urlBaru: [fl.getUrl()] };
+  },
+  fn: function (ctx, p) {
+    var g = DOK_GAMBAR[p.jenis], lama = DB.get('Pengaturan', g.kunci), id = p.hapus ? '' : p._pra.id, idLama = lama && teks_(lama.Setting_Value);
+    if (lama) DB.update('Pengaturan', g.kunci, { Setting_Value: id }); else DB.insert('Pengaturan', [{ Setting_Key: g.kunci, Setting_Value: id, Keterangan: g.nama + ' PDF penawaran (diunggah lewat aplikasi)' }]);
+    if (idLama) ctx.setelah.push(function () { try { DriveApp.getFileById(idLama).setTrashed(true); } catch (e) { } });
+    catat_(ctx.user.email, 'Superadmin ' + (p.hapus ? 'hapus ' : 'ganti ') + g.nama.toLowerCase() + ' penawaran');
+    return { pesan: g.nama + (p.hapus ? ' dihapus.' : ' disimpan.') };
+  } });
 
 /** Pengaturan kop & teks dokumen. Tidak memuat rahasia; boleh dikirim ke klien untuk pratinjau. */
 function dokSt_(denganLogo) {
   var st = {}, mat = {};
   ['NAMA_PERUSAHAAN', 'KOP_ALAMAT', 'KOTA_SURAT', 'PENANDATANGAN_DEFAULT', 'REKENING_TEXT', 'KONTAK_MARKETING', 'PPN_PERSEN', 'LAMA_ANALISA_HARI'].forEach(function (k) { st[k] = pengaturan_(k, ''); });
   DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = r.Nama_Matriks; });
-  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_();
+  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_(); st.SURAT = 1; st.KOP = !!teks_(pengaturan_('KOP_FILE_ID', ''));
   var lid = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
   st.LOGO = denganLogo ? logoDataUrl_() : (lid ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lid) + '&sz=w200' : '');
   return st;
 }
 
 /** Rakit PDF satu jenis dokumen dari penawaran tersimpan. */
-function pdfPenawaran_(u, h, jenis) {
+function pdfPenawaran_(u, h, jenis, sedangDikirim) {
   if (jenis === 'rab' && !lihatHpp_(u)) throw galat_('FORBIDDEN', 'RAB lengkap hanya untuk SPV ke atas.');
-  var q = bacaPenawaran_(h), c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), st = dokSt_(true);
+  var q = bacaPenawaran_(h), c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), st = dokSt_(jenis !== 'penawaran');
   if (jenis === 'rab') { var m = /Disetujui oleh (.+)$/.exec(teks_(h.Catatan_Status)); st.approver = m ? m[1] : ''; }
   var nama = dokNamaBerkas_(jenis, q);
+  if (jenis === 'penawaran') {
+    var boleh = bolehTtd_(h, sedangDikirim), ttd = boleh ? byteKeBiner_(gambarDok_('TTD')) : '';
+    var isi = pdfSurat_(q, c, st, { kop: byteKeBiner_(gambarDok_('KOP')), ttd: ttd, catatanTtd: boleh ? '' : CATATAN_TTD });
+    return { blob: Utilities.newBlob(binerKeByte_(isi), 'application/pdf', nama), nama: nama, ttd: !!ttd };
+  }
   return { blob: Utilities.newBlob(dokPenawaran_(jenis, q, c, st), 'text/html', 'dok.html').getAs('application/pdf').setName(nama), nama: nama };
 }
 function tahunQL_(nomor) { var t = parseInt(String(nomor || '').split('.')[5], 10); return isNaN(t) ? new Date().getFullYear() : t; }
@@ -308,10 +378,12 @@ aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
     return { url: f.getUrl(), folder: '', jenis: jenis, nama: d.nama, urlBaru: [f.getUrl()] };
   },
   fn: function (ctx, p) {
-    var h = DB.get('Penawaran', p.id), pr = p._pra, kol = DOK_KOLOM[pr.jenis], patch = {};
+    var h = DB.get('Penawaran', p.id), pr = p._pra, kol = DOK_KOLOM[pr.jenis], patch = {}, semula = h[kol];
     if (h[kol]) { var lama = h[kol]; ctx.setelah.push(function () { buangBerkasUrl_(lama); }); }
     patch[kol] = pr.url;
     DB.update('Penawaran', h.ID_Draft, patch);
+    var ql = pr.jenis === 'penawaran' && semula && h.QL_ID && DB.get('Quotations', h.QL_ID);
+    if (ql && ql.Link_PDF === semula) DB.update('Quotations', h.QL_ID, { Link_PDF: pr.url });    // daftar penawaran memakai berkas yang sama
     catat_(ctx.user.email, 'Arsip PDF ' + pr.jenis + ' ' + (h.Nomor_QL || h.ID_Draft));
     return { pesan: 'PDF diarsipkan ke Google Drive.', url: pr.url, nama: pr.nama };
   } });

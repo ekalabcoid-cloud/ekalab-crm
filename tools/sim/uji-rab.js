@@ -108,10 +108,11 @@ cek('pen.hitung (tanpa simpan) ok', res.ok && res.data.totals.DPP > 0);
 
 console.log('4b. Dokumen PDF');
 const dokKlien = (() => { const vm = require('vm'), c = {}; vm.createContext(c); vm.runInContext(fs.readFileSync(path.join(__dirname, '../../frontend/js/dok-penawaran.js'), 'utf8'), c); return c.dokPenawaran_; })();
+const suratTeks = (q, c, st) => ctx.pdfSurat_(q, c, st, {}).replace(/\\([()\\])/g, '$1');
 const mS2 = S.post(ctx, 'rab.master', {}, tS).data;
 cek('rab.master membawa kop dokumen', mS2.dok && mS2.dok.NAMA_PERUSAHAAN && 'KOP_ALAMAT' in mS2.dok && mS2.dok.matriks && Object.keys(mS2.dok.matriks).length === 12);
 const qDok = S.post(ctx, 'pen.get', { id: simpan.id }, tS).data;
-const htmlP = dokKlien('penawaran', qDok.quote, qDok.calc, mS2.dok), htmlS = dokKlien('scope', qDok.quote, qDok.calc, mS2.dok);
+const htmlP = suratTeks(qDok.quote, qDok.calc, mS2.dok), htmlS = dokKlien('scope', qDok.quote, qDok.calc, mS2.dok);
 cek('pratinjau surat: nomor, pelanggan, total', htmlP.indexOf(simpan.nomor) > -1 && htmlP.indexOf(qDok.quote.Nama_Pelanggan) > -1 && htmlP.indexOf(String(qDok.calc.totals.Total).replace(/\B(?=(\d{3})+(?!\d))/g, '.')) > -1, qDok.quote.Nama_Pelanggan + ' ' + qDok.calc.totals.Total);
 cek('pratinjau lingkup teknis tanpa harga', htmlS.indexOf('LINGKUP TEKNIS') > -1 && htmlS.indexOf(String(qDok.calc.totals.Total).replace(/\B(?=(\d{3})+(?!\d))/g, '.')) < 0 && htmlS.indexOf('Harga') < 0);
 cek('variabel ketentuan diganti', !/\{(masa_berlaku|rekening|lama_analisa)\}/.test(htmlP));

@@ -32,5 +32,12 @@ atur({ REKENING_LAIN_TEXT: C });
 cek('rekening dihapus dari daftar: penawaran lama tidak berubah', dok(id2) === B && simpan(B, id2).ok);
 cek('tetapi tidak bisa dipakai di penawaran baru', !simpan(B).ok);
 
+
+atur({ REKENING_TEXT: A.replace(/\n/g, ' \r\n') + '\n\n' + B, REKENING_LAIN_TEXT: B + '\n\n' + C });
+r = kirim('sari', 'rab.master', {}).data.dok.REKENING_PILIHAN; cek('rekening utama berisi dua bank dipecah tanpa ganda', r.length === 3 && r[1] === B && r[2] === C, r);
+r = simpan(); cek('tanpa pilihan hanya satu bank tercetak', r.ok && dok(r.data.id).indexOf('Bank Satu') === 0 && dok(r.data.id).indexOf('Bank Dua') < 0, r.error);
+r = simpan(B.replace(/\n/g, '  \n').replace('PT Uji', 'PT  Uji')); cek('beda spasi tetap dikenali', r.ok && dok(r.data.id) === B, r.error);
+r = simpan('SEMUA'); cek('semua rekening bisa dicetak', r.ok && ['Bank Satu', 'Bank Dua', 'Bank Tiga'].every(b => dok(r.data.id).indexOf(b) > -1), r.error);
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

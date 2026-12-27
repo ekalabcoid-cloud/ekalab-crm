@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f5c';
+var APP_VERSION = '4.0.0-f5d';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};

@@ -64,12 +64,13 @@ function ambilQLBoleh_(ctx, id, ekstraGlobal) {
   return q;
 }
 
+/** Nomor urut berlanjut sepanjang tahun dan kembali ke 0001 hanya saat ganti tahun; bulan romawi tetap mengikuti tanggal. */
 function nomorQLBaru_(kat, kodeCab, tgl) {
   var bln = tgl.getMonth() + 1, thn = tgl.getFullYear(), rom = BULAN_ROMAWI[bln - 1], maks = 0;
   DB.all('Quotations').forEach(function (r) {
     var n = teks_(r.Nomor_QL); if (!n || n.indexOf('-R') > -1) return;
     var pp = n.split('.');
-    if (pp.length >= 6 && pp[4] === rom && parseInt(pp[5], 10) === thn) { var x = parseInt(pp[3], 10); if (!isNaN(x) && x > maks) maks = x; }
+    if (pp.length >= 6 && parseInt(pp[5], 10) === thn) { var x = parseInt(pp[3], 10); if (!isNaN(x) && x > maks) maks = x; }
   });
   return 'QL.' + kat + '.' + kodeCab + '.' + ('0000' + (maks + 1)).slice(-4) + '.' + rom + '.' + thn;
 }
@@ -160,7 +161,7 @@ aksi('ql.kirim', { tulis: true, roles: PERAN_QL,
     if (pen && !(p.file && p.file.data)) {                       // penawaran RAB: PDF dibuat otomatis dari isi penawaran
       if (teks_(q.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + q.Nomor_QL + ' sudah berstatus ' + q.Status_QL + '.');
       cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);
-      var d = pdfPenawaran_(ctx.user, pen, 'penawaran'), fo = folderQL_(q.Nama_Perusahaan, tahunQL_(q.Nomor_QL)), fl = fo.createFile(d.blob);
+      var d = pdfPenawaran_(ctx.user, pen, 'penawaran', true), fo = folderQL_(q.Nama_Perusahaan, tahunQL_(q.Nomor_QL)), fl = fo.createFile(d.blob);
       out.url = fl.getUrl(); out.folder = fo.getId(); out.urlBaru.push(out.url); out.otomatis = true;
     } else if (p.file && p.file.data) {
       cekSlot_(petaKunci_(), 'QL:' + p.id + ':DOC_QL', q.Link_PDF, ctx.user, SLOT_QL.DOC_QL.label);

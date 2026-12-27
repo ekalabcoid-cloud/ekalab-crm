@@ -283,7 +283,7 @@ var JobAksi = {
       B('Nama perusahaan', I('company', '', { attr: ' list="dl-cust" autocomplete="off"', ph: 'PT ... (bisa ditambah [via Konsultan])' }), { penuh: true, wajib: true }) +
       B('Nama konsultan (opsional)', I('konsultan', '')) + B('Sales pemilik proyek', P('salesName', sales, '', 'Pilih sales…'), { wajib: true }) +
       B('Cabang', P('cabangCode', [['PST', 'Pusat'], ['DPK', 'Depok'], ['SMG', 'Semarang'], ['MKS', 'Makassar']], 'PST')) + B('Kategori', P('kategori', KATEGORI_QL, '01')) +
-      B('Tanggal QL lampau', I('tglQl', '', { tipe: 'date' }), { wajib: true }) + B('Penomoran QL', P('nomorQlMode', [['AUTO', 'Auto-generate sesuai bulan lampau'], ['MANUAL', 'Manual (nomor arsip lama)']], 'AUTO')) +
+      B('Tanggal QL lampau', I('tglQl', '', { tipe: 'date' }), { wajib: true }) + B('Penomoran QL', P('nomorQlMode', [['AUTO', 'Otomatis (bulan sesuai tanggal, urutan setahun)'], ['MANUAL', 'Manual (nomor arsip lama)']], 'AUTO')) +
       B('Nomor QL arsip', I('nomorQlManual', '', { ph: 'QL.01.PST.0123.III.2025' }), { bantu: 'Diisi bila mode Manual. Nomor yang sudah ada ditolak.' }) +
       B('Status akhir', P('statusQl', [['Won', 'Won (Deal)'], ['Terkirim', 'Terkirim (belum deal)'], ['Lost', 'Lost']], 'Won')) +
       B('Nilai DPP', inputRupiah('nilaiDpp', 0), { wajib: true }) + B('Status PPN', P('statusPpn', STATUS_PPN, STATUS_PPN[0][0])) +
