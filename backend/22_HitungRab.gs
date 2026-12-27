@@ -36,6 +36,12 @@ function hitungPenawaran_(q, m, cfg) {
   var feePct = 0;
   if (q.lain && q.lain.length) lain.forEach(function (l) { if (l.Tipe === 'Persen') feePct += bil(l.Nilai) / 100; });
   else feePct = bil(cfg.FEE_DEFAULT_PERSEN) / 100;
+  // konsultan perantara: fee-nya diisi di form penawaran (juga oleh sales) dan mengurangi margin seperti fee lain
+  var vk = q.variabel || {}, feeK = q.Nama_Konsultan && vk.peran_konsultan === 'PERANTARA' ? Math.max(0, bil(vk.fee_konsultan)) : 0;
+  if (feeK) {
+    lain = lain.concat([{ Uraian: 'Fee konsultan ' + q.Nama_Konsultan, Tipe: vk.fee_konsultan_tipe === 'Nominal' ? 'Nominal' : 'Persen', Nilai: feeK }]);
+    if (vk.fee_konsultan_tipe !== 'Nominal') feePct += feeK / 100;
+  }
   var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct), denomT2 = (1 - pph) * (1 - mT2 - feePct);
 
   var sections = [], warnings = [], hppKosong = [], unverified = [], bawahBatas = [], tierBatas = 0;

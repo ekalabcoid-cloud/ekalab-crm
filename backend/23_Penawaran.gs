@@ -128,6 +128,8 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
   var nama = normalNamaPT_(q.Nama_Pelanggan), kat = kodeKategori_(q.Kategori_CRM), kons = teks_(q.Nama_Konsultan) ? normalNamaPT_(q.Nama_Konsultan) : '';
+  var vk = q.variabel || {};
+  if (kons && vk.peran_konsultan === 'PERANTARA' && vk.fee_konsultan_tipe !== 'Nominal' && nomor_(vk.fee_konsultan) > 50) throw galat_('VALIDATION', 'Fee konsultan maksimal 50%. Untuk rupiah, ganti jenisnya ke Nominal.', { vFee: 'Maksimal 50%.' });
   var sub = lokasiKeSub_(q.lokasi, kons, kat), ringkas = ringkasLokasi_(sub);
   var stPpn = teks_(q.Status_PPN) || 'Belum Termasuk PPN 11%';
 
@@ -347,7 +349,7 @@ function dokSt_(denganLogo) {
   var st = {}, mat = {};
   ['NAMA_PERUSAHAAN', 'KOP_ALAMAT', 'KOTA_SURAT', 'PENANDATANGAN_DEFAULT', 'REKENING_TEXT', 'KONTAK_MARKETING', 'PPN_PERSEN', 'LAMA_ANALISA_HARI'].forEach(function (k) { st[k] = pengaturan_(k, ''); });
   DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = r.Nama_Matriks; });
-  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_(); st.SURAT = 1; st.KOP = !!teks_(pengaturan_('KOP_FILE_ID', ''));
+  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_(); st.SURAT = 1; st.FEE_KONSULTAN = 1; st.KOP = !!teks_(pengaturan_('KOP_FILE_ID', ''));
   var lid = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
   st.LOGO = denganLogo ? logoDataUrl_() : (lid ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lid) + '&sz=w200' : '');
   return st;

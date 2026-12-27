@@ -33,6 +33,8 @@ function dokIsi_(q, st) {
     nama_sales: q.Sales_Nama || '', hp_sales: v.hp_sales || '-', nomor_tender: q.Nomor_Tender || '-'
   };
 }
+/** Konsultan perantara (hanya menerima fee) tidak dicetak di dokumen mana pun yang bisa sampai ke klien. */
+function konsultanTercetak_(q) { return !!q.Nama_Konsultan && (q.variabel || {}).peran_konsultan !== 'PERANTARA'; }
 function dokVar_(text, q, st) {
   var map = dokIsi_(q, st);
   return String(text || '').replace(/\{(\w+)\}/g, function (all, k) { return map.hasOwnProperty(k) ? map[k] : all; });
@@ -56,7 +58,7 @@ function dokScope_(q, c, st) {
   var labMap = {}, rekap = {}, mat = st.matriks || {};
   var h = dokKop_(st) + '<h3 style="text-align:center;font-size:13pt">LINGKUP TEKNIS PEKERJAAN<br><span style="font-size:9pt;font-weight:normal">(QL Approve Tanpa Nominal)</span></h3>';
   h += '<table style="width:auto"><tr><td>Nomor QL</td><td>: <b>' + dokNomor_(q) + '</b></td></tr><tr><td>Pelanggan</td><td>: ' + dokEsc_(q.Nama_Pelanggan || '') + '</td></tr>' +
-    (q.Nama_Konsultan ? '<tr><td>Konsultan</td><td>: ' + dokEsc_(q.Nama_Konsultan) + '</td></tr>' : '') +
+    (konsultanTercetak_(q) ? '<tr><td>Konsultan</td><td>: ' + dokEsc_(q.Nama_Konsultan) + '</td></tr>' : '') +
     '<tr><td>Alamat</td><td>: ' + dokBr_(q.Alamat || '-') + '</td></tr><tr><td>Periode Sampling&nbsp;&nbsp;</td><td>: ' + dokEsc_((q.variabel || {}).periode_sampling || '-') + '</td></tr><tr><td>Sales</td><td>: ' + dokEsc_(q.Sales_Nama || '') + '</td></tr></table>';
   var lok = (q.lokasi || []).map(dokLokasi_).filter(function (x) { return x; });
   if (lok.length) h += '<p class="muted"><b>Lokasi / End-user / Cerobong:</b> ' + lok.map(dokEsc_).join('; ') + '</p>';
