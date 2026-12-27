@@ -121,5 +121,34 @@ cek('simpan invoice tidak menghapus bukti ekspedisi', r.ok && B2().t1.url && B2(
 r = kirim('dimas', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: job('fina', 'J2').termin.ver, bayar: {}, kosongkanResi: ['t2'] } });
 cek('peran di luar Finance tidak bisa mengosongkan', !r.ok && B2().t2.ru, r);
 
+console.log('8. Bukti pembayaran per termin');
+const bukti = (st, a) => kirim('fina', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', filesBayar: { t1: f('transfer.pdf') }, termin: { ver: job('fina', 'J2').termin.ver, bayar: { t1: { st: st } }, alasanBayar: { t1: a || '' } } });
+r = bukti('Lunas'); let b1 = B2().t1;
+cek('lunas dengan bukti dan tanggal bayar', r.ok && b1.st === 'Lunas' && b1.ub && b1.tb === ctx.hariIni_() && berkas(b1.ub).name.indexOf('[07_BUKTI_BAYAR]') === 0, r.error || b1);
+cek('invoice dan bukti ekspedisi tetap ada', b1.url && b1.ru && b1.no === 'INV-9', b1);
+r = bukti('Lunas', 'Salah file'); cek('ganti bukti bayar tanpa izin ditolak', !r.ok && r.error.code === 'LOCKED', r);
+izin('fina', 'J2', 'JOB_BAYAR#T1'); r = bukti('Lunas', 'Salah file'); cek('setelah izin menjadi Rev.1, tanggal bayar tetap', r.ok && B2().t1.rb.length === 2 && B2().t1.tb === b1.tb, r.error);
+cek('Sampling dan Analis tidak menerima bukti bayar', !JSON.stringify([job('tono', 'J2'), job('andi', 'J2')]).includes(b1.ub));
+r = kirim('tono', 'tracking.simpan', { jobId: 'J2', stage: 'FINANCE', termin: { ver: 1, bayar: {} }, filesBayar: { t2: f('x.pdf') } }); cek('selain Finance tidak bisa mengunggah', !r.ok, r);
+
+console.log('9. Lingkup Tracking untuk Sales');
+ctx.__sl = function () {
+  ctx.DB.insert('Users', [['Budi', 'SALES'], ['Sari', 'SPV_SALES'], ['Maya', 'MANAGER_SALES'], ['Rangkap', 'SALES, REPORTING']].map(a => ({ Timestamp: ctx.sekarang_(), Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Depok' })));
+  ctx.DB.update('Job_Tracking', 'J1', { Sales_Name: 'budi ' }); ctx.DB.update('Job_Tracking', 'J2', { Sales_Name: 'Ani' }); ctx.DB.update('Job_Tracking', 'J3', { Sales_Name: 'Ani' }); ctx.flush_();
+}; S.jalankanFungsi(ctx, '__sl'); S.resetCache();
+const lihat = n => kirim(n, 'tracking.list', {}).data.jobs, jml = lihat('dimas').length;
+cek('sales hanya melihat pekerjaannya sendiri', lihat('budi').map(x => x.id).join() === 'J1', lihat('budi').map(x => x.id));
+cek('sales tidak melihat pekerjaan sales lain', lihat('ani').every(x => x.sales === 'Ani') && lihat('ani').length > 1);
+cek('SPV, Manajer, dan tim operasional melihat semua', ['sari', 'maya', 'fina', 'tono', 'andi', 'rina', 'rangkap'].every(n => lihat(n).length === jml) && jml >= 3);
+r = kirim('budi', 'tracking.batch', { qlId: 'Q2', label: 'X' }); cek('sales tidak bisa menambah batch di QL sales lain', !r.ok && r.error.code === 'FORBIDDEN', r);
+
+console.log('10. Menu khusus Manajer ke atas');
+const T3 = [['executive', 'exec.data'], ['evaluasi', 'eval.data'], ['margin', 'rabLap.ringkas']];
+const buka = n => { const b = kirim(n, 'auth.boot', {}).data.menu.map(m => m.id); return T3.map(t => { const a = kirim(n, t[1], {}).ok, m = b.includes(t[0]); return a === m ? (a ? 1 : 0) : 'beda'; }).join(''); };
+cek('SPV dan Sales tidak bisa membuka ketiganya', buka('sari') === '000' && buka('budi') === '000', [buka('sari'), buka('budi')]);
+cek('Manajer dan Direktur bisa membuka ketiganya', buka('maya') === '111' && buka('dimas') === '111', [buka('maya'), buka('dimas')]);
+cek('Finance hanya Executive dan Margin', buka('fina') === '101', buka('fina'));
+cek('SPV tetap bisa membuka Capaian, Analytics, Leaderboard, dan melihat HPP', kirim('sari', 'capaian.data', {}).ok && kirim('sari', 'analytics.data', {}).ok && kirim('sari', 'leaderboard.data', {}).ok && ctx.lihatHpp_({ peran: ['SPV_SALES'], role: 'SPV_SALES' }));
+
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\n✓ semua lulus');
 process.exit(gagal ? 1 : 0);

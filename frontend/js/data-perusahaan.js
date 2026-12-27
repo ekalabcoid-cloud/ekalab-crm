@@ -25,6 +25,12 @@ var DataPT = {
     return '<datalist id="dl-jabatan">' + JABATAN_UMUM.map(function (j) { return '<option value="' + esc(j) + '">'; }).join('') + '</datalist>' +
       orang(1, 'Contact person utama') + orang(2, 'Contact person kedua (opsional)');
   },
+  /* Arahkan ke tempat kontak yang masih kosong: utama, kedua, atau baris tambahan baru. */
+  keKontakKosong: function (m) {
+    var n = [1, 2].filter(function (i) { return !['cp', 'hp', 'email'].some(function (f) { return $('[name=' + f + i + ']', m.el).value.trim(); }); })[0], el;
+    if (n) el = $('[name=cp' + n + ']', m.el); else { $('[data-tambah-kontak]', m.el).click(); el = $$('[data-kt] [data-f="nama"]', m.el).pop(); }
+    setTimeout(function () { el.scrollIntoView({ block: 'center' }); el.focus(); }, 60);
+  },
   tambahanHtml: function () {
     return '<div class="penuh"><div class="baris antara"><label>Contact person lain (tidak terbatas, sesuai jabatan)</label><button type="button" class="btn kecil lembut" data-tambah-kontak>' + ikon('plus') + ' Tambah kontak</button></div>' +
       '<div data-kt-akar style="display:grid;gap:6px"></div></div>';

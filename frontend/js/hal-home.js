@@ -10,13 +10,19 @@ function cariDi(aksi, payload, id, kolom) {
 
 Router.daftar('home', {
   kerangka: 'dasbor',
-  muat: function () { var s = st('home'); return [['home.data', s.sales && s.sales !== 'ALL' ? { sales: s.sales } : {}]].concat(Router.bolehBuka('capaian') ? [['capaian.data', {}]] : []); },
+  muat: function () { var s = st('home'); return [['home.data', s.sales && s.sales !== 'ALL' ? { sales: s.sales } : {}]].concat(Router.bolehBuka('capaian') ? [['capaian.data', {}]] : [], ((Sesi.boot || {}).badge || {}).approved ? [['dok.kunciList', {}]] : []); },
   render: function (ctx) {
     var s = st('home', { sales: 'ALL' }), def = this;
-    var muat = this.muat(), cap = muat[1] ? Q(muat[1][0], muat[1][1]).catch(function () { return null; }) : null;   // satu perjalanan dengan home.data; gagal = kartu capaian saja yang tidak tampil
+    var muat = this.muat(), mCap = muat.filter(function (x) { return x[0] === 'capaian.data'; })[0], cap = mCap ? Q(mCap[0], mCap[1]).catch(function () { return null; }) : null;   // satu perjalanan dengan home.data; gagal = kartu capaian saja yang tidak tampil
     return Promise.all([Q.apply(null, muat[0]), cap]).then(function (hasil) {
+      var kj = hasil[0].kunci || (Sesi.boot || {}).badge || {};
+      return (kj.approved ? Q('dok.kunciList', {}).catch(function () { return []; }) : Promise.resolve([])).then(function (l) {
+        var saya = String((Sesi.me || {}).email || '').toLowerCase();
+        hasil.push(l.filter(function (e) { return e.status === 'APPROVED' && String(e.requesterEmail || '').toLowerCase() === saya; })); return hasil;
+      });
+    }).then(function (hasil) {
       if (ctx.basi()) return;
-      var d = hasil[0], capaian = hasil[1];
+      var d = hasil[0], capaian = hasil[1], izin = hasil[2];
       var me = Sesi.me || {}, jam = new Date().getHours();
       var waktu = jam < 11 ? 'Pagi' : jam < 15 ? 'Siang' : jam < 18 ? 'Sore' : 'Malam';
       var j = d.jumlah || {}, total = (j.aktivitas || 0) + (j.leads || 0) + (j.ql || 0) + (j.customer || 0), k = d.kunci || Sesi.boot.badge || {};
@@ -27,7 +33,9 @@ Router.daftar('home', {
       if (capaian) html += Capaian.kartuHome(capaian);
 
       if (k.pending) html += '<div class="banner kuning" style="margin-top:16px">' + ikon('kunci') + '<div class="isi-penuh"><b>' + k.pending + ' permintaan buka kunci dokumen</b> menunggu keputusan Anda.</div><button class="btn kecil utama" data-aksi="tinjau-kunci">Tinjau</button></div>';
-      if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x. Buka menu Penawaran untuk mengunggah ulang.</div><a class="btn kecil" href="#/rab">Buka</a></div>';
+      if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x.' + (izin.length ? '' : ' Buka menu Penawaran atau Tracking untuk mengunggah ulang.') + izin.map(function (e, i) {
+        return '<div class="baris antara izin-dok"><span class="isi-penuh"><b>' + esc(e.docLabel) + '</b> · <span class="mono">' + esc(e.nomor) + '</span><br><span class="kecil redup">' + esc([e.company, e.reason ? 'Alasan: ' + e.reason : ''].filter(Boolean).join(' · ')) + '</span></span><button class="btn kecil hijau" data-aksi="izin-dok" data-id="' + i + '">Unggah ulang</button></div>';
+      }).join('') + '</div></div>';
 
       if (typeof widgetRencana === 'function') html += widgetRencana(d.rencana);
       html += '<div class="baris antara" style="margin:22px 0 12px"><h3 style="margin:0;font-size:17px">' + ikon('alarm') + ' Pusat Tindak Lanjut</h3>' + filterSalesHtml(s.sales) + '</div>';
@@ -40,6 +48,7 @@ Router.daftar('home', {
       pasangAlat(ctx, s);
 
       ctx.aksi('rencana', function (i) { EvalAksi.status(d.rencana[+i]); });
+      ctx.aksi('izin-dok', function (i) { DokKunci.bukaDokumen(izin[+i]); });
       ctx.aksi('tinjau-kunci', function () { if (window.DokKunci) DokKunci.tinjau(); });
       ctx.aksi('akt', function (id) { cariDi('aktivitas.list', {}, id).then(function (a) { AktAksi.form(a); }, UI.galat); });
       ctx.aksi('lead', function (id) { cariDi('lead.list', {}, id).then(function (l) { LeadAksi.form(l); }, UI.galat); });

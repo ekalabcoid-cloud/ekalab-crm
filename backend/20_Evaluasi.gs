@@ -1,9 +1,9 @@
 /**
  * EVALUASI SALES MINGGUAN & BULANAN + ACTION PLAN + AI (SCQA)
- * Khusus Manajer/SPV/Kepala Cabang/Direktur/Superadmin. Data dibaca dari tabel aktif (tanpa mengubahnya);
+ * Khusus Manajer/Kepala Cabang/Direktur/Superadmin. Data dibaca dari tabel aktif (tanpa mengubahnya);
  * hasil evaluasi disimpan di Sales_Evaluations dan action plan tampil di Home milik sales terkait.
  */
-var PERAN_EVAL = ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'];
+var PERAN_EVAL = ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG'];
 
 function kanalAktivitas_(j) {
   var s = String(j || '').toLowerCase();

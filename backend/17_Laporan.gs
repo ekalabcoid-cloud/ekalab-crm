@@ -4,6 +4,7 @@
  */
 var PERAN_LAP_GLOBAL = ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'FINANCE', 'ADMIN_SUPPORT'];
 var PERAN_LAP = PERAN_LAP_GLOBAL.concat(['KEPALA_CABANG', 'SPV_SALES', 'SPV']);
+var PERAN_EXEC = PERAN_LAP_GLOBAL.concat(['KEPALA_CABANG']);   // Executive Summary: tanpa SPV
 var NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 /** Cakupan laporan: global (semua cabang) atau kode cabang user. p.cabang (kode) boleh dipilih oleh user global. */
@@ -89,7 +90,7 @@ function realisasiQL_(nilai, q, jobs) {
 }
 
 // ============================================================ EXECUTIVE SUMMARY
-aksi('exec.data', { cache: true, roles: PERAN_LAP, fn: function (ctx, p) {
+aksi('exec.data', { cache: true, roles: PERAN_EXEC, fn: function (ctx, p) {
   var u = ctx.user, ck = cakupanLap_(u, p), per = periodeLap_(p), jobQL = petaJobQL_();
   var kat = {}; Object.keys(KATEGORI).forEach(function (k) { kat[k] = { kode: k, label: KATEGORI[k], won: 0, wonN: 0, pipeline: 0, n: 0 }; });
   var k = { won: 0, tagihanWon: 0, wonN: 0, pipeline: 0, terkirimN: 0, lostN: 0, draftN: 0, inv: 0, lunas: 0, co: 0, coN: 0, kontrak: 0, kontrakN: 0 };
@@ -153,7 +154,7 @@ function scqaCadangan_(s) {
     '3) Jaga retensi pelanggan VIP/Regular dengan pengingat jadwal uji berikutnya dan penawaran perpanjangan lebih awal.';
   return { situation: sit, complication: comp, question: q, answer: a };
 }
-aksi('exec.scqa', { roles: PERAN_LAP, fn: function (ctx, p) {
+aksi('exec.scqa', { roles: PERAN_EXEC, fn: function (ctx, p) {
   var s = (p && p.snap) || {}, cad = scqaCadangan_(s);
   var sys = ['Anda adalah Chief Strategy & Business Analyst untuk Direksi PT Eka Akurasi Envitama (Ekalab — laboratorium pengujian lingkungan & industri: Monling, Konsultan, CEMS, SPARING, IPAL, Kalibrasi).',
     'Susun Ringkasan Eksekutif metode SCQA (Situation, Complication, Question, Answer) yang singkat, tajam, berbasis angka riil, siap dicetak untuk Direksi.',
