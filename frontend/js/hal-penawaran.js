@@ -369,7 +369,7 @@ var Pen = {
     var E = Pen.E, q = E.q, el = ctx.el;
     if (!$('#daftar-satuan')) document.body.insertAdjacentHTML('beforeend', '<datalist id="daftar-satuan">' + SATUAN_UMUM.map(function (s) { return '<option value="' + s + '">'; }).join('') + '</datalist>');
     if (Pen.terkunci()) { $$('.ed-kolom input, .ed-kolom select, .ed-kolom textarea', el).forEach(function (x) { x.disabled = true; }); }
-    else pasangSaranQL(el, {});
+    else pasangSaranQL(el, {}, Pen.isiKontak);
     var uT = uraiTermin_(q.Termin);
     E.termin = TerminForm($('[data-termin]', el), { rows: q.terminRows || uT.rows, baca: Pen.terkunci(), kira: !q.terminRows && !uT.pasti, teksLama: q.Termin, total: function () { return E.calc.totals.Total; },
       ubah: function (rows) { q.terminRows = JSON.parse(JSON.stringify(rows)); q.Termin = teksTermin_(rows); $('[name=termin]', el).value = q.Termin; Pen.ubah(); } });
@@ -384,11 +384,12 @@ var Pen = {
       q[k] = v;
       if (k === 'Diskon_Persen' && v) { q.Diskon_Nominal = 0; var dn = $('[data-f=Diskon_Nominal]', el); if (dn) dn.value = ''; }
       if (k === 'Diskon_Nominal' && v) { q.Diskon_Persen = 0; var dp = $('[data-f=Diskon_Persen]', el); if (dp) dp.value = ''; }
+      if (k === 'Nama_Pelanggan' || k === 'Lokasi_Pekerjaan') Pen.contohPembuka();
       if (k === 'Nama_Konsultan' && !q.Kepada_Yth) { /* biarkan kosong: PDF memakai konsultan bila Kepada kosong */ }
       Pen.ubah();
     });
     ctx.on('change', 'select[data-f]', function (s) {
-      q[s.getAttribute('data-f')] = s.value;
+      q[s.getAttribute('data-f')] = s.value; Pen.contohPembuka();
       if (s.getAttribute('data-f') === 'Kategori_CRM' && (!q.Perihal || q.Perihal === Pen.perihalAwal('01') || q.Perihal === Pen.perihalAwal(''))) { q.Perihal = Pen.perihalAwal(s.value); $('[data-f=Perihal]', el).value = q.Perihal; }
       if (s.getAttribute('data-f') === 'Kategori_CRM' && !q.ketentuan.length) { q.ketentuan = Pen.ketentuanAwal(E.M, s.value); $('[data-ket]', el).innerHTML = Pen.htmlKetentuan(); }
       Pen.ubah();
@@ -550,6 +551,17 @@ var Pen = {
     q.Sales_Nama = q.Sales_Nama || (Sesi.me && Sesi.me.nama) || '';
     return q;
   },
+  /* Nama kontak dan alamat dari data Lead/Customer. Isian yang sudah diketik sendiri tidak ditimpa. */
+  isiKontak: function (h) {
+    var E = Pen.E, el = Pen.akar(), oto = E._oto || (E._oto = {}), c = h.c || '';
+    if (c && !/^(bapak|ibu|pak|bu|bpk|mr|mrs|ms)\b/i.test(c)) c = 'Bapak/Ibu ' + c;
+    [['Kepada_Yth', c], ['Alamat', String(h.a || '').replace(/\s*\n\s*/g, ', ')]].forEach(function (x) {
+      if (E.q[x[0]] && E.q[x[0]] !== oto[x[0]]) return;
+      E.q[x[0]] = oto[x[0]] = x[1]; var i = $('[data-f=' + x[0] + ']', el); if (i) i.value = x[1];
+    });
+    E.q.Nama_Pelanggan = h.n; Pen.contohPembuka(); Pen.ubah();
+  },
+  contohPembuka: function () { var t = $('[data-f=Paragraf_Pembuka]', Pen.akar()); if (t) t.placeholder = pembukaSurat_(Pen.E.q); },
   /* Isi PDF surat (string biner). Penawaran terkirim diambil dari server karena memuat tanda tangan; draft disusun di sini. */
   isiSurat: function (c, st) {
     var E = Pen.E;

@@ -395,17 +395,23 @@ aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
   var u = ctx.user, nm = String(u.nama).toUpperCase(), global = punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']);
   var pt = {}, kons = {};
   function tambahKons(k) { k = normalNamaPT_(String(k || '').replace(/[\[\]]/g, '').replace(/^via\s+/i, '')); if (k && k !== '-') kons[k.toLowerCase()] = kons[k.toLowerCase()] || k; }
-  function tambah(raw, id, sumber, pemilik, konsultan) {
+  function tambah(raw, id, sumber, pemilik, konsultan, r, cp) {
     var s = String(raw || '').trim(); if (!s) return;
     if (s.indexOf('[via ') > -1) { tambahKons(s.split('[via ')[1]); s = s.split('[via ')[0].trim(); }
-    var n = normalNamaPT_(s), k = n.toLowerCase(); if (!n || pt[k]) return;
+    var n = normalNamaPT_(s), k = n.toLowerCase(); if (!n) return;
     var ow = teks_(pemilik);
     var milik = global || !ow || ow.toUpperCase() === nm;
+    // nama kontak dan alamat hanya untuk pemilik data atau manajemen; Lead melengkapi Customer yang kosong
+    var c = milik ? teks_(cp) : '', a = milik ? teks_(r.Alamat_Penagihan) || teks_(r.Alamat_Site) : '';
+    if (c && c !== '-' && teks_(r.Jabatan_1) && teks_(r.Jabatan_1) !== '-') c += ' (' + teks_(r.Jabatan_1) + ')';
+    if (c === '-') c = ''; if (a === '-') a = '';
+    if (pt[k]) { if (pt[k].m) { if (c && !pt[k].c) pt[k].c = c; if (a && !pt[k].a) pt[k].a = a; } return; }
     pt[k] = { n: n, id: milik ? id || '' : '', s: sumber, m: milik ? 1 : 0, o: milik ? ow : '' };   // nama pemilik lain hanya untuk peran manajemen
+    if (c) pt[k].c = c; if (a) pt[k].a = a;
     if (konsultan) tambahKons(konsultan);
   }
-  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan); });
-  DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name); });
+  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan, r, r.Contact_Person_1); });
+  DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name, '', r, r.Contact_Person); });
   DB.all('Quotations').forEach(function (r) { if (r.Nama_Konsultan) tambahKons(r.Nama_Konsultan); });
   var daftar = Object.keys(pt).map(function (k) { return pt[k]; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; });
   return { pt: daftar, kons: Object.keys(kons).map(function (k) { return kons[k]; }).sort() };
