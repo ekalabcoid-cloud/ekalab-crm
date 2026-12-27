@@ -58,7 +58,8 @@ function petaKunciQL() { var o = {}; (Data.c[Data.kunci('dok.kunciList', {})] ||
 
 /* Autocomplete form QL: perusahaan (Customers + Leads) & konsultan. Daftar dari 'ql.saran' (cache klien), disaring lokal. */
 function saranQL() { return Q('ql.saran', {}, { ttl: 120000 }); }
-function pasangSaranQL(el, awal) {
+/* terpilih(h): dipanggil saat perusahaan yang sudah terdaftar dipilih atau selesai diketik (h.c nama kontak, h.a alamat). */
+function pasangSaranQL(el, awal, terpilih) {
   var inp = $('[name=company]', el), stEl = $('[data-status-pt]', el), dipilih = null;
   function status(h) {
     if (!stEl) return;
@@ -75,11 +76,12 @@ function pasangSaranQL(el, awal) {
     return null;
   }
   UI.saran(inp, {
-    daftar: function () { return saranQL().then(function (d) { return d.pt.map(function (x) { return { n: x.n, s: x.s, m: x.m, o: x.o, id: x.id,
+    daftar: function () { return saranQL().then(function (d) { return d.pt.map(function (x) { return { n: x.n, s: x.s, m: x.m, o: x.o, id: x.id, c: x.c, a: x.a,
       sub: (x.s === 'C' ? 'Customer' : 'Lead') + (x.o ? ' · ' + esc(x.o) : '') + (x.m ? '' : ' · milik sales lain') }; }); }); },
-    pilih: function (h) { dipilih = h; status(h); },
+    pilih: function (h) { dipilih = h; status(h); if (terpilih) terpilih(h); },
     ubah: function (t) { dipilih = cari(t); status(dipilih); }
   });
+  if (terpilih) inp.addEventListener('change', function () { var h = cari(inp.value); if (h) terpilih(h); });
   UI.saran($('[name=konsultan]', el), { daftar: function () { return saranQL().then(function (d) { return d.kons.map(function (n) { return { n: n, sub: 'Konsultan' }; }); }); } });
   if (inp.value) saranQL().then(function () { status(cari(inp.value)); });
   saranQL();                                                     // muat di latar sejak modal dibuka
@@ -147,12 +149,16 @@ var QLAksi = {
     }
     UI.modal({ judul: 'Kirim Penawaran', sub: q.nomor, isi: '<p class="redup" style="margin-top:0">' + esc(q.company) + '</p>' +
       (q.total ? '<div class="kartu isi" style="margin-bottom:12px"><div class="baris antara"><span>Nilai DPP</span><b>' + rp(q.dpp) + '</b></div><div class="baris antara"><span>Total</span><b>' + rp(q.total) + '</b></div></div>' : '') +
-      '<p style="margin:0 0 10px">PDF penawaran bertanda tangan dibuat otomatis dari isi RAB dan diarsipkan ke Google Drive. Status menjadi <b>Terkirim</b>.</p>' +
+      '<p style="margin:0 0 10px">PDF bertanda tangan dibuat dan disimpan ke Google Drive, lalu status menjadi <b>Terkirim</b>. Setelah itu buka PDF-nya dan kirimkan sendiri ke klien lewat email atau WhatsApp.</p>' +
       '<details><summary class="kecil redup" style="cursor:pointer">Pakai PDF sendiri (opsional)</summary><div style="margin-top:8px"><input class="in" type="file" name="file" accept="application/pdf,.pdf"></div></details>',
       tombol: [{ label: 'Batal' }, { label: ikon('unggah') + ' Buat PDF & tandai Terkirim', kelas: 'utama', aksi: function (m, b) {
         UI.proses(b, function () { return UI.berkas($('[name=file]', m.el)); }).then(function (f) {
           var d = { id: q.id }; if (f) d.file = f;
-          return simpanLalu('ql.kirim', d, b, { modal: m });
+          return simpanLalu('ql.kirim', d, b, { modal: m }).then(function (r) {
+            if (!r || !r.url) return;
+            UI.modal({ judul: 'PDF siap dikirim ke klien', sub: q.nomor, isi: '<p style="margin:0">Buka PDF-nya, periksa, lalu kirimkan ke klien lewat email atau WhatsApp. Aplikasi ini tidak mengirimkannya otomatis.</p>',
+              tombol: [{ label: 'Tutup' }, { label: ikon('file') + ' Buka PDF', kelas: 'utama', aksi: function (m2) { window.open(r.url, '_blank', 'noopener'); m2.tutup(); } }] });
+          });
         }).catch(function (e) { if (e && !e.ditampilkan) UI.galat(e); });
       } }] });
   },

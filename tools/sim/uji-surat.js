@@ -50,6 +50,12 @@ const posisi = s.isi.match(/startxref\n(\d+)/)[1], tabel = s.isi.slice(+posisi).
 cek('alamat setiap objek PDF tepat', tabel.every((x, i) => s.isi.substr(+x.slice(0, 10), String(i + 1).length + 6) === (i + 1) + ' 0 obj'));
 r = kirim('super', 'admin.dokGambarSimpan', { jenis: 'TTD', hapus: true }); S.resetCache(); cek('tanda tangan bisa dihapus', r.ok && surat().ttd === false, r.error);
 
+console.log('Nama kontak dan alamat otomatis');
+jalan(() => { ctx.DB.insert('Leads', [{ ID: 'L1', Company_Name: 'PT Kontak Satu', Contact_Person: 'Rina', Jabatan_1: 'HSE', Alamat_Site: 'Jl. Satu', Sales_Name: 'Sari' }]); ctx.DB.insert('Customers', [{ ID: 'C1', Company_Name: 'PT Kontak Satu', Contact_Person_1: '-', Alamat_Penagihan: 'Jl. Dua', Sales_In_Charge: 'Sari' }]); ctx.flush_(); }); S.resetCache();
+const saran = n => kirim(n, 'ql.saran', {}).data.pt.filter(x => x.n === 'PT Kontak Satu');
+r = saran('sari'); cek('pemilik mendapat kontak dan alamat', r.length === 1 && r[0].c === 'Rina (HSE)' && r[0].a === 'Jl. Dua', r);
+r = saran('budi'); cek('sales lain tidak melihat kontak dan alamat', r.length === 1 && !('c' in r[0]) && !('a' in r[0]), r);
+
 console.log('Isi ketentuan');
 const brs = (t, v, st) => jalan(() => ctx.barisKetentuan_(t, { Termin: 'DP 30% di awal; Pelunasan 70% setelah LHU', variabel: v || {}, Sales_Nama: 'Sari' }, st || { REKENING_PILIHAN: ['Bank Satu\nNo 111', 'Bank Dua\nNo 222'] })).map(b => (b.b ? '*' : '') + b.t).join('|');
 cek('termin bertahap dipecah per baris', brs(ket[1]) === 'Termin pembayaran:|DP 30% di awal|Pelunasan 70% setelah LHU', brs(ket[1]));
