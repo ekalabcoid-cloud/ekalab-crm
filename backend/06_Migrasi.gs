@@ -239,3 +239,33 @@ function rapikanFolderTahun() {
   Logger.log(hit.berkas + ' berkas dipindah dari ' + nFolder + ' folder revisi ke folder tahunnya.' + (sinkron && nFolder ? ' Folder kosongnya dibiarkan selama sinkron CRM lama menyala.' : '') + (tuntas ? ' Selesai.' : ' Waktu hampir habis, jalankan sekali lagi.'));
   return tuntas;
 }
+
+/**
+ * Siapkan folder tahun buku berjalan ("2027") untuk PT yang aktif, di Arsip Quotation (QL) dan Arsip Operasional & LHU.
+ *   1. cekFolderTahun()     : hanya menghitung dan menulis PT yang belum punya, tidak mengubah apa pun.
+ *   2. siapkanFolderTahun() : membuat yang belum ada. Folder dan berkas yang sudah ada tidak disentuh. Aman diulang.
+ * PT aktif = punya QL (bukan Lost/Digantikan) atau pekerjaan bernomor tahun lalu atau tahun ini. PT lain dibuatkan otomatis saat unggah pertama.
+ */
+function cekFolderTahun() { return folderTahun_(false); }
+function siapkanFolderTahun() { return folderTahun_(true); }
+function folderTahun_(buat) {
+  var t0 = Date.now(), P = PropertiesService.getScriptProperties(), kunci = 'FOLDER_TAHUN_' + (buat ? 'SIAP' : 'CEK'), th = bulanBuku_(new Date()).slice(0, 4), lalu = json_aman_(P.getProperty(kunci), null);
+  if (!lalu || lalu.th !== th) lalu = { th: th, i: 0, ada: 0, kurang: 0 };
+  var ql = {}, ops = {}, aktif = function (nomor) { return tahunQL_(nomor) >= +th - 1; };
+  DB.all('Quotations').forEach(function (q) { var n = teks_(q.Nama_Perusahaan); if (n && aktif(q.Nomor_QL) && ['Lost', 'Digantikan'].indexOf(teks_(q.Status_QL)) < 0) ql[n] = 1; });
+  DB.all('Job_Tracking').forEach(function (j) { var n = teks_(j.Nama_Perusahaan); if (n && aktif(j.Nomor_QL)) ops[n] = 1; });
+  var rQl = DriveApp.getFolderById(prop_('FOLDER_QL_ID')), rOps = folderJobInduk_(), daftar = [];
+  Object.keys(ql).sort().forEach(function (n) { daftar.push([rQl, n, 'QL']); }); Object.keys(ops).sort().forEach(function (n) { daftar.push([rOps, n, 'Operasional']); });
+  var i = lalu.i, baru = [];
+  for (; i < daftar.length && Date.now() - t0 < MIGRASI_BATAS_MS; i++) {
+    var d = daftar[i], pt = subFolderAda_(d[0], d[1]) || subFolderAda_(d[0], bersihNamaFolder_(d[1]));
+    if (pt && subFolderAda_(pt, th)) { lalu.ada++; continue; }
+    lalu.kurang++; baru.push(d[2] + ': ' + d[1]);
+    if (buat) subFolder_(pt || subFolder_(d[0], d[1]), th);
+  }
+  var tuntas = i >= daftar.length;
+  if (tuntas) P.deleteProperty(kunci); else { lalu.i = i; P.setProperty(kunci, JSON.stringify(lalu)); }
+  if (baru.length) Logger.log((buat ? 'Dibuat' : 'Belum ada') + ' folder ' + th + ':\n' + baru.slice(0, 150).join('\n') + (baru.length > 150 ? '\n... dan ' + (baru.length - 150) + ' lagi' : ''));
+  Logger.log('Folder ' + th + ': ' + lalu.ada + ' sudah ada, ' + lalu.kurang + (buat ? ' dibuat.' : ' belum ada.') + (tuntas ? ' Selesai.' : ' Baru ' + i + ' dari ' + daftar.length + ' yang diperiksa. Waktu hampir habis, jalankan sekali lagi untuk melanjutkan.'));
+  return tuntas;
+}

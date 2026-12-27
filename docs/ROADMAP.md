@@ -50,6 +50,9 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
   - layanan yang hampir jatuh tempo
 
 ## Keputusan yang sudah diambil
+- [27 Des, backend saja] Folder tahun: `cekFolderTahun()` dan `siapkanFolderTahun()` (06_Migrasi.gs) menyiapkan folder tahun buku berjalan untuk PT aktif di kedua arsip.
+  - Folder QL mengikuti tahun di nomor QL, folder pekerjaan mengikuti tahun Won. QL 24-31 Desember 2026 bernomor `.XII.2026`, jadi berkasnya tetap di folder 2026 walau masuk buku 2027.
+  - CRM lama memakai tahun saat unggah, sehingga mulai Januari berkas pekerjaan 2026 bisa pecah ke folder 2027. Perbaikannya satu baris di `getOrCreateJobTrackingFolder` (langkah 9 panduan).
 - [27 Des, f4x] Executive Summary, Evaluasi Sales & AI, dan Laporan Margin RAB hanya untuk Kepala Cabang dan Manajer ke atas; SPV tidak lagi. Finance tetap melihat Executive dan Margin, Admin Support tetap melihat Executive.
 - [27 Des, f4w] Di Tracking, peran SALES murni hanya melihat pekerjaannya sendiri (`salesSaja_`). SPV, Kepala Cabang, Manajer, dan tim operasional tetap melihat semua. Logo EAE di login dan sidebar (`frontend/img`).
 - [27 Des, f4v] Tiap termin punya tanggal bayar (`tb`) dan bukti pembayaran (`ub`, riwayat `rb`), diunggah Finance saat status Lunas. Daftar Tracking menampilkan status tagihan tiap termin untuk peran yang boleh melihat harga.
