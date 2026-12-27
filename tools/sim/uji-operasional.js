@@ -9,7 +9,7 @@ S.jalankanFungsi(ctx, 'setupAplikasi');
 ctx.__seed = function () {
   ctx.DB.insert('Users', [['Super', 'SUPERADMIN'], ['Sari', 'SALES'], ['Tek', 'MANAGER_TEKNIS']].map(a => ({ Timestamp: ctx.sekarang_(), Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Pusat' })));
   ctx.flush_();
-  ['M_Tarif_Daerah', 'M_Aturan_Ops'].forEach(t => ctx.ss_().deleteSheet(ctx.ss_().getSheetByName(t)));   // database yang sudah berjalan belum punya tab ini
+  ['M_Tarif_Daerah', 'M_Aturan_Ops', 'M_Tarif_Kargo'].forEach(t => ctx.ss_().deleteSheet(ctx.ss_().getSheetByName(t)));   // database yang sudah berjalan belum punya tab ini
 };
 let s0 = S.jalankanFungsi(ctx, '__seed'); if (s0 && s0.galat) console.log(s0); S.resetCache();
 const tok = {}, masuk = n => tok[n] || (tok[n] = S.post(ctx, 'auth.login', { email: n + '@uji.id', password: 'rahasia123' }).data.token);
@@ -24,10 +24,12 @@ r = kirim('tek', 'master.tabel', { tabel: 'M_Tarif_Daerah' }); cek('tab Tarif Op
 const A = { Kode: 'Aa', Provinsi: 'Contoh Satu', Makan_Teknisi: 10000, Makan_SPV: 11000, Makan_Manajer: 12000, Makan_Eksternal: 10000, Inap_Teknisi: 100000, Inap_SPV: 110000, Inap_Manajer: 120000, Inap_Eksternal: 100000, Sewa_Mobil: 200000,
   Perdiem_Internal_24: 50000, Perdiem_Internal_Sesaat: 30000, Perdiem_Eksternal_24: 70000, Perdiem_Eksternal_Sesaat: 40000, Tiket_PP: 1000000, Kargo_Per_Kg: 5000 };
 r = kirim('tek', 'master.simpan', { tabel: 'M_Tarif_Daerah', rows: [A, { Kode: 'Bb', Provinsi: 'Contoh Dua', Makan_Teknisi: 10000 }] }); cek('tarif tersimpan, tab dibuat otomatis', r.ok && r.data.baru === 2, r);
-r = kirim('tek', 'master.simpan', { tabel: 'M_Aturan_Ops', rows: [['MAKAN_MAKS', 3], ['PERDIEM_RCA', 90000], ['TAMBAH_ISO', 5000], ['MOTOR_KM', 100], ['MOTOR_MIN', 3000], ['MOTOR_MAKS', 12000], ['CADANGAN', 10]].map(a => ({ Kode: a[0], Nama: a[0], Nilai: a[1] })) }); cek('aturan tersimpan', r.ok, r);
+r = kirim('tek', 'master.simpan', { tabel: 'M_Aturan_Ops', rows: [['MAKAN_MAKS', 3], ['PERDIEM_RCA', 90000], ['TAMBAH_ISO', 5000], ['MOTOR_KM', 100], ['MOTOR_MIN', 3000], ['MOTOR_MAKS', 12000], ['CADANGAN', 10], ['ASURANSI', 0.5]].map(a => ({ Kode: a[0], Nama: a[0], Nilai: a[1] })) }); cek('aturan tersimpan', r.ok, r);
+r = kirim('tek', 'master.simpan', { tabel: 'M_Tarif_Kargo', rows: [{ Kode: 'Aa-01', Kode_Provinsi: 'Aa', Provinsi: 'Contoh Satu', Tujuan: 'Kota Uji', Kabupaten: 'Kab. Uji', Darat_Per_Kg: 6000, Darat_Min_Kg: 50, Darat_Hari: '1-2', Udara_Per_Kg: 20000, Udara_Min_Kg: 10, Udara_Hari: '1-2' }, { Kode: 'Bb-01', Kode_Provinsi: 'Bb', Tujuan: 'Kota Lain', Darat_Per_Kg: 9000 }] }); cek('tarif kargo per kota tersimpan', r.ok && r.data.baru === 2, r);
 S.resetCache();
 cek('sales tidak bisa membuka tab tarif', !kirim('sari', 'master.tabel', { tabel: 'M_Tarif_Daerah' }).ok);
 r = kirim('sari', 'rab.master', {}).data; cek('sales hanya menerima nama provinsi', JSON.stringify(r.tarif[0]) === JSON.stringify({ Kode: 'Aa', Provinsi: 'Contoh Satu', adaTiket: true, adaKargo: true }) && r.aturanOps === undefined, r.tarif[0]);
+cek('sales melihat kota, berat minimal, dan lama kirim, tanpa ongkosnya', r.kargo[0].Tujuan === 'Kota Uji' && r.kargo[0].Darat_Min === 50 && r.kargo[0].Darat_Hari === '1-2' && r.kargo[0].adaUdara && r.kargo[0].Darat === undefined && r.kargo[0].Udara === undefined, r.kargo[0]);
 
 const tim = { jenis: 'lap', kode: 'Aa', kegiatan: 'biasa', durasi: '24', tek: 2, hari: 3, standby: 1, makan: 5, malam: 3, kend: 'mobil', nKend: 1, hariKend: 4, sekamar: 1, bbm: 50000 };
 const O = d => d.totals.Operasional;
@@ -45,6 +47,15 @@ cek('tiket: harga yang diisi + cadangan, per orang', O(hitung({ jenis: 'tiket', 
 cek('tiket: kosong memakai tabel', O(hitung({ jenis: 'tiket', kode: 'Aa' }, { Qty: 2 })) === 2200000);
 cek('mob-demob per kg dua arah', O(hitung({ jenis: 'mob', kode: 'Aa', cara: 'kg', kg: 100 })) === 1100000);
 cek('mob-demob borongan', O(hitung({ jenis: 'mob', kode: 'Aa', cara: 'borong', nilai: 3000000 })) === 3300000);
+const mob = x => O(hitung(Object.assign({ jenis: 'mob', kode: 'Aa', cara: 'kg', kota: 'Aa-01', kg: 100 }, x)));
+cek('kota: ongkos darat', mob({}) === 100 * 2 * 6600, mob({}));
+cek('kota: berat minimal ditagih', mob({ kg: 20 }) === 50 * 2 * 6600, mob({ kg: 20 }));
+cek('kota: ongkos udara', mob({ lewat: 'udara' }) === 100 * 2 * 22000);
+cek('ongkos yang diisi didahulukan', mob({ harga: 1000 }) === 100 * 2 * 1100);
+cek('pickup, packing, dan asuransi dua arah ditambahkan', mob({ pickup: 300000, packing: 50000, nilaiAlat: 10000000 }) === 1320000 + 300000 + 50000 + 100000, mob({ pickup: 300000, packing: 50000, nilaiAlat: 10000000 }));
+cek('pickup juga berlaku untuk borongan', O(hitung({ jenis: 'mob', kode: 'Aa', cara: 'borong', nilai: 1000000, pickup: 200000 })) === 1300000);
+cek('kota milik provinsi lain tidak dipakai', mob({ kota: 'Bb-01' }) === 1100000);
+r = hitung({ jenis: 'mob', kode: 'Aa', cara: 'kg', kg: 10, lewat: 'udara' }); cek('udara tanpa kota: diberi peringatan', r.warnings.some(w => w.includes('ongkos kirim')), r.warnings);
 r = hitung({ jenis: 'tiket', kode: 'Bb' }); cek('tarif belum ada: ada peringatan, bukan diam-diam margin tinggi', r.warnings.some(w => w.includes('harga tiket')), r.warnings);
 r = kirim('super', 'pen.hitung', { quote: quote([{ Tipe: 'Operasional', Deskripsi: 'Tiket manual', Qty: 1, Frek: 1, Harga_Satuan: 1e6 }]) }).data; cek('operasional biasa tanpa HPP juga diberi peringatan', r.warnings.some(w => w.includes('Tiket manual')), r.warnings);
 

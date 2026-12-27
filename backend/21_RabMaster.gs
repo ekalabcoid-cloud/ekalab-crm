@@ -107,6 +107,10 @@ function masterRab_() {
     ketentuan: DB.all('M_Ketentuan').filter(function (r) { return teks_(r.Teks); }).map(function (r) { return { ID: teks_(r.ID), Kategori_CRM: teks_(r.Kategori_CRM) || 'ALL', Urutan: nomor_(r.Urutan), Teks: r.Teks, Default: teks_(r.Default) !== 'N' }; })
       .sort(function (a, b) { return a.Urutan - b.Urutan; }),
     tarif: DB.allBila('M_Tarif_Daerah').filter(aktif_).map(function (r) { var o = { Kode: teks_(r.Kode), Provinsi: teks_(r.Provinsi) }; SKEMA.M_Tarif_Daerah.kolom.slice(2, -1).forEach(function (k) { o[k] = nomor_(r[k]); }); return o; }),
+    kargo: DB.allBila('M_Tarif_Kargo').filter(aktif_).map(function (r) {
+      return { Kode: teks_(r.Kode), Prov: teks_(r.Kode_Provinsi), Tujuan: teks_(r.Tujuan), Kab: teks_(r.Kabupaten), Darat: nomor_(r.Darat_Per_Kg), Darat_Min: nomor_(r.Darat_Min_Kg), Darat_Hari: teks_(r.Darat_Hari),
+        Udara: nomor_(r.Udara_Per_Kg), Udara_Min: nomor_(r.Udara_Min_Kg), Udara_Hari: teks_(r.Udara_Hari) };
+    }),
     aturanOps: DB.allBila('M_Aturan_Ops').reduce(function (o, r) { o[teks_(r.Kode)] = nomor_(r.Nilai); return o; }, {}),
     lab: DB.all('M_Lab_Subkon').map(function (r) { return { ID: teks_(r.ID), Nama_Lab: r.Nama_Lab }; })
   };
@@ -120,6 +124,7 @@ function sensorMaster_(u, m) {
   m.komponen = m.komponen.filter(function (k) { return k.Kelompok !== 'Lain-lain'; });
   m.komponen.forEach(function (k) { delete k.Tarif_HPP; });
   m.tarif = m.tarif.map(function (d) { return { Kode: d.Kode, Provinsi: d.Provinsi, adaTiket: d.Tiket_PP > 0, adaKargo: d.Kargo_Per_Kg > 0 }; });   // sales memilih provinsi tanpa melihat tarifnya
+  m.kargo.forEach(function (k) { k.adaDarat = k.Darat > 0; k.adaUdara = k.Udara > 0; delete k.Darat; delete k.Udara; });
   delete m.aturanOps;
   return m;
 }

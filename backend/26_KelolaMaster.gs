@@ -13,6 +13,7 @@ var KELOLA_MASTER = {
   M_Paket_Jasa: { judul: 'Paket Jasa', key: 'ID_Paket', awalan: 'PJ', nama: 'Nama_Paket', harga: ['Harga_Standar'] },
   M_Komponen_Biaya: { judul: 'Komponen Biaya', key: 'Kode', manual: true, nama: 'Nama', harga: ['Harga_Jual_Standar'] },
   M_Tarif_Daerah: { judul: 'Tarif Operasional', key: 'Kode', manual: true, nama: 'Provinsi' },
+  M_Tarif_Kargo: { judul: 'Tarif Kargo', key: 'Kode', manual: true, nama: 'Tujuan' },
   M_Aturan_Ops: { judul: 'Aturan Operasional', key: 'Kode', manual: true, nama: 'Nama' },
   M_Ketentuan: { judul: 'Ketentuan', key: 'ID', awalan: 'KET', nama: 'Teks', komersial: true },
   M_Lab_Subkon: { judul: 'Lab Subkon', key: 'ID', awalan: 'LAB', nama: 'Nama_Lab', ro: ['Kontak_Json', 'Rekening_Json'] },
@@ -20,7 +21,7 @@ var KELOLA_MASTER = {
 };
 JAGA_BILA_ISI.M_Lab_Subkon = ['Nama_Lab', 'Kontak', 'Catatan'];   // isian v4 tidak ditimpa migrasi ulang DB RAB
 var KOLOM_ANGKA_MASTER = ['HPP', 'Harga_Standar', 'Tarif_HPP', 'Harga_Jual_Standar', 'Siklus_Bulan', 'Lama_Uji_Hari', 'Urutan', 'Nilai']
-  .concat(SKEMA.M_Tarif_Daerah.kolom.slice(2, -1));
+  .concat(SKEMA.M_Tarif_Daerah.kolom.slice(2, -1), ['Darat_Per_Kg', 'Darat_Min_Kg', 'Udara_Per_Kg', 'Udara_Min_Kg']);
 
 function hakMaster_(u) { var h = hakBiaya_(u); h.teknis = h.hpp; return h; }
 function konfMaster_(tabel) { var k = KELOLA_MASTER[tabel]; if (!k) throw tolak_('Tabel master tidak dikenal.'); return k; }

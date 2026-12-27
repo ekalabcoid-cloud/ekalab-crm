@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f5b';
+var APP_VERSION = '4.0.0-f5c';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -265,6 +265,7 @@ var DB = {
     var kol = SKEMA[t].kolom, sh = ss_().insertSheet(t);
     sh.getRange(1, 1, 1, kol.length).setValues([kol]);
     sh.getRange(1, 1, 1, kol.length).setFontWeight('bold').setBackground('#e8eefc');
+    (SKEMA[t].teks || []).forEach(function (k) { sh.getRange(1, kol.indexOf(k) + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });   // "1-2" hari tidak berubah menjadi tanggal
     sh.setFrozenRows(1);
   },
   /** Kolom baru ditambahkan di sisi kanan (additive) bila belum ada. */
