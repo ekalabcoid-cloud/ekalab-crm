@@ -203,7 +203,7 @@ function pdfSurat_(q, c, st, gbr) {
   kepala.forEach(function (b) { K.tulis(K.kiri, K.y + 9.9, b[0], 'F1', 11); K.tulis(K.kiri + lk, K.y + 9.9, ':', 'F1', 11); K.paragraf(b[1], { x: K.kiri + lk + 8 }); });
   K.y += 13;
   K.paragraf('Kepada Yth,'); K.paragraf(q.Kepada_Yth || 'Bapak/ Ibu Pimpinan'); K.paragraf(q.Nama_Pelanggan || '');
-  if (q.Nama_Konsultan) K.paragraf('u.p. ' + q.Nama_Konsultan);
+  if (konsultanTercetak_(q)) K.paragraf('u.p. ' + q.Nama_Konsultan);
   if (q.Alamat) K.paragraf(q.Alamat, { l: 300 });
   K.y += 13;
   K.paragraf('Dengan hormat,'); K.paragraf(q.Paragraf_Pembuka || pembukaSurat_(q), { rata: true, jarak: 8 });

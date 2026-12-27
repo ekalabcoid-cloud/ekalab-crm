@@ -76,14 +76,16 @@ function pasangSaranQL(el, awal, terpilih) {
     return null;
   }
   UI.saran(inp, {
-    daftar: function () { return saranQL().then(function (d) { return d.pt.map(function (x) { return { n: x.n, s: x.s, m: x.m, o: x.o, id: x.id, c: x.c, a: x.a,
+    daftar: function () { return saranQL().then(function (d) { return d.pt.map(function (x) { return { n: x.n, s: x.s, m: x.m, o: x.o, id: x.id, c: x.c, cs: x.cs, a: x.a, k: x.k,
       sub: (x.s === 'C' ? 'Customer' : 'Lead') + (x.o ? ' · ' + esc(x.o) : '') + (x.m ? '' : ' · milik sales lain') }; }); }); },
     pilih: function (h) { dipilih = h; status(h); if (terpilih) terpilih(h); },
     ubah: function (t) { dipilih = cari(t); status(dipilih); }
   });
-  if (terpilih) inp.addEventListener('change', function () { var h = cari(inp.value); if (h) terpilih(h); });
-  UI.saran($('[name=konsultan]', el), { daftar: function () { return saranQL().then(function (d) { return d.kons.map(function (n) { return { n: n, sub: 'Konsultan' }; }); }); } });
-  if (inp.value) saranQL().then(function () { status(cari(inp.value)); });
+  if (terpilih) inp.addEventListener('change', function () { terpilih(cari(inp.value) || { n: inp.value.trim() }); });
+  var inpK = $('[name=konsultan]', el);
+  UI.saran(inpK, { semua: true, daftar: function () { return saranQL().then(function (d) { return d.kons.map(function (n) { return { n: n, sub: 'Konsultan' }; }); }); },
+    pilih: function () { inpK.dispatchEvent(new Event('change', { bubbles: true })); } });
+  if (inp.value) saranQL().then(function () { var h = cari(inp.value); status(h); if (h && terpilih) terpilih(h, true); });
   saranQL();                                                     // muat di latar sejak modal dibuka
 }
 

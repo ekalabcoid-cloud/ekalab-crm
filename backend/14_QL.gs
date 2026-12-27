@@ -395,24 +395,34 @@ aksi('ql.saran', { cache: true, roles: PERAN_QL, fn: function (ctx) {
   var u = ctx.user, nm = String(u.nama).toUpperCase(), global = punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'ADMIN_SUPPORT']);
   var pt = {}, kons = {};
   function tambahKons(k) { k = normalNamaPT_(String(k || '').replace(/[\[\]]/g, '').replace(/^via\s+/i, '')); if (k && k !== '-') kons[k.toLowerCase()] = kons[k.toLowerCase()] || k; }
-  function tambah(raw, id, sumber, pemilik, konsultan, r, cp) {
+  function tambah(raw, id, sumber, pemilik, konsultan, r, kontak) {
     var s = String(raw || '').trim(); if (!s) return;
     if (s.indexOf('[via ') > -1) { tambahKons(s.split('[via ')[1]); s = s.split('[via ')[0].trim(); }
     var n = normalNamaPT_(s), k = n.toLowerCase(); if (!n) return;
     var ow = teks_(pemilik);
     var milik = global || !ow || ow.toUpperCase() === nm;
     // nama kontak dan alamat hanya untuk pemilik data atau manajemen; Lead melengkapi Customer yang kosong
-    var c = milik ? teks_(cp) : '', a = milik ? teks_(r.Alamat_Penagihan) || teks_(r.Alamat_Site) : '';
-    if (c && c !== '-' && teks_(r.Jabatan_1) && teks_(r.Jabatan_1) !== '-') c += ' (' + teks_(r.Jabatan_1) + ')';
-    if (c === '-') c = ''; if (a === '-') a = '';
-    if (pt[k]) { if (pt[k].m) { if (c && !pt[k].c) pt[k].c = c; if (a && !pt[k].a) pt[k].a = a; } return; }
+    var isi = function (x) { x = teks_(x); return x === '-' ? '' : x; }, lengkapi = function (o) {
+      if (!milik || !o.m) return;
+      kontak.concat(kontakJson_(r.Kontak_Tambahan_Json).map(function (x) { return [x.nama, x.jabatan]; })).forEach(function (x) {
+        var nama = isi(x[0]), label = nama + (isi(x[1]) ? ' (' + isi(x[1]) + ')' : ''); if (!nama) return;
+        o.cs = o.cs || []; if (!o.cs.some(function (y) { return y.split(' (')[0].toLowerCase() === nama.toLowerCase(); })) o.cs.push(label);
+      });
+      if (o.cs) o.c = o.cs[0];
+      var a = isi(r.Alamat_Penagihan) || isi(r.Alamat_Site); if (a && !o.a) o.a = a;
+      if (isi(konsultan) && !o.k) o.k = normalNamaPT_(konsultan);
+    };
+    if (pt[k]) return lengkapi(pt[k]);
     pt[k] = { n: n, id: milik ? id || '' : '', s: sumber, m: milik ? 1 : 0, o: milik ? ow : '' };   // nama pemilik lain hanya untuk peran manajemen
-    if (c) pt[k].c = c; if (a) pt[k].a = a;
+    lengkapi(pt[k]);
     if (konsultan) tambahKons(konsultan);
   }
-  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan, r, r.Contact_Person_1); });
-  DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name, '', r, r.Contact_Person); });
-  DB.all('Quotations').forEach(function (r) { if (r.Nama_Konsultan) tambahKons(r.Nama_Konsultan); });
+  DB.all('Customers').forEach(function (r) { tambah(r.Company_Name, r.ID, 'C', r.Sales_In_Charge, r.Nama_Konsultan, r, [[r.Contact_Person_1, r.Jabatan_1], [r.Contact_Person_2, r.Jabatan_2]]); });
+  DB.all('Leads').forEach(function (r) { tambah(r.Company_Name, r.ID, 'L', r.Sales_Name, '', r, [[r.Contact_Person, r.Jabatan_1], [r.Contact_Person_2, r.Jabatan_2]]); });
+  DB.all('Quotations').forEach(function (r) {
+    if (!r.Nama_Konsultan) return; tambahKons(r.Nama_Konsultan);
+    var p = pt[(uraiPerusahaan_(r.Nama_Perusahaan, r.Nama_Konsultan).company || '').toLowerCase()]; if (p && p.m) p.k = normalNamaPT_(r.Nama_Konsultan);   // k: konsultan terakhir untuk klien ini
+  });
   var daftar = Object.keys(pt).map(function (k) { return pt[k]; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; });
   return { pt: daftar, kons: Object.keys(kons).map(function (k) { return kons[k]; }).sort() };
 } });

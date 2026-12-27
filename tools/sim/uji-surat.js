@@ -54,7 +54,19 @@ console.log('Nama kontak dan alamat otomatis');
 jalan(() => { ctx.DB.insert('Leads', [{ ID: 'L1', Company_Name: 'PT Kontak Satu', Contact_Person: 'Rina', Jabatan_1: 'HSE', Alamat_Site: 'Jl. Satu', Sales_Name: 'Sari' }]); ctx.DB.insert('Customers', [{ ID: 'C1', Company_Name: 'PT Kontak Satu', Contact_Person_1: '-', Alamat_Penagihan: 'Jl. Dua', Sales_In_Charge: 'Sari' }]); ctx.flush_(); }); S.resetCache();
 const saran = n => kirim(n, 'ql.saran', {}).data.pt.filter(x => x.n === 'PT Kontak Satu');
 r = saran('sari'); cek('pemilik mendapat kontak dan alamat', r.length === 1 && r[0].c === 'Rina (HSE)' && r[0].a === 'Jl. Dua', r);
-r = saran('budi'); cek('sales lain tidak melihat kontak dan alamat', r.length === 1 && !('c' in r[0]) && !('a' in r[0]), r);
+jalan(() => { ctx.DB.update('Leads', 'L1', { Contact_Person_2: 'Tono', Kontak_Tambahan_Json: JSON.stringify([{ nama: 'Wati', jabatan: 'Purchasing' }, { nama: 'rina' }]) }); ctx.DB.insert('Quotations', [{ QL_ID: 'QK', Nomor_QL: 'QL.01.PST.0100.XII.2026', Nama_Perusahaan: 'PT Kontak Satu', Nama_Konsultan: 'PT Titip Jaya', Status_QL: 'Terkirim', Sales_Name: 'Sari' }]); ctx.flush_(); }); S.resetCache();
+r = saran('sari')[0]; cek('semua kontak terdaftar tanpa ganda, konsultan terakhir diketahui', JSON.stringify(r.cs) === '["Rina (HSE)","Tono","Wati (Purchasing)"]' && r.k === 'PT Titip Jaya', r);
+r = saran('budi'); cek('sales lain tidak melihat kontak dan alamat', r.length === 1 && !('c' in r[0]) && !('a' in r[0]) && !('cs' in r[0]) && !('k' in r[0]), r);
+
+console.log('Konsultan perantara');
+const qK = (peran, fee, tipe) => Object.assign(quote(), { Nama_Pelanggan: 'PT Klien Titipan', Nama_Konsultan: 'PT Titip Jaya', variabel: { peran_konsultan: peran, fee_konsultan: fee, fee_konsultan_tipe: tipe } });
+const simpanK = (...a) => { const x = kirim('sari', 'pen.simpan', { quote: qK(...a) }); if (!x.ok) return x; const g = kirim('super', 'pen.get', { id: x.data.id }).data; return { ok: true, t: g.calc.totals, rab: g.calc.rab, pdf: Buffer.from(kirim('sari', 'pen.surat', { id: x.data.id }).data.data, 'base64').toString('latin1') }; };
+const k0 = simpanK('PERANTARA', 0), k1 = simpanK('PERANTARA', 10, 'Persen'), k2 = simpanK('PERANTARA', 250000, 'Nominal'), k3 = simpanK('PEMBELI', 10, 'Persen');
+cek('perantara tidak tercetak, pembeli tercetak', k1.pdf.indexOf('Titip Jaya') < 0 && k3.pdf.indexOf('u.p. PT Titip Jaya') > -1);
+cek('fee persen dari penerimaan bersih mengurangi laba', k0.t.Laba - k1.t.Laba === Math.round(k1.t.Penerimaan_Bersih * 0.1) && Math.abs(k0.t.Margin - k1.t.Margin - 10) < 0.02, [k0.t, k1.t]);
+cek('fee nominal mengurangi laba, tercatat di RAB', k0.t.Laba - k2.t.Laba === 250000 && k2.rab.lain.some(x => /Fee konsultan PT Titip Jaya/.test(x.Uraian)), k2.rab.lain);
+cek('fee tidak dihitung bila konsultan pembeli', k3.t.Laba === k0.t.Laba);
+r = simpanK('PERANTARA', 90, 'Persen'); cek('fee di atas 50% ditolak', !r.ok && r.error.code === 'VALIDATION');
 
 console.log('Isi ketentuan');
 const brs = (t, v, st) => jalan(() => ctx.barisKetentuan_(t, { Termin: 'DP 30% di awal; Pelunasan 70% setelah LHU', variabel: v || {}, Sales_Nama: 'Sari' }, st || { REKENING_PILIHAN: ['Bank Satu\nNo 111', 'Bank Dua\nNo 222'] })).map(b => (b.b ? '*' : '') + b.t).join('|');

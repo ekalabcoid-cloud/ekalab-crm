@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f5e';
+var VERSI_APP = '4.0.0-f5f';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -425,16 +425,16 @@ var UI = {
     function muat() { if (!data) { data = []; o.daftar().then(function (d) { data = d || []; if (document.activeElement === inp) saring(); }, function () { data = null; }); } }
     function saring() {
       var q = norm(inp.value), kata = q.split(' ').filter(function (k) { return k && ['pt', 'cv', 'ud', 'tbk'].indexOf(k) < 0; });
-      if (!kata.length) { tutup(); return; }
+      if (!kata.length && !o.semua) { tutup(); return; }
       var awal = [], isi = [];
       for (var i = 0; i < data.length && awal.length + isi.length < 400; i++) {
         var n = norm(data[i].n), cocok = true;
         for (var j = 0; j < kata.length; j++) if (n.indexOf(kata[j]) < 0) { cocok = false; break; }
         if (!cocok) continue;
         if (n === q) continue;                                  // persis sama: tidak perlu disarankan lagi
-        (n.replace(/^(pt|cv|ud) /, '').indexOf(kata[0]) === 0 ? awal : isi).push(data[i]);
+        (kata.length && n.replace(/^(pt|cv|ud) /, '').indexOf(kata[0]) === 0 ? awal : isi).push(data[i]);
       }
-      hasil = awal.concat(isi).slice(0, 8); aktif = -1; gambar();
+      hasil = awal.concat(isi).slice(0, o.semua ? 200 : 8); aktif = -1; gambar();
     }
     function tebal(t) {
       var e = esc(t); norm(inp.value).split(' ').filter(function (k) { return k.length > 1; }).forEach(function (k) {
@@ -448,7 +448,7 @@ var UI = {
     }
     function tutup() { ul.hidden = true; aktif = -1; inp.setAttribute('aria-expanded', 'false'); }
     function pilih(i) { var h = hasil[i]; if (!h) return; inp.value = h.n; tutup(); if (o.pilih) o.pilih(h); }
-    inp.addEventListener('focus', muat);
+    inp.addEventListener('focus', function () { if (o.semua && data) saring(); else muat(); });
     inp.addEventListener('input', function () { muat(); if (o.ubah) o.ubah(inp.value); saring(); });
     inp.addEventListener('keydown', function (e) {
       if (ul.hidden) return;
