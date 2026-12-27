@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f5a';
+var APP_VERSION = '4.0.0-f5b';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -256,6 +256,16 @@ var DB = {
     d.rows.forEach(function (r, i) { if (!r.__kosong && !d.hapus[i] && fn(r)) { d.hapus[i] = 1; n++; } });
     if (n) { d.idx = null; var p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {}, tulisUlang: false }; p.tulisUlang = true; }
     return n;
+  },
+  /** Tab yang belum dibuat dianggap kosong (tabel baru sebelum pertama kali diisi). */
+  allBila: function (t) { return _DB[t] || ss_().getSheetByName(t) ? DB.all(t) : []; },
+  /** Buat tab baru dari SKEMA bila belum ada, tanpa perlu menjalankan setupAplikasi() lagi. */
+  pastikanTab: function (t) {
+    if (_DB[t] || ss_().getSheetByName(t)) return;
+    var kol = SKEMA[t].kolom, sh = ss_().insertSheet(t);
+    sh.getRange(1, 1, 1, kol.length).setValues([kol]);
+    sh.getRange(1, 1, 1, kol.length).setFontWeight('bold').setBackground('#e8eefc');
+    sh.setFrozenRows(1);
   },
   /** Kolom baru ditambahkan di sisi kanan (additive) bila belum ada. */
   pastikanKolom: function (t, kolom) {

@@ -12,12 +12,15 @@ var KELOLA_MASTER = {
   M_Matriks: { judul: 'Matriks', key: 'Kode_Matriks', manual: true, nama: 'Nama_Matriks' },
   M_Paket_Jasa: { judul: 'Paket Jasa', key: 'ID_Paket', awalan: 'PJ', nama: 'Nama_Paket', harga: ['Harga_Standar'] },
   M_Komponen_Biaya: { judul: 'Komponen Biaya', key: 'Kode', manual: true, nama: 'Nama', harga: ['Harga_Jual_Standar'] },
+  M_Tarif_Daerah: { judul: 'Tarif Operasional', key: 'Kode', manual: true, nama: 'Provinsi' },
+  M_Aturan_Ops: { judul: 'Aturan Operasional', key: 'Kode', manual: true, nama: 'Nama' },
   M_Ketentuan: { judul: 'Ketentuan', key: 'ID', awalan: 'KET', nama: 'Teks', komersial: true },
   M_Lab_Subkon: { judul: 'Lab Subkon', key: 'ID', awalan: 'LAB', nama: 'Nama_Lab', ro: ['Kontak_Json', 'Rekening_Json'] },
   Usulan_Parameter: { judul: 'Usulan Parameter', key: 'ID', baca: true }
 };
 JAGA_BILA_ISI.M_Lab_Subkon = ['Nama_Lab', 'Kontak', 'Catatan'];   // isian v4 tidak ditimpa migrasi ulang DB RAB
-var KOLOM_ANGKA_MASTER = ['HPP', 'Harga_Standar', 'Tarif_HPP', 'Harga_Jual_Standar', 'Siklus_Bulan', 'Lama_Uji_Hari', 'Urutan'];
+var KOLOM_ANGKA_MASTER = ['HPP', 'Harga_Standar', 'Tarif_HPP', 'Harga_Jual_Standar', 'Siklus_Bulan', 'Lama_Uji_Hari', 'Urutan', 'Nilai']
+  .concat(SKEMA.M_Tarif_Daerah.kolom.slice(2, -1));
 
 function hakMaster_(u) { var h = hakBiaya_(u); h.teknis = h.hpp; return h; }
 function konfMaster_(tabel) { var k = KELOLA_MASTER[tabel]; if (!k) throw tolak_('Tabel master tidak dikenal.'); return k; }
@@ -36,7 +39,7 @@ function barisTampakMaster_(tabel, r, hak) { return hak.lihatHarga || tabel !== 
 
 aksi('master.tabel', { cache: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   var hak = hakMaster_(ctx.user), tabel = teks_(p.tabel) || 'M_Parameter', k = konfMaster_(tabel), kol = kolomMaster_(tabel, hak);
-  var rows = DB.all(tabel).filter(function (r) { return barisTampakMaster_(tabel, r, hak); }).map(function (r) { var o = {}; kol.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
+  var rows = DB.allBila(tabel).filter(function (r) { return barisTampakMaster_(tabel, r, hak); }).map(function (r) { var o = {}; kol.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
   if (tabel === 'Usulan_Parameter') rows.reverse();
   return { tabel: tabel, key: k.key, manual: !!k.manual, kolom: kol, ubah: kol.filter(function (c) { return bolehUbahKolom_(tabel, c, hak); }),
     tambah: !k.baca && (k.komersial ? hak.harga : hak.teknis), angka: KOLOM_ANGKA_MASTER, hak: hak, rows: rows, lab: DB.all('M_Lab_Subkon').map(function (r) { return teks_(r.Nama_Lab); }).filter(String).sort(),
@@ -48,6 +51,7 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   if (k.baca) throw tolak_('Tab ini tidak bisa diubah langsung.');
   if (!rows.length) throw tolak_('Tidak ada perubahan.');
   if (rows.length > 2000) throw tolak_('Maksimal 2000 baris sekali simpan.');
+  DB.pastikanTab(tabel);
   var kol = SKEMA[tabel].kolom, dipakai = {};
   rows.forEach(function (src, n) {
     var id = teks_(src[k.key]), lama = id ? DB.get(tabel, id) : null, patch = {}, label = teks_(src[k.nama]) || id || ('baris ' + (n + 1));

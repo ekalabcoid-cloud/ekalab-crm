@@ -37,7 +37,7 @@ var Pen = {
     if (nm && !nm.disabled) Pen.E.q.Nama_Pelanggan = nm.value.trim();       // nilai dari daftar saran diisi tanpa event input
     if (ks && !ks.disabled) Pen.E.q.Nama_Konsultan = ks.value.trim();
     var q = JSON.parse(JSON.stringify(Pen.E.q));
-    q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it._manual; delete it._buka; }); });
+    q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it._manual; delete it._buka; delete it._hargaOto; }); });
     if (!Pen.E.M.lihatHpp) { delete q.lain; delete q.biayaInternal; }
     return q;
   },
@@ -47,7 +47,7 @@ var Pen = {
    * sehingga mengetik harga tetap seketika: warna merah & tingkat approval dihitung di peramban tanpa menunggu server. */
   sigItem: function (it) {
     var p = (it.params || []).filter(function (x) { return x.dipilih !== false; }).map(function (x) { return x.id || x; }).sort().join(',');
-    return [it.Tipe, it.ID_Regulasi || '', it.ID_Paket || '', it.Kode_Komponen || '', p, it.Ditanggung ? 1 : 0].join('|');
+    return [it.Tipe, it.ID_Regulasi || '', it.ID_Paket || '', it.Kode_Komponen || '', p, it.Ditanggung ? 1 : 0].concat(it.Ops ? [JSON.stringify(rapiOps_(it.Ops))] : []).join('|');
   },
   serapBatas: function (q, c) {
     var E = Pen.E; if (!E || !c || !c.sections) return;
@@ -215,7 +215,8 @@ var Pen = {
         (q.sections.length > 1 && !kunci ? '<button class="btn kecil merah" data-aksi="hapus-bagian" data-id="' + si + '">' + ikon('hapus') + '</button>' : '') + '</div>' +
         s.items.map(function (it, ii) { return Pen.htmlItem(it, si, ii); }).join('') +
         (s.items.length ? '' : '<div class="kecil redup" style="padding:6px 2px">Belum ada item di bagian ini.</div>') +
-        (kunci ? '' : '<div class="baris" style="margin-top:8px">' + Object.keys(TIPE_ITEM).map(function (t) { return '<button class="btn kecil lembut" data-aksi="tambah-item" data-id="' + si + ':' + t + '">' + ikon('plus') + ' ' + TIPE_ITEM[t] + '</button>'; }).join('') + '</div>') +
+        (kunci ? '' : '<div class="baris" style="margin-top:8px">' + Object.keys(TIPE_ITEM).map(function (t) { return '<button class="btn kecil lembut" data-aksi="tambah-item" data-id="' + si + ':' + t + '">' + ikon('plus') + ' ' + TIPE_ITEM[t] + '</button>'; }).join('') +
+          (OpsForm.tersedia() ? '<button class="btn kecil lembut" data-aksi="ops-tambah" data-id="' + si + '">' + ikon('calc') + ' Hitung biaya operasional</button>' : '') + '</div>') +
         '</div>';
     }).join('');
   },
@@ -227,6 +228,9 @@ var Pen = {
         '<select class="in" data-it="' + k + '" data-k="ID_Regulasi">' + UI.pilihan(regs.map(function (r) { return [r.ID_Regulasi, r.Nama_Sheet_LHU || r.Judul_Regulasi]; }), it.ID_Regulasi, '-- Regulasi / baku mutu --') + '</select>';
     } else if (it.Tipe === 'Paket') {
       pilihUtama = '<select class="in" data-it="' + k + '" data-k="ID_Paket">' + UI.pilihan(M.paket.map(function (p) { return [p.ID_Paket, p.Nama_Paket]; }), it.ID_Paket, '-- Paket jasa --') + '</select>';
+    } else if (it.Ops && OpsForm.tersedia()) {
+      pilihUtama = '<span class="isi-penuh kecil redup">' + esc(OpsForm.ringkas(it.Ops)) + '</span>' + (Pen.terkunci() ? '' : '<button class="btn kecil" data-aksi="ops-ubah" data-id="' + k + '">' + ikon('edit') + ' Ubah hitungan</button>') +
+        '<label class="cek kecil"><input type="checkbox" data-it="' + k + '" data-k="Ditanggung"' + (it.Ditanggung ? ' checked' : '') + '> Ditanggung pelanggan</label>';
     } else {
       pilihUtama = '<select class="in" data-it="' + k + '" data-k="Kode_Komponen">' + UI.pilihan(M.komponen.filter(function (x) { return x.Kelompok !== 'Lain-lain'; }).map(function (x) { return [x.Kode, x.Nama]; }), it.Kode_Komponen, '-- Komponen --') + '</select>' +
         '<label class="cek kecil"><input type="checkbox" data-it="' + k + '" data-k="Ditanggung"' + (it.Ditanggung ? ' checked' : '') + '> Ditanggung pelanggan</label>';
@@ -327,12 +331,13 @@ var Pen = {
       if (Pen.E !== E) return;
       Pen.serapBatas(kirim, r);                                             // batas per item tetap berguna walau harga sudah diketik ulang
       if (hashData(Pen.bersih()) === cap) E.srv = r;
-      Pen.hitung(); Pen.segarkanRingkas();
+      Pen.hitung(); if (OpsForm.isiHarga()) return Pen.ubah(); Pen.segarkanRingkas();
     }).catch(function () { });
   }, 900),
   ubah: function (opsi) {
     var E = Pen.E; E.dirty = true; if (!E.M.lihatHpp) E.srv = null;
-    Pen.hitung(); Pen.segarkanRingkas(); if (!E.M.lihatHpp) Pen.mintaMargin();
+    Pen.hitung(); if (OpsForm.isiHarga()) Pen.hitung();
+    Pen.segarkanRingkas(); if (!E.M.lihatHpp) Pen.mintaMargin();
     if (opsi && opsi.items) { var a = $('[data-items]', Pen.akar()); if (a) { a.innerHTML = Pen.htmlItems(); Pen.segarkanRingkas(); } }
   },
   item: function (k) { var p = String(k).split('.'); return Pen.E.q.sections[+p[0]].items[+p[1]]; },
@@ -419,6 +424,8 @@ var Pen = {
       s.items.push(it); Pen.ubah({ items: true });
       var baru = $('[data-item="' + p[0] + '.' + (s.items.length - 1) + '"] select', el); if (baru) baru.focus();
     });
+    ctx.aksi('ops-tambah', function (si) { OpsForm.buka(+si); });
+    ctx.aksi('ops-ubah', function (k) { OpsForm.buka(+k.split('.')[0], k); });
     ctx.aksi('hapus-item', function (k) { var p = k.split('.'); q.sections[+p[0]].items.splice(+p[1], 1); Pen.ubah({ items: true }); });
     ctx.on('change', 'select[data-it], input[type=checkbox][data-it]', function (inp) {
       var it = Pen.item(inp.getAttribute('data-it')), k = inp.getAttribute('data-k');

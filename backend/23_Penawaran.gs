@@ -48,7 +48,7 @@ function bacaPenawaran_(h) {
       Deskripsi: r.Deskripsi, Lokasi_Titik: r.Lokasi_Titik, Qty: nomor_(r.Qty), Satuan_Qty: r.Satuan_Qty, Frek: nomor_(r.Frek), Satuan_Frek: r.Satuan_Frek, Harga_Satuan: nomor_(r.Harga_Satuan),
       Ditanggung: teks_(r.Ditanggung) === 'Y', Catatan_Item: r.Catatan_Item };
     if (r.Tipe === 'Pengujian') { it.params = (pj.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih !== false }; }); it.paramsSnapshot = pj.params || []; }
-    else { if (pj.hppManual !== undefined && pj.hppManual !== '') it.HPP_Manual = pj.hppManual; if (pj.deskripsiPanjang) it.Deskripsi_Panjang = pj.deskripsiPanjang; }
+    else { if (pj.hppManual !== undefined && pj.hppManual !== '') it.HPP_Manual = pj.hppManual; if (pj.deskripsiPanjang) it.Deskripsi_Panjang = pj.deskripsiPanjang; if (pj.ops) it.Ops = pj.ops; }
     bag[k].items.push(it);
   });
   return {
@@ -191,7 +191,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
     urut++;
     var iid = it.ID_Item && adaLama[it.ID_Item] ? it.ID_Item : 'IT-' + Utilities.getUuid().slice(0, 8).toUpperCase();
     var pj = it.Tipe === 'Pengujian' ? { params: (it.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih, nama: p.nama, satuan: p.satuan, metode: p.metode, akr: p.akr, baku: p.baku, waktu: p.waktu, urut: p.urut }; }),
-      regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '' };
+      regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '', ops: it.Tipe === 'Operasional' && it.Ops ? rapiOps_(it.Ops) : undefined };
     var row = { ID_Item: iid, ID_Draft: id, Bagian: s.kode, Judul_Bagian: s.judul, Urutan: urut, Tipe: it.Tipe, Kode_Matriks: it.Kode_Matriks || '', ID_Regulasi: it.ID_Regulasi || '',
       Deskripsi: it.Deskripsi || '', Lokasi_Titik: it.Lokasi_Titik || '', Qty: it.Qty, Satuan_Qty: it.Satuan_Qty || '', Frek: it.Frek, Satuan_Frek: it.Satuan_Frek || '', Harga_Satuan: it.Harga_Satuan,
       Harga_Total: it.Harga_Total, HPP_Satuan: it.HPP_Satuan === undefined ? '' : it.HPP_Satuan, Harga_Batas_Bawah: it.Harga_Batas_Bawah, Harga_Rekomendasi: it.Harga_Rekomendasi,

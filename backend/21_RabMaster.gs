@@ -106,6 +106,8 @@ function masterRab_() {
     komponen: DB.all('M_Komponen_Biaya').filter(aktif_).map(function (r) { return { Kode: teks_(r.Kode), Nama: r.Nama, Kelompok: r.Kelompok, Satuan_1: r.Satuan_1, Satuan_2: r.Satuan_2, Tarif_HPP: nomor_(r.Tarif_HPP), Harga_Jual_Standar: nomor_(r.Harga_Jual_Standar), Tipe: r.Tipe || 'Nominal' }; }),
     ketentuan: DB.all('M_Ketentuan').filter(function (r) { return teks_(r.Teks); }).map(function (r) { return { ID: teks_(r.ID), Kategori_CRM: teks_(r.Kategori_CRM) || 'ALL', Urutan: nomor_(r.Urutan), Teks: r.Teks, Default: teks_(r.Default) !== 'N' }; })
       .sort(function (a, b) { return a.Urutan - b.Urutan; }),
+    tarif: DB.allBila('M_Tarif_Daerah').filter(aktif_).map(function (r) { var o = { Kode: teks_(r.Kode), Provinsi: teks_(r.Provinsi) }; SKEMA.M_Tarif_Daerah.kolom.slice(2, -1).forEach(function (k) { o[k] = nomor_(r[k]); }); return o; }),
+    aturanOps: DB.allBila('M_Aturan_Ops').reduce(function (o, r) { o[teks_(r.Kode)] = nomor_(r.Nilai); return o; }, {}),
     lab: DB.all('M_Lab_Subkon').map(function (r) { return { ID: teks_(r.ID), Nama_Lab: r.Nama_Lab }; })
   };
 }
@@ -117,6 +119,8 @@ function sensorMaster_(u, m) {
   m.paket.forEach(function (p) { delete p.HPP; });
   m.komponen = m.komponen.filter(function (k) { return k.Kelompok !== 'Lain-lain'; });
   m.komponen.forEach(function (k) { delete k.Tarif_HPP; });
+  m.tarif = m.tarif.map(function (d) { return { Kode: d.Kode, Provinsi: d.Provinsi, adaTiket: d.Tiket_PP > 0, adaKargo: d.Kargo_Per_Kg > 0 }; });   // sales memilih provinsi tanpa melihat tarifnya
+  delete m.aturanOps;
   return m;
 }
 

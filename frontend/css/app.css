@@ -185,6 +185,8 @@ table.tb { width: 100%; border-collapse: separate; border-spacing: 0; }
 .slot { border: 1px dashed var(--garis); border-radius: 12px; padding: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .kontak-pt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 6px; }
 @media (max-width: 640px) { .kontak-pt { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kontak-pt .btn { grid-column: 1 / -1; } }
+.ops-kecil { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; } .form [hidden] { display: none; }
+@media (max-width: 640px) { .ops-kecil { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .unggah { display: inline-grid; gap: 6px; max-width: 250px; }
 .riwayat { margin-top: 6px; font-size: 13px; } .riwayat summary { cursor: pointer; color: var(--redup); padding: 4px 0; }
 .riwayat .versi { padding: 6px 0; border-top: 1px solid var(--garis); }
