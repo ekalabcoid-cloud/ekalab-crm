@@ -128,7 +128,7 @@ function folderJob_(j, wo) {
 /** "001-EKA-LHU-I-2027 (QL.01...)" → "QL.01..." */
 function kunciFolderJob_(n) { var m = String(n).match(/\((.+)\)$/); return m ? m[1] : String(n); }
 function namaBerkasTahap_(awalan, file, rev) {
-  var asli = teks_(file && file.nama).replace(/^\[0[0-6]_[A-Z_]+\]\s*/i, '').replace(/^Rev\.\d+\s+/i, '') || (awalan + '_' + capWaktu_() + '.pdf');
+  var asli = teks_(file && file.nama).replace(/^\[0[0-7]_[A-Z_]+\]\s*/i, '').replace(/^Rev\.\d+\s+/i, '') || (awalan + '_' + capWaktu_() + '.pdf');
   return '[' + awalan + '] ' + (rev > 0 ? 'Rev.' + rev + ' ' : '') + asli;
 }
 
@@ -259,14 +259,15 @@ function ringkasBayar_(T, j, total, patch) {
   if (b.b) r.bulanEksekusi = b.b;
   patch.Status_Bayar = statusTermin_(T.rows, b, total); patch.Nomor_Invoice = no.join(', '); patch.Link_Invoice = url; patch.Tgl_Jatuh_Tempo_Invoice = tempoTermin_(T.rows, b); patch.Rincian_Termin_Json = JSON.stringify(r);
 }
-/** Penagihan dari form Finance: status, nomor, tanggal, jatuh tempo, info ekspedisi (ek), file invoice (url), dan bukti ekspedisi (ru) per baris. */
+/** Penagihan dari form Finance: status, nomor, tanggal, jatuh tempo, info ekspedisi (ek), tanggal bayar (tb), serta file invoice (url), bukti ekspedisi (ru), dan bukti pembayaran (ub) per baris. */
 function terapkanBayar_(T, q, j, jobs, p, url, u) {
   var lama = bayarJob_(T, j), total = totalQL_(q), b = { t: {} }, kejadian = [], isi = p.bayar || {};
   T.rows.forEach(function (r) {
     var x = isi[r.id] || {}, l = (lama.t || {})[r.id] || {}, st = ['Belum', 'Terkirim', 'Lunas'].indexOf(x.st) > -1 ? x.st : l.st || 'Belum', o = { st: st };
-    ['no', 'tgl', 'jt', 'ek'].forEach(function (k) { var v = x[k] === undefined ? teks_(l[k]) : k === 'no' || k === 'ek' ? teks_(x[k]).slice(0, 80) : isoTgl_(x[k]); if (v) o[k] = v; });
+    ['no', 'tgl', 'jt', 'ek', 'tb'].forEach(function (k) { var v = x[k] === undefined ? teks_(l[k]) : k === 'no' || k === 'ek' ? teks_(x[k]).slice(0, 80) : isoTgl_(x[k]); if (v) o[k] = v; });
     if (st !== 'Belum' && !o.tgl && (l.st || 'Belum') === 'Belum') o.tgl = hariIni_();
     if (st === 'Terkirim' && !o.jt && o.tgl && nomor_(r.tempo)) o.jt = tambahHariIso_(o.tgl, r.tempo);
+    if (st !== 'Lunas') delete o.tb; else if (!o.tb && l.st !== 'Lunas') o.tb = hariIni_();
     if (l.n > 0) o.n = l.n;
     BERKAS_TERMIN.forEach(function (d) {
       var kini = l[d.url], baru = (url[d.slot] || {})[r.id], a = teks_((p[d.alasan] || {})[r.id]);
@@ -276,7 +277,7 @@ function terapkanBayar_(T, q, j, jobs, p, url, u) {
       if (kini && baru) kejadian.push(r.nama + ': file ' + d.label + ' Rev.' + rv[rv.length - 1].n + (a ? ' (' + a.slice(0, 120) + ')' : ''));
     });
     if (st !== (l.st || 'Belum')) kejadian.push(r.nama + ': ' + (l.st || 'Belum') + ' → ' + st + (o.no ? ' (' + o.no + ')' : ''));
-    if (st !== 'Belum' || o.no || o.jt || o.url || o.tgl || o.rv || o.ek || o.ru || o.rr) b.t[r.id] = o;
+    if (st !== 'Belum' || o.no || o.jt || o.url || o.tgl || o.rv || o.ek || o.ru || o.rr || o.ub || o.rb) b.t[r.id] = o;
   });
   if (TERMIN_PENANDA.indexOf(teks_(p.penanda)) > -1) b.p = teks_(p.penanda);
   if (/^\d{4}-\d{2}$/.test(teks_(p.bulan))) b.b = teks_(p.bulan);
@@ -289,7 +290,7 @@ function terapkanBayar_(T, q, j, jobs, p, url, u) {
 }
 /** Bentuk ringkas untuk layar. */
 function objTermin_(T, bayar, gab) {
-  var o = { ver: T.ver, rows: T.rows, bayar: bayar, resi: 1 }; if (gab) o.kunci = gab.t; if (!T.pasti) o.kira = 1; if (T.log.length) o.log = T.log.slice(-10).reverse(); return o;
+  var o = { ver: T.ver, rows: T.rows, bayar: bayar, resi: 1, bukti: 1 }; if (gab) o.kunci = gab.t; if (!T.pasti) o.kira = 1; if (T.log.length) o.log = T.log.slice(-10).reverse(); return o;
 }
 
 // ---------- Baca ----------
@@ -389,10 +390,11 @@ function cekSlotJob_(ctx, j, p, tahap) {
   });
 }
 
-/** Berkas milik tiap termin (invoice & bukti ekspedisi): terkunci setelah diunggah seperti dokumen lain (izin 1x atau approver). url/rv = nama isiannya di data termin. */
+/** Berkas milik tiap termin (invoice, bukti ekspedisi, bukti pembayaran): terkunci setelah diunggah seperti dokumen lain (izin 1x atau approver). url/rv = nama isiannya di data termin. */
 var BERKAS_TERMIN = [
-  { slot: 'JOB_INVOICE', url: 'url', rv: 'rv', files: 'filesTermin', kos: 'kosongkan', alasan: 'alasanFile', label: 'invoice' },
-  { slot: 'JOB_RESI', url: 'ru', rv: 'rr', files: 'filesResi', kos: 'kosongkanResi', alasan: 'alasanResi', label: 'bukti ekspedisi' }
+  { slot: 'JOB_INVOICE', url: 'url', rv: 'rv', files: 'filesTermin', kos: 'kosongkan', alasan: 'alasanFile', label: 'invoice', awalan: '05_INVOICE' },
+  { slot: 'JOB_RESI', url: 'ru', rv: 'rr', files: 'filesResi', kos: 'kosongkanResi', alasan: 'alasanResi', label: 'bukti ekspedisi', awalan: '06_EKSPEDISI' },
+  { slot: 'JOB_BAYAR', url: 'ub', rv: 'rb', files: 'filesBayar', kos: 'kosongkanBayar', alasan: 'alasanBayar', label: 'bukti pembayaran', awalan: '07_BUKTI_BAYAR' }
 ];
 function kunciTermin_(j, d, id) { return 'JOB:' + j.Job_ID + ':' + d.slot + '#' + String(id).toUpperCase(); }
 function berkasTerminAda_(p, d) { var f = p.termin && p[d.files] || {}; return Object.keys(f).filter(function (id) { return f[id] && f[id].data; }); }
@@ -426,7 +428,7 @@ aksi('tracking.simpan', { tulis: true,
     out.urlTermin = {}; var qT = adaT && DB.get('Quotations', j.QL_ID), byr = adaT ? bayarJob_(bacaTermin_(qT, qT ? undefined : [j]), j).t || {} : {};
     if (adaT) BERKAS_TERMIN.forEach(function (d) {
       var ft = p[d.files], url = out.urlTermin[d.slot] = {};
-      berkasTerminAda_(p, d).forEach(function (id) { var x = byr[id] || {}, r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(SLOT_JOB[d.slot].awalan, ft[id], rev(x[d.rv], x[d.url])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); url[id] = r.url; out.urlBaru.push(r.url); });
+      berkasTerminAda_(p, d).forEach(function (id) { var x = byr[id] || {}, r = simpanBerkas_(folder, ft[id], namaBerkasTahap_(d.awalan, ft[id], rev(x[d.rv], x[d.url])).replace(/\.[A-Za-z0-9]{1,5}$/, '')); url[id] = r.url; out.urlBaru.push(r.url); });
     });
     return out;
   },

@@ -2,7 +2,7 @@
 var ST_TERMIN = [['Belum', 'Belum ditagih'], ['Terkirim', 'Invoice terkirim'], ['Lunas', 'Lunas']];
 /**
  * o: { rows, kunci:{id:{st,n}} baris yang sudah ditagih, total:fn nilai total, baca, kira, alasan (minta alasan bila berubah), ubah:fn,
- *      bayar: { t:{…} } → menampilkan isian penagihan, siap:[id], berkas:fn(baris, tagihan) → html, resi:fn(baris, tagihan) → html bukti ekspedisi }
+ *      bayar: { t:{…} } → menampilkan isian penagihan, siap:[id], berkas:fn(baris, tagihan, slot) → html, resi & bukti: tampilkan isian ekspedisi & pembayaran }
  */
 function TerminForm(wadah, o) {
   var awal = JSON.parse(JSON.stringify(o.rows)), rows = JSON.parse(JSON.stringify(o.rows)), kunci = o.kunci || {}, tagih = o.bayar ? JSON.parse(JSON.stringify(o.bayar.t || {})) : null, F = {};
@@ -12,7 +12,7 @@ function TerminForm(wadah, o) {
   F.berubah = function () { return !samaTermin_(awal, rows); };
   F.salah = function () { return cekSusunanTermin_(rows, o.total ? o.total() : 0, { t: kunci }); };
   F.alasan = function () { var a = $('[name=terminAlasan]', wadah); return a ? a.value.trim() : ''; };
-  F.bayar = function () { var h = {}; rows.forEach(function (r) { var b = tagih[r.id] || {}; h[r.id] = { st: b.st || 'Belum', no: b.no || '', tgl: b.tgl || '', jt: b.jt || '' }; if (o.resi) h[r.id].ek = b.ek || ''; }); return h; };
+  F.bayar = function () { var h = {}; rows.forEach(function (r) { var b = tagih[r.id] || {}; h[r.id] = { st: b.st || 'Belum', no: b.no || '', tgl: b.tgl || '', jt: b.jt || '' }; if (o.resi) h[r.id].ek = b.ek || ''; if (o.bukti) h[r.id].tb = b.tb || ''; }); return h; };
   F.isi = function (baru) { rows = JSON.parse(JSON.stringify(baru)); gambar(); };
   F.segar = function () { angkaSaja(); };
   /* Pesan bila belum bisa disimpan ('' bila siap); isian yang kurang ikut ditandai. */
@@ -24,6 +24,7 @@ function TerminForm(wadah, o) {
   };
   function pilihan(k, daftar, v, mati) { return '<select class="in" data-tm="' + k + '"' + (mati ? ' disabled' : '') + '>' + UI.pilihan(daftar, v) + '</select>'; }
   function kotak(label, isi, kelas) { return '<div class="' + (kelas || '') + '"><label>' + label + '</label>' + isi + '</div>'; }
+  function wadahBerkas(r, b, slot, kelas) { return '<div class="tm-berkas' + kelas + '" data-tm-berkas="' + r.id + ':' + slot + '">' + (o.berkas ? o.berkas(r, b, slot) : '') + '</div>'; }
   function barisHtml(r, i) {
     var m = o.baca || terkunci(r), d = m ? ' disabled' : '', siap = (o.siap || []).indexOf(r.id) > -1, b = tagih && (tagih[r.id] || {});
     var nilai = r.jenis === 'S' ? '<input class="in" value="Otomatis" disabled>' : r.jenis === 'R' ? '<input class="in" data-tm="nilai" inputmode="numeric" value="' + (r.nilai ? Math.round(r.nilai).toLocaleString('id-ID') : '') + '" placeholder="0"' + d + '>'
@@ -39,8 +40,9 @@ function TerminForm(wadah, o) {
       (tagih ? '<div class="tm-tagih">' + kotak('Status', pilihan('b.st', ST_TERMIN, b.st || 'Belum', o.baca)) + kotak('Nomor invoice', '<input class="in" data-tm="b.no" value="' + esc(b.no || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
         kotak('Tanggal tagih', '<input class="in" type="date" data-tm="b.tgl" value="' + esc(b.tgl || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
         kotak('Jatuh tempo', '<input class="in" type="date" data-tm="b.jt" value="' + esc(b.jt || '') + '"' + (o.baca ? ' disabled' : '') + '>') +
-        '<div class="tm-berkas" data-tm-berkas="' + r.id + '">' + (o.berkas ? o.berkas(r, b) : '') + '</div>' +
-        (o.resi ? kotak('Kurir &amp; no. resi', '<input class="in" data-tm="b.ek" maxlength="80" value="' + esc(b.ek || '') + '" placeholder="Mis. JNE 0123456789"' + (o.baca ? ' disabled' : '') + '>', 'tm-kurir') + '<div class="tm-berkas tm-resi" data-tm-berkas="' + r.id + ':resi">' + o.resi(r, b) + '</div>' : '') + '</div>' : '') + '</div>';
+        wadahBerkas(r, b, 'JOB_INVOICE', '') +
+        (o.resi ? kotak('Kurir &amp; no. resi', '<input class="in" data-tm="b.ek" maxlength="80" value="' + esc(b.ek || '') + '" placeholder="Mis. JNE 0123456789"' + (o.baca ? ' disabled' : '') + '>', 'tm-kurir') + wadahBerkas(r, b, 'JOB_RESI', ' tm-resi') : '') +
+        (o.bukti && (b.st === 'Lunas' || b.ub || b.rb) ? kotak('Tanggal bayar', '<input class="in" type="date" data-tm="b.tb" value="' + esc(b.tb || '') + '"' + (o.baca || b.st !== 'Lunas' ? ' disabled' : '') + '>', 'tm-kurir') + wadahBerkas(r, b, 'JOB_BAYAR', ' tm-resi') : '') + '</div>' : '') + '</div>';
   }
   function gambar() {
     var simpanFile = {}, alasan = F.alasan();                       // file yang sudah dipilih tidak hilang saat baris digambar ulang
@@ -83,6 +85,7 @@ function TerminForm(wadah, o) {
     if (k === 'b.st') {
       var b = pasti(r.id); b.st = v;
       if (v !== 'Belum' && !b.tgl) b.tgl = isoHari();
+      if (v === 'Lunas' && !b.tb) b.tb = isoHari();
       if (v === 'Terkirim' && !b.jt && r.tempo) b.jt = tambahHari(r.tempo, b.tgl);
       return gambar();
     }

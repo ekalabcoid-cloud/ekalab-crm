@@ -70,6 +70,19 @@ function isianFile(attr, ada, izin) {
   return '<span class="unggah" data-unggah><input type="file" class="in" ' + attr + ' accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx">' +
     (ada ? '<input class="in tersembunyi" data-alasan-file maxlength="200" placeholder="Alasan revisi (wajib)" aria-label="Alasan revisi" value="' + esc((izin && izin.status === 'APPROVED' && izin.reason) || '') + '">' : '') + '</span>';
 }
+/* Berkas milik tiap termin: nama isian di data termin (sama dengan BERKAS_TERMIN di backend). */
+var BERKAS_TERMIN = {
+  JOB_INVOICE: { url: 'url', rv: 'rv', files: 'filesTermin', kos: 'kosongkan', alasan: 'alasanFile', label: 'File invoice', minta: 'Invoice' },
+  JOB_RESI: { url: 'ru', rv: 'rr', files: 'filesResi', kos: 'kosongkanResi', alasan: 'alasanResi', label: 'Bukti ekspedisi', minta: 'Bukti ekspedisi' },
+  JOB_BAYAR: { url: 'ub', rv: 'rb', files: 'filesBayar', kos: 'kosongkanBayar', alasan: 'alasanBayar', label: 'Bukti pembayaran', minta: 'Bukti pembayaran' }
+};
+/** Status tagihan untuk daftar: per termin bila sedikit, ringkasan bila banyak. '' bila belum ada yang ditagih. */
+function lencanaTagihan(j) {
+  if (!j.termin || !j.stBayar || j.stBayar === 'Belum Invoice') return '';
+  var rows = j.termin.rows, st = rows.map(function (r) { return stTermin_(j.termin.bayar, r.id); }), lunas = st.every(function (x) { return x === 'Lunas'; });
+  var teks = rows.length > 3 || st.every(function (x) { return x === 'Belum'; }) ? j.stBayar : rows.map(function (r, i) { return r.nama + ': ' + { Belum: 'belum ditagih', Terkirim: 'invoice terkirim', Lunas: 'lunas' }[st[i]]; }).join(' · ');
+  return '<span class="lencana panjang ' + (lunas ? 'hijau' : 'biru') + '">💳 ' + esc(teks) + '</span>';
+}
 var JobAksi = {
   data: function () { var e = Data.c[Data.kunci('tracking.list', {})]; return e ? e.d : { jobs: [], hak: {}, matriks: [] }; },
   cari: function (id) { return this.data().jobs.filter(function (j) { return j.id === id; })[0]; },
@@ -83,12 +96,12 @@ var JobAksi = {
       : isianFile('data-slot="' + kode + '"', url, e) + (url ? '<label class="kecil redup"><input type="checkbox" data-kosong="' + kode + '"> kosongkan</label>' : '');
     return '<div class="slot ' + (terkunci ? 'terkunci' : '') + '" data-slot-wadah="' + kode + '"><div class="isi-penuh"><div class="tebal">' + esc(d[1]) + '</div><div class="baris" style="margin-top:4px">' + status + revKini(riw, url) + linkDok(url, 'Lihat') + '</div>' + riwayatBerkas(riw, url) + '</div>' + kanan + '</div>';
   },
-  /* file invoice atau bukti ekspedisi milik satu termin (terkunci setelah diunggah, sama seperti slot dokumen lain) */
-  berkasTermin: function (j, r, b, boleh, resi) {
-    var slot = resi ? 'JOB_RESI' : 'JOB_INVOICE', url = resi ? b.ru : b.url, riw = resi ? b.rr : b.rv, e = petaKunciQL()['JOB:' + j.id + ':' + slot + '#' + r.id.toUpperCase()], kunci = url && !Sesi.hak('approverDok') && !(e && e.status === 'APPROVED');
-    return '<label>' + (resi ? 'Bukti ekspedisi' : 'File invoice') + '</label><div class="baris">' + linkDok(url, 'Lihat') + revKini(riw, url) + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
+  /* file invoice, bukti ekspedisi, atau bukti pembayaran milik satu termin (terkunci setelah diunggah, sama seperti slot dokumen lain) */
+  berkasTermin: function (j, r, b, boleh, slot) {
+    var d = BERKAS_TERMIN[slot], url = b[d.url], riw = b[d.rv], e = petaKunciQL()['JOB:' + j.id + ':' + slot + '#' + r.id.toUpperCase()], kunci = url && !Sesi.hak('approverDok') && !(e && e.status === 'APPROVED');
+    return '<label>' + d.label + '</label><div class="baris">' + linkDok(url, 'Lihat') + revKini(riw, url) + (!boleh ? (url ? '' : '<span class="redup kecil">Belum ada</span>') : kunci ? '<span class="lencana">' + ikon('kunci') + ' Terkunci</span>' +
       (e && e.status === 'PENDING' ? '<span class="lencana kuning">Menunggu izin</span>' : '<button type="button" class="btn kecil" data-minta="' + slot + '#' + r.id.toUpperCase() + '">Minta izin ganti</button>')
-      : isianFile((resi ? 'data-file-resi' : 'data-file-termin') + '="' + r.id + '"', url, e) + (url ? '<label class="cek kecil"><input type="checkbox" ' + (resi ? 'data-kosong-resi' : 'data-kosong-termin') + '="' + r.id + '"> kosongkan</label>' : '')) + '</div>' + riwayatBerkas(riw, url);
+      : isianFile('data-file-termin="' + r.id + '" data-jenis="' + slot + '"', url, e) + (url ? '<label class="cek kecil"><input type="checkbox" data-kosong-termin="' + r.id + '" data-jenis="' + slot + '"> kosongkan</label>' : '')) + '</div>' + riwayatBerkas(riw, url);
   },
   /* pekerjaan lain dalam 1 QL/PO (multi-perusahaan / multi-cerobong / batch) */
   saudaraQL: function (j) {
@@ -173,8 +186,8 @@ var JobAksi = {
     pasangRupiah(m.el);
     var wT = $('[data-termin]', m.el);
     m.termin = wT ? TerminForm(wT, { rows: tm.rows, kunci: tm.kunci || byr.t, bayar: byr, kira: tm.kira, teksLama: tm.kira ? intiSkema_(j.skemaTermin) : '', log: tm.log, alasan: true, baca: !boleh('FINANCE'),
-      siap: a.tagih.map(function (r) { return r.id; }), total: function () { return j.total || j.dpp || 0; }, berkas: function (r, b) { return self.berkasTermin(j, r, b, boleh('FINANCE')); },
-      resi: tm.resi ? function (r, b) { return self.berkasTermin(j, r, b, boleh('FINANCE'), true); } : null }) : null;
+      siap: a.tagih.map(function (r) { return r.id; }), total: function () { return j.total || j.dpp || 0; }, resi: tm.resi, bukti: tm.bukti,
+      berkas: function (r, b, slot) { return self.berkasTermin(j, r, b, boleh('FINANCE'), slot); } }) : null;
     var tampilTab = function (k) {
       aktif = k;
       $$('[data-tab]', m.el).forEach(function (b) { b.classList.toggle('aktif', b.getAttribute('data-tab') === k); });
@@ -212,7 +225,7 @@ var JobAksi = {
       if (t.hasAttribute('data-minta')) {
         var kd = t.getAttribute('data-minta');
         var idT = kd.split('#')[1], tT = idT && ((byr.t || {})[idT.toLowerCase()] || {});
-        DokKunci.minta({ targetType: 'JOB', targetId: j.id, docSlot: kd, docLabel: idT ? (kd.indexOf('JOB_RESI') === 0 ? 'Bukti ekspedisi ' : 'Invoice ') + tm.rows.filter(function (r) { return r.id === idT.toLowerCase(); })[0].nama : SLOT_JOB[kd][1], nomor: j.wo || j.nomorQl, company: j.company, currentUrl: idT ? (kd.indexOf('JOB_RESI') === 0 ? tT.ru : tT.url) : j[SLOT_JOB[kd][0]] }, function () {
+        DokKunci.minta({ targetType: 'JOB', targetId: j.id, docSlot: kd, docLabel: idT ? BERKAS_TERMIN[kd.split('#')[0]].minta + ' ' + tm.rows.filter(function (r) { return r.id === idT.toLowerCase(); })[0].nama : SLOT_JOB[kd][1], nomor: j.wo || j.nomorQl, company: j.company, currentUrl: idT ? tT[BERKAS_TERMIN[kd.split('#')[0]].url] : j[SLOT_JOB[kd][0]] }, function () {
           if (idT) { t.outerHTML = '<span class="lencana kuning">Menunggu izin</span>'; return Q('dok.kunciList', {}, { paksa: true }); }
           Q('dok.kunciList', {}, { paksa: true }).then(function () { var w = $('[data-slot-wadah="' + kd + '"]', m.el); if (w) w.outerHTML = self.slot(j, kd, true); });
         });
@@ -237,12 +250,12 @@ var JobAksi = {
       ['ekspedisi', 'catFin'].forEach(function (x) { p[x] = d[x]; });
       if (!m.termin) return UI.toast('Backend belum diperbarui, jadi Tahap 5 belum bisa disimpan. Pasang kode Apps Script versi baru dulu.', 'peringatan');
       var salahT = m.termin.periksa(); if (salahT) return UI.toast(salahT, 'peringatan');
-      var centang = function (a) { return $$('[' + a + ']', f).filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute(a); }); };
-      p.termin = { ver: j.termin.ver, bayar: m.termin.bayar(), penanda: d.penanda, bulan: d.bulan, kosongkan: centang('data-kosong-termin'), kosongkanResi: centang('data-kosong-resi') };
+      p.termin = { ver: j.termin.ver, bayar: m.termin.bayar(), penanda: d.penanda, bulan: d.bulan };
       if (m.termin.berubah()) { p.termin.rows = m.termin.rows(); p.termin.alasan = m.termin.alasan(); }
-      [['data-file-termin', 'filesTermin', 'alasanFile'], ['data-file-resi', 'filesResi', 'alasanResi']].forEach(function (a) {
-        p[a[1]] = {}; p.termin[a[2]] = {};
-        $$('[' + a[0] + ']', f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var id = inp.getAttribute(a[0]); p.termin[a[2]][id] = alasan(inp); tugas.push(UI.berkas(inp).then(function (x) { p[a[1]][id] = x; })); });
+      Object.keys(BERKAS_TERMIN).forEach(function (s) {
+        var x = BERKAS_TERMIN[s], pilih = '[data-jenis="' + s + '"]'; p[x.files] = {}; p.termin[x.alasan] = {};
+        p.termin[x.kos] = $$('[data-kosong-termin]' + pilih, f).filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-kosong-termin'); });
+        $$('[data-file-termin]' + pilih, f).forEach(function (inp) { if (!inp.files || !inp.files[0]) return; var id = inp.getAttribute('data-file-termin'); p.termin[x.alasan][id] = alasan(inp); tugas.push(UI.berkas(inp).then(function (h) { p[x.files][id] = h; })); });
       });
       var cekSync = $('[name=syncQl]', f); p.syncQl = !!(cekSync && cekSync.checked);
     }
@@ -390,7 +403,7 @@ Router.daftar('tracking', {
           var berkala = !hak.blind && j.qlId && (/kontrak/i.test(j.skemaTermin || j.skemaQl || '') || /-T\d/.test(j.nomorQl || ''));
           var peringatan = (a.bas ? '<span class="lencana kuning">⚠️ BAS berubah</span>' : '') + (a.sla ? '<span class="lencana ' + (a.hDraft < 0 ? 'merah' : 'kuning') + '">Draft LHU ' + labelHari(a.hDraft) + '</span>' : '') +
             (a.tagih.length ? '<span class="lencana hijau">💰 Siap ditagih: ' + esc(a.tagihLbl) + '</span>' : '') + (a.tahanLhu ? '<span class="lencana kuning">⚠️ ' + esc(a.tahanLhu) + ' belum lunas, tahan LHU</span>' : '') +
-            (a.telat ? '<span class="lencana merah">Invoice lewat ' + (-a.hTempo) + ' hari</span>' : '') + (izin ? '<span class="lencana kuning">' + ikon('kunci') + ' izin diminta</span>' : '');
+            (a.telat ? '<span class="lencana merah">Invoice lewat ' + (-a.hTempo) + ' hari</span>' : '') + (izin ? '<span class="lencana kuning">' + ikon('kunci') + ' izin diminta</span>' : '') + lencanaTagihan(j);
           var jadwal = [j.tglRencana ? '🚐 ' + tglId(j.tglRencana) + (j.tglSelesaiRencana && j.tglSelesaiRencana !== j.tglRencana ? ' – ' + tglId(j.tglSelesaiRencana) : '') : '',
             a.draft && a.aktif < 5 ? '📝 Draft ' + tglId(a.draft) : '', a.target && a.aktif < 5 ? '🏁 Final ' + tglId(a.target) : '', j.jatuhTempo && a.aktif < 6 ? '💳 Tempo ' + tglId(j.jatuhTempo) : ''].filter(Boolean);
           return '<tr class="klik' + (a.telat || (a.sla && a.hDraft < 0) ? ' telat' : a.peringatan ? ' hari-ini' : '') + '" data-aksi="buka" data-id="' + esc(j.id) + '">' +

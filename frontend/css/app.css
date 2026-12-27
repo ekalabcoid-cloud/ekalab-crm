@@ -91,6 +91,7 @@ body.mini .menu { justify-content: center; } body.mini .menu .titik { position: 
 @keyframes putar { to { transform: rotate(360deg); } }
 .kartu { background: var(--kartu); border: 1px solid var(--garis); border-radius: var(--r); box-shadow: var(--bayang); }
 .kartu.isi { padding: 18px; }
+.lencana.panjang { white-space: normal; height: auto; }
 .lencana { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--kartu2); color: var(--redup); border: 1px solid var(--garis); white-space: nowrap; }
 .lencana.biru { background: var(--biru-muda); color: var(--biru); border-color: transparent; }
 .lencana.hijau { background: var(--hijau-muda); color: var(--hijau); border-color: transparent; }
