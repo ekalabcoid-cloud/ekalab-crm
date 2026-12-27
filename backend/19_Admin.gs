@@ -141,7 +141,7 @@ aksi('admin.handover', { tulis: true, roles: PERAN_HANDOVER, fn: function (ctx, 
 } });
 
 aksi('admin.pengaturanSimpan', { tulis: true, roles: ['SUPERADMIN'], fn: function (ctx, p) {
-  var daftar = (p && p.items) || [], f = {}, ubah = 0;
+  var daftar = (p && p.items) || [], f = {}, ubah = 0, rek = false;
   daftar.forEach(function (it) {
     var k = teks_(it.key).toUpperCase(), v = String(it.value === undefined ? '' : it.value).trim();
     if (PENGATURAN_BOLEH.indexOf(k) < 0) return;
@@ -150,13 +150,14 @@ aksi('admin.pengaturanSimpan', { tulis: true, roles: ['SUPERADMIN'], fn: functio
     if (/_JSON$/.test(k)) { try { JSON.parse(v || '{}'); } catch (e) { f[k] = 'Format JSON tidak valid.'; } }
     if (k === 'WO_FORMAT_TEMPLATE' && v.indexOf('{NO}') < 0) f[k] = 'Wajib memuat {NO}.';
     if (k === 'PRICING_APP_URL' && v && !/^https:\/\//.test(v)) f[k] = 'Harus diawali https://';
+    if (k === 'REKENING_LAIN_TEXT' && uraiRekening_(v).some(function (r) { return r.replace(/\D/g, '').length < 5; })) f[k] = 'Setiap rekening harus memuat nomornya. Baris kosong hanya untuk memisahkan rekening.';
     if (f[k]) return;
     var r = DB.get('Pengaturan', k);
-    if (r) { if (String(r.Setting_Value) !== v) { DB.update('Pengaturan', k, { Setting_Value: v }); ubah++; } }
-    else { DB.insert('Pengaturan', [{ Setting_Key: k, Setting_Value: v, Keterangan: '' }]); ubah++; }
+    if (r) { if (String(r.Setting_Value) !== v) { DB.update('Pengaturan', k, { Setting_Value: v }); ubah++; rek = rek || /^REKENING/.test(k); } }
+    else { DB.insert('Pengaturan', [{ Setting_Key: k, Setting_Value: v, Keterangan: '' }]); ubah++; rek = rek || /^REKENING/.test(k); }
   });
   if (Object.keys(f).length) throw galat_('VALIDATION', 'Ada pengaturan yang tidak valid.', f);
-  catat_(ctx.user.email, 'Superadmin ubah pengaturan sistem (' + ubah + ' nilai)');
+  catat_(ctx.user.email, 'Superadmin ubah pengaturan sistem (' + ubah + ' nilai' + (rek ? ', termasuk rekening kantor' : '') + ')');
   return { pesan: ubah ? ubah + ' pengaturan disimpan.' : 'Tidak ada perubahan.' };
 } });
 

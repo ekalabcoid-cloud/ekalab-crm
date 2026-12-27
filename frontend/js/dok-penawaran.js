@@ -29,7 +29,7 @@ function dokVar_(text, q, st) {
   var v = q.variabel || {};
   var map = {
     masa_berlaku: v.masa_berlaku || 30, periode_sampling: v.periode_sampling || '-', lama_analisa: v.lama_analisa || st.LAMA_ANALISA_HARI || 14,
-    termin: q.Termin || v.termin || '100% pembayaran setelah hasil analisa diterima.', rekening: st.REKENING_TEXT || '-', kontak_marketing: st.KONTAK_MARKETING || '-',
+    termin: q.Termin || v.termin || '100% pembayaran setelah hasil analisa diterima.', rekening: v.rekening || st.REKENING_TEXT || '-', kontak_marketing: st.KONTAK_MARKETING || '-',
     nama_sales: q.Sales_Nama || '', hp_sales: v.hp_sales || '-', nomor_tender: q.Nomor_Tender || '-'
   };
   return String(text || '').replace(/\{(\w+)\}/g, function (all, k) { return map.hasOwnProperty(k) ? map[k] : all; });

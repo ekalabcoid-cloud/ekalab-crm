@@ -106,7 +106,7 @@ Router.daftar('superadmin', {
       } else if (s.tab === 'PENGATURAN') {
         html += '<div class="kartu isi"><form class="form" data-set>' + d.pengaturan.map(function (x) {
           var panjang = /JSON|TEXT|TEMPLATE|URL/.test(x.key);
-          return UI.bidang(x.key, panjang ? UI.area(x.key, x.value, { baris: x.key === 'SOP_TEXT' ? 6 : 2 }) : UI.input(x.key, x.value), { penuh: panjang, bantu: esc(x.desc) });
+          return UI.bidang(x.key, panjang ? UI.area(x.key, x.value, { baris: /^(SOP|REKENING_LAIN)_TEXT$/.test(x.key) ? 6 : x.key === 'REKENING_TEXT' ? 3 : 2 }) : UI.input(x.key, x.value), { penuh: panjang, bantu: esc(x.desc) });
         }).join('') + '<div class="penuh"><button type="button" class="btn utama" data-aksi="simpan-set">Simpan pengaturan</button></div></form></div>' +
           '<div class="kartu isi" style="margin-top:16px;max-width:760px"><h3 style="margin-top:0">' + ikon('jam') + ' Selaraskan bulan buku Desember</h3><p class="redup">Setelah mengisi tanggal tutup buku Desember di <code>YEAR_END_CUTOFF_JSON</code>, hitung ulang bulan buku QL bertanggal Desember tahun itu.</p>' +
           '<div class="baris"><input class="in" data-tahun-des type="number" min="2020" max="2099" value="' + new Date().getFullYear() + '" style="width:110px"><button class="btn" data-aksi="des">Selaraskan</button></div></div>';

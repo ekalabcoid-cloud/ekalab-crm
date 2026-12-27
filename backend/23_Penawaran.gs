@@ -123,7 +123,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (lama && !bolehPenawaran_(u, lama)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengubah penawaran ini.');
   var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
   if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
-  terapkanBiayaServer_(u, q, lama);
+  terapkanBiayaServer_(u, q, lama); cekRekening_(q, lama);
   var rowsT = Array.isArray(q.terminRows) && q.terminRows.length ? rapikanTermin_(q.terminRows) : null;
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
@@ -265,12 +265,24 @@ function logoDataUrl_() {
   return url;
 }
 
+/** Rekening kantor: satu blok teks per rekening, dipisah baris kosong. */
+function uraiRekening_(s) { return String(s || '').replace(/\r/g, '').split(/\n[ \t]*\n/).map(function (x) { return x.trim(); }).filter(String); }
+/** Pilihan rekening di penawaran: rekening utama lebih dulu. */
+function pilihanRekening_() { return [teks_(pengaturan_('REKENING_TEXT', ''))].concat(uraiRekening_(pengaturan_('REKENING_LAIN_TEXT', ''))); }
+/** Rekening di penawaran hanya boleh dari daftar Superadmin. Kosong = rekening utama. Pilihan lama yang sudah tersimpan tetap berlaku. */
+function cekRekening_(q, lama) {
+  var v = q.variabel || {}, r = String(v.rekening || '').replace(/\r/g, '').trim(), daftar = pilihanRekening_();
+  if (!r || r === daftar[0]) { delete v.rekening; return; }
+  if (daftar.indexOf(r) < 0 && r !== teks_((json_aman_(lama && lama.Variabel_Json, {}) || {}).rekening)) throw galat_('VALIDATION', 'Rekening pembayaran ini tidak ada di daftar rekening kantor. Pilih ulang rekeningnya.', { vRekening: 'Pilih ulang.' });
+  v.rekening = r;
+}
+
 /** Pengaturan kop & teks dokumen. Tidak memuat rahasia; boleh dikirim ke klien untuk pratinjau. */
 function dokSt_(denganLogo) {
   var st = {}, mat = {};
   ['NAMA_PERUSAHAAN', 'KOP_ALAMAT', 'KOTA_SURAT', 'PENANDATANGAN_DEFAULT', 'REKENING_TEXT', 'KONTAK_MARKETING', 'PPN_PERSEN', 'LAMA_ANALISA_HARI'].forEach(function (k) { st[k] = pengaturan_(k, ''); });
   DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = r.Nama_Matriks; });
-  st.matriks = mat;
+  st.matriks = mat; st.REKENING_PILIHAN = pilihanRekening_();
   var lid = idDariUrl_(pengaturan_('LOGO_FILE_ID', '')) || teks_(pengaturan_('LOGO_FILE_ID', ''));
   st.LOGO = denganLogo ? logoDataUrl_() : (lid ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(lid) + '&sz=w200' : '');
   return st;

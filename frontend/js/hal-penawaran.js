@@ -170,7 +170,7 @@ var Pen = {
       UI.bidang('atau diskon nominal (Rp)', '<input class="in" name="diskonN" inputmode="numeric" data-rupiah data-f="Diskon_Nominal" value="' + (q.Diskon_Nominal ? Math.round(q.Diskon_Nominal).toLocaleString('id-ID') : '') + '" placeholder="0">') +
       (M.lihatHpp ? UI.bidang('PPh di RAB (%)', UI.input('pph', q.PPh_Persen === undefined || q.PPh_Persen === '' ? '' : q.PPh_Persen, { tipe: 'number', attr: ' step="0.01" data-f="PPh_Persen" placeholder="' + M.cfg.PPH_PERSEN + '"' })) : '') +
       '<fieldset class="penuh"><legend>Termin pembayaran</legend><div class="penuh" data-termin></div>' + UI.bidang('Tulisan di dokumen', UI.input('termin', q.Termin, { attr: ' data-f="Termin"' }), { penuh: true, bantu: 'Terisi otomatis dari daftar di atas. Boleh diedit bila kalimat di dokumen perlu berbeda.' }) + '</fieldset>' +
-      '</div></div>';
+      Pen.htmlRekening() + '</div></div>';
     var ket = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">5. Ketentuan</h3>' + (kunci ? '' : '<div class="baris"><button class="btn kecil" data-aksi="ket-katalog">Muat dari katalog</button><button class="btn kecil" data-aksi="ket-tambah">' + ikon('plus') + ' Ketentuan</button></div>') + '</div>' +
       '<div class="form" style="margin:10px 0">' +
       UI.bidang('Masa berlaku (hari)', UI.input('vMasa', q.variabel.masa_berlaku, { tipe: 'number', attr: ' data-v="masa_berlaku"' })) +
@@ -180,6 +180,14 @@ var Pen = {
       '<div data-ket>' + Pen.htmlKetentuan() + '</div></div>';
     var internal = M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
     return kepala + '<div class="ed-kisi"><div class="ed-kolom' + (kunci ? ' ed-baca' : '') + '">' + pelanggan + lokasi + items + harga + ket + internal + '</div><aside class="ed-ringkas kartu isi" data-ringkas></aside></div>';
+  },
+  /* Rekening kantor yang tercetak di ketentuan. Daftarnya diatur Superadmin; pilihan pertama adalah rekening utama. */
+  htmlRekening: function () {
+    var E = Pen.E, daftar = (E.M.dok || {}).REKENING_PILIHAN, kini = E.q.variabel.rekening || ''; if (!daftar) return '';
+    var label = function (r) { var b = r.split('\n'), no = b.slice(1).join(' ').match(/\d[\d .-]{4,}\d/); return b[0] + (no ? ' · ' + no[0] : ''); };
+    var pil = daftar.map(function (r, i) { return i ? [r, label(r)] : ['', (r ? label(r) : 'Belum diisi') + ' (utama)']; });
+    if (kini && daftar.indexOf(kini) < 0) pil.push([kini, label(kini) + ' (tidak ada lagi di daftar)']);
+    return UI.bidang('Rekening pembayaran', UI.pilih('vRekening', pil, kini, undefined, ' data-v="rekening"'), { penuh: true, bantu: 'Tercetak di ketentuan yang memuat {rekening}.' + (daftar.length < 2 ? ' Pilihan lain ditambahkan di Superadmin, tab Pengaturan sistem.' : '') });
   },
   teksStatus: function () {
     var E = Pen.E, s = [];

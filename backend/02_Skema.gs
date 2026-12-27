@@ -69,7 +69,8 @@ var PENGATURAN_BAWAAN = [
   ['KOP_ALAMAT', '', 'Alamat pada kop PDF'],
   ['KOTA_SURAT', '', 'Kota pada tanggal surat'],
   ['PENANDATANGAN_DEFAULT', '', 'Nama penanda tangan PDF penawaran'],
-  ['REKENING_TEXT', '', 'Rekening pembayaran (dicetak di ketentuan)'],
+  ['REKENING_TEXT', '', 'Rekening kantor utama (dicetak di ketentuan penawaran)'],
+  ['REKENING_LAIN_TEXT', '', 'Rekening kantor lain yang bisa dipilih di penawaran. Tulis seperti rekening utama, pisahkan tiap rekening dengan satu baris kosong.'],
   ['KONTAK_MARKETING', '', 'Kontak tim marketing (dicetak di ketentuan)'],
   ['LOGO_FILE_ID', '', 'ID berkas logo di Google Drive untuk kop PDF']
 ];
