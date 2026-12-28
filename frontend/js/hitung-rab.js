@@ -36,8 +36,8 @@ function hitungPenawaran_(q, m, cfg) {
   var feePct = 0;
   if (q.lain && q.lain.length) lain.forEach(function (l) { if (l.Tipe === 'Persen') feePct += bil(l.Nilai) / 100; });
   else feePct = bil(cfg.FEE_DEFAULT_PERSEN) / 100;
-  // konsultan perantara: fee-nya diisi di form penawaran (juga oleh sales) dan mengurangi margin seperti fee lain
-  var vk = q.variabel || {}, feeK = q.Nama_Konsultan && vk.peran_konsultan === 'PERANTARA' ? Math.max(0, bil(vk.fee_konsultan)) : 0;
+  // fee konsultan atau referensi: diisi di form penawaran (juga oleh sales) dan mengurangi margin seperti fee lain
+  var vk = q.variabel || {}, feeK = q.Nama_Konsultan && vk.peran_konsultan ? Math.max(0, bil(vk.fee_konsultan)) : 0;
   if (feeK) {
     lain = lain.concat([{ Uraian: 'Fee konsultan ' + q.Nama_Konsultan, Tipe: vk.fee_konsultan_tipe === 'Nominal' ? 'Nominal' : 'Persen', Nilai: feeK }]);
     if (vk.fee_konsultan_tipe !== 'Nominal') feePct += feeK / 100;
