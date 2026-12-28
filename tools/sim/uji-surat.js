@@ -68,7 +68,8 @@ cek('perantara tidak tercetak', k1.pdf.indexOf('Titip Jaya') < 0 && k1.pdf.index
 cek('konsultan pembeli: surat ditujukan ke konsultan untuk pekerjaan di klien', k3.pdf.indexOf('(PT Titip Jaya)') > -1 && k3.pdf.indexOf('(PT Klien Titipan)') < 0 && jalan(() => ctx.pembukaSurat_({ Nama_Pelanggan: 'PT Klien Titipan', Nama_Konsultan: 'PT Titip Jaya', variabel: { peran_konsultan: 'PEMBELI' } })).indexOf('untuk pekerjaan di PT Klien Titipan. ') > -1);
 cek('fee persen dari penerimaan bersih mengurangi laba', k0.t.Laba - k1.t.Laba === Math.round(k1.t.Penerimaan_Bersih * 0.1) && Math.abs(k0.t.Margin - k1.t.Margin - 10) < 0.02, [k0.t, k1.t]);
 cek('fee nominal mengurangi laba, tercatat di RAB', k0.t.Laba - k2.t.Laba === 250000 && k2.rab.lain.some(x => /Fee konsultan PT Titip Jaya/.test(x.Uraian)), k2.rab.lain);
-cek('fee tidak dihitung bila konsultan pembeli', k3.t.Laba === k0.t.Laba);
+cek('fee konsultan pembeli ikut dihitung, dan tidak tercetak di surat', k3.t.Laba === k1.t.Laba && !/fee/i.test(k3.pdf));
+const k4 = simpanK(undefined, 10, 'Persen'); cek('penawaran lama tanpa peran: tanpa fee', k4.t.Laba === k0.t.Laba);
 r = simpanK('PERANTARA', 90, 'Persen'); cek('fee di atas 50% ditolak', !r.ok && r.error.code === 'VALIDATION');
 
 console.log('Isi ketentuan');

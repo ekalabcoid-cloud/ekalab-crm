@@ -90,3 +90,4 @@ Catatan ini menjadi acuan setiap sesi kerja berikutnya. Baca sebelum mengerjakan
 - [28 Des, f5e] Form penawaran mengisi nama kontak dan alamat dari Lead/Customer (hanya data milik sendiri atau peran manajemen; isian manual tidak ditimpa). Setelah Kirim, PDF bertanda tangan bisa langsung dibuka.
 - [28 Des, f5f] Form penawaran: semua kontak perusahaan bisa dipilih (boleh beberapa), daftar konsultan tampil saat isian diklik, dan konsultan terakhir klien ditawarkan. Peran konsultan `PERANTARA` (Variabel_Json) tidak tercetak di surat; fee-nya diisi sales dan mengurangi margin sebagai baris RAB.
 - [28 Des, f5g] Konsultan pembeli: surat penawaran ditujukan ke konsultan (nama, kontak, alamat), dan perusahaan klien disebut sebagai tempat pekerjaan di kalimat pembuka. Baris "u.p. konsultan" dihapus.
+- [28 Des, f5h] Fee juga bisa diisi untuk konsultan pembeli (manual, mulai dari 0, mengurangi margin, tidak tercetak di surat). Penawaran lama tanpa peran tidak berubah.

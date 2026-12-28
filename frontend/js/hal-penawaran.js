@@ -399,8 +399,8 @@ var Pen = {
     if (kons) kons.addEventListener('change', function () { q.Nama_Konsultan = kons.value.trim(); Pen.gambarKonsultan(); Pen.tujuanBerubah(); });
     ctx.on('click', '[data-pakai-kons]', function (b) { kons.value = b.getAttribute('data-pakai-kons'); kons.dispatchEvent(new Event('change', { bubbles: true })); });
     ctx.on('click', '[data-kontak] button', function (b) { Pen.pilihKontak(+b.getAttribute('data-i')); });
-    ctx.on('change', '[name=vPeranKons], [name=vFeeTipe]', function (s) { q.variabel[s.name === 'vFeeTipe' ? 'fee_konsultan_tipe' : 'peran_konsultan'] = s.value; if (s.name === 'vFeeTipe') q.variabel.fee_konsultan = 0; Pen.gambarKonsultan(); if (s.name === 'vPeranKons') Pen.tujuanBerubah(); else Pen.ubah(); });
-    ctx.on('input', '[name=vFee]', function (i) { var rupiah = q.variabel.fee_konsultan_tipe === 'Nominal', v = rupiah ? angka(i.value) : angkaDesimal(i.value); if (rupiah) i.value = v ? v.toLocaleString('id-ID') : ''; q.variabel.fee_konsultan = v; Pen.ubah(); });
+    ctx.on('change', '[name=vPeranKons], [name=vFeeTipe]', function (s) { q.variabel[s.name === 'vFeeTipe' ? 'fee_konsultan_tipe' : 'peran_konsultan'] = s.value; if (s.name === 'vFeeTipe') q.variabel.fee_konsultan = 0; else if (s.value === 'PEMBELI' && !((Pen.E.M.dok || {}).FEE_KONSULTAN > 1)) q.variabel.fee_konsultan = 0; Pen.gambarKonsultan(); if (s.name === 'vPeranKons') Pen.tujuanBerubah(); else Pen.ubah(); });
+    ctx.on('input', '[name=vFee]', function (i) { var rupiah = q.variabel.fee_konsultan_tipe === 'Nominal', v = rupiah ? angka(i.value) : angkaDesimal(i.value); if (rupiah) i.value = v ? v.toLocaleString('id-ID') : ''; q.variabel.fee_konsultan = v; if (!q.variabel.peran_konsultan) q.variabel.peran_konsultan = 'PEMBELI'; Pen.ubah(); });
     ctx.on('click', '[data-pil-ed] button', function (b) {
       q.Tipe_Penawaran = b.getAttribute('data-nilai');
       $$('[data-pil-ed] button', el).forEach(function (x) { x.classList.toggle('aktif', x === b); });
@@ -559,11 +559,11 @@ var Pen = {
   /* Konsultan perantara menitipkan penawaran dan menerima fee; konsultan pembeli tercantum di surat. */
   htmlKonsultan: function () {
     var q = Pen.E.q, v = q.variabel, dok = Pen.E.M.dok || {}; if (!q.Nama_Konsultan || !dok.FEE_KONSULTAN) return '';
-    var perantara = v.peran_konsultan === 'PERANTARA', rupiah = v.fee_konsultan_tipe === 'Nominal', nilai = v.fee_konsultan ? (rupiah ? Math.round(v.fee_konsultan).toLocaleString('id-ID') : v.fee_konsultan) : '';
+    var perantara = v.peran_konsultan === 'PERANTARA', sebutan = perantara ? 'referensi' : 'konsultan', rupiah = v.fee_konsultan_tipe === 'Nominal', nilai = v.fee_konsultan ? (rupiah ? Math.round(v.fee_konsultan).toLocaleString('id-ID') : v.fee_konsultan) : '';
     return '<fieldset><legend>Konsultan atau referensi?</legend>' +
       UI.bidang('Peran', UI.pilih('vPeranKons', [['PERANTARA', 'Referensi (dapat fee)'], ['PEMBELI', 'Konsultan pembeli']], perantara ? 'PERANTARA' : 'PEMBELI'), { penuh: true, bantu: perantara ? 'Klien yang membeli, jadi surat ditujukan ke klien. Nama pemberi referensi dan fee tidak tercetak di penawaran.' : 'Konsultan yang membeli, jadi surat ditujukan ke konsultan, dan nama perusahaan di atas disebut sebagai tempat pekerjaan. Isi Kepada Yth. dan Alamat dengan data konsultan.' }) +
-      (perantara ? UI.bidang('Fee referensi', '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
-        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee referensi" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
+      (perantara || dok.FEE_KONSULTAN > 1 ? UI.bidang('Fee ' + sebutan, '<div class="baris" style="flex-wrap:nowrap">' + UI.pilih('vFeeTipe', [['Persen', '%'], ['Nominal', 'Rp']], rupiah ? 'Nominal' : 'Persen', undefined, ' style="width:84px" aria-label="Jenis fee"') +
+        '<input class="in isi-penuh" name="vFee" inputmode="decimal" aria-label="Nilai fee ' + sebutan + '" value="' + esc(nilai) + '" placeholder="0"></div>', { bantu: (perantara ? '' : 'Isi hanya bila konsultan mendapat fee. Tidak tercetak di surat. ') + (rupiah ? 'Nilai rupiah.' : 'Persen dari penerimaan bersih (setelah PPh).') + ' Mengurangi margin dan ikut menentukan approval.' }) : '') + '</fieldset>';
   },
   /* Tidak menggambar ulang bila isinya sama, agar klik yang bersamaan dengan pindah isian tidak hilang. */
   isiBila: function (w, html) { if (w._isi !== html) { w._isi = html; w.innerHTML = html; } },
