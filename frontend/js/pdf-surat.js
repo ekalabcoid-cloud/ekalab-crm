@@ -154,8 +154,10 @@ function tabelSurat_(K, q, c, st) {
       tambah(it.Deskripsi + (it.Lokasi_Titik ? ' (' + it.Lokasi_Titik + ')' : ''), 'F2');
       if (it.Tipe === 'Pengujian') {
         if (it.Regulasi_Judul) tambah('Regulasi : ' + it.Regulasi_Judul, 'F1', '0.2 0.2 0.2');
-        tambah('Parameter : ' + (it.params || []).filter(function (p) { return p.dipilih !== false; }).map(function (p) { return p.nama; }).join(', '), 'F1', '0.2 0.2 0.2');
+        var dipilih = (it.params || []).filter(function (p) { return p.dipilih !== false; }), utama = dipilih.filter(function (p) { return !p.dukung; });   // pendukung hanya di lingkup teknis
+        tambah('Parameter : ' + (utama.length ? utama : dipilih).map(function (p) { return p.nama; }).join(', '), 'F1', '0.2 0.2 0.2');
       } else if (it.Deskripsi_Panjang) tambah(it.Deskripsi_Panjang, 'F1', '0.2 0.2 0.2');
+      if (teksIso_(it)) tambah(teksIso_(it), 'F3', '0.2 0.2 0.2');
       if (it.Catatan_Item) tambah(it.Catatan_Item, 'F3', '0.2 0.2 0.2');
       var angka = [String(it.Qty), it.Satuan_Qty, String(it.Frek), it.Satuan_Frek].map(function (t, k) { return pdfBungkus_(t, 'F1', uk, lebar[k + 2] - 4); });
       var min = Math.max.apply(null, angka.map(function (a) { return a.length; })), awal = true, n0 = brs.length;

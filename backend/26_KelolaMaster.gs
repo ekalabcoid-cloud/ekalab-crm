@@ -69,7 +69,9 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
       if (!Object.keys(patch).length) return;
       if (tabel === 'M_Parameter') { patch.Diperbarui_Oleh = u.nama; patch.Diperbarui_Pada = ts; }
       if (tabel === 'M_Lab_Subkon' && patch.Nama_Lab !== undefined) { if (!patch.Nama_Lab) throw tolak_('Nama lab wajib diisi.'); gantiNamaLab_(lama.Nama_Lab, patch.Nama_Lab, u); }
-      DB.update(tabel, id, patch); upd++; return;
+      DB.update(tabel, id, patch); upd++;
+      if (tabel === 'M_Parameter') sebarHargaIso_(lama, patch, u);
+      return;
     }
     // baris baru
     if (!(k.komersial ? hak.harga : hak.teknis)) throw galat_('FORBIDDEN', 'Peran Anda tidak boleh menambah data di tab ' + k.judul + '.');
@@ -125,14 +127,15 @@ aksi('master.simpanLab', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx
 
 /** Kenaikan / penurunan massal (%) HPP atau harga standar parameter. Dibulatkan ke atas per Rp 500. */
 aksi('master.naikMassal', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
-  var u = ctx.user, hak = hakMaster_(u), kolom = teks_(p.kolom), persen = Number(p.persen), ids = p.ids || [], n = 0, ts = sekarang_();
+  var u = ctx.user, hak = hakMaster_(u), kolom = teks_(p.kolom), persen = Number(p.persen), ids = p.ids || [], n = 0, grup = {}, ts = sekarang_();
   if (['HPP', 'Harga_Standar'].indexOf(kolom) < 0) throw tolak_('Kolom tidak dikenal.');
   if (!bolehUbahKolom_('M_Parameter', kolom, hak)) throw galat_('FORBIDDEN', 'Peran Anda tidak boleh mengubah ' + kolom.replace(/_/g, ' ') + '.');
   if (isNaN(persen) || !persen || persen < -90 || persen > 500) throw tolak_('Isi persen antara -90 dan 500.');
   ids.forEach(function (id) {
     var r = DB.get('M_Parameter', teks_(id)); if (!r || !(nomor_(r[kolom]) > 0)) return;
-    var v = Math.ceil(nomor_(r[kolom]) * (1 + persen / 100) / 500) * 500, patch = { Diperbarui_Oleh: u.nama, Diperbarui_Pada: ts }; patch[kolom] = v;
-    DB.update('M_Parameter', r.ID_Parameter, patch); n++;
+    var g = grupIso_(r); if (g && grup[g]) return; if (g) grup[g] = 1;          // satu grup naik satu kali
+    var v = Math.ceil(nomor_(r[kolom]) * (1 + persen / 100) / 500 - 1e-9) * 500, patch = { Diperbarui_Oleh: u.nama, Diperbarui_Pada: ts }; patch[kolom] = v;
+    DB.update('M_Parameter', r.ID_Parameter, patch); sebarHargaIso_(r, patch, u); n++;
   });
   catat_(u.email, 'Kenaikan massal ' + kolom + ' ' + persen + '% untuk ' + n + ' parameter');
   return { pesan: n + ' parameter diperbarui (' + (persen > 0 ? '+' : '') + persen + '%).', diperbarui: n };
@@ -151,9 +154,36 @@ aksi('master.simpanRegParam', { tulis: true, roles: PERAN_UBAH_HPP, fn: function
   var id = teks_(p.id), reg = DB.get('M_Regulasi', id); if (!reg) throw tolak_('Regulasi tidak ditemukan.');
   var seen = {}, rows = (p.rows || []).filter(function (r) { var k = teks_(r.ID_Parameter); if (!k || seen[k] || !DB.get('M_Parameter', k)) return false; seen[k] = 1; return true; });
   DB.hapusBila('M_Regulasi_Parameter', function (r) { return teks_(r.ID_Regulasi) === id; });
-  DB.insert('M_Regulasi_Parameter', rows.map(function (r, i) { return { ID_Regulasi: id, ID_Parameter: teks_(r.ID_Parameter), Urutan: i + 1, Waktu_Pengukuran: teks_(r.Waktu_Pengukuran), Baku_Mutu: teks_(r.Baku_Mutu), Wajib: teks_(r.Wajib) === 'Y' ? 'Y' : 'Opsional' }; }));
+  DB.insert('M_Regulasi_Parameter', rows.map(function (r, i) { return { ID_Regulasi: id, ID_Parameter: teks_(r.ID_Parameter), Urutan: i + 1, Waktu_Pengukuran: teks_(r.Waktu_Pengukuran), Baku_Mutu: teks_(r.Baku_Mutu), Wajib: ['Y', 'Pendukung'].indexOf(teks_(r.Wajib)) > -1 ? teks_(r.Wajib) : 'Opsional' }; }));
   catat_(ctx.user.email, 'Parameter regulasi ' + (reg.Nama_Sheet_LHU || id) + ': ' + rows.length + ' parameter');
   return { pesan: 'Parameter regulasi disimpan (' + rows.length + ' parameter).', n: rows.length };
+} });
+
+/**
+ * Tandai parameter pendukung di semua regulasi emisi cerobong sekaligus. Hanya parameter tanpa baku mutu yang ditandai (calonDukung_),
+ * jadi CO yang punya baku mutu (mis. genset) tetap berharga. Regulasi emisi kendaraan tidak ikut karena tidak punya data cerobong.
+ * Tanpa p.terapkan hanya mengembalikan daftarnya untuk diperiksa.
+ */
+aksi('master.tandaiDukung', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx, p) {
+  var par = {}, mat = {}, reg = {}, hasil = [], n = 0;
+  DB.all('M_Parameter').forEach(function (r) { par[teks_(r.ID_Parameter)] = r; });
+  DB.all('M_Matriks').forEach(function (r) { if (teks_(r.Kode_Matriks) === 'UE' || /emisi/i.test(r.Nama_Matriks)) mat[teks_(r.Kode_Matriks)] = 1; });
+  DB.all('M_Regulasi').forEach(function (r) { if (mat[teks_(r.Kode_Matriks)]) reg[teks_(r.ID_Regulasi)] = { id: teks_(r.ID_Regulasi), nama: r.Nama_Sheet_LHU || r.Judul_Regulasi, rows: [], cerobong: false }; });
+  DB.all('M_Regulasi_Parameter').forEach(function (r) {
+    var g = reg[teks_(r.ID_Regulasi)], m = par[teks_(r.ID_Parameter)]; if (!g) return;
+    g.rows.push(r); if (m && (peranIso_(m) || /cerobong/i.test(m.Nama_Parameter))) g.cerobong = true;
+  });
+  Object.keys(reg).forEach(function (id) {
+    var g = reg[id]; if (!g.cerobong) return;
+    var tandai = g.rows.filter(function (r) { var m = par[teks_(r.ID_Parameter)]; return m && teks_(r.Wajib) !== 'Pendukung' && calonDukung_(m, teks_(r.Baku_Mutu)); });
+    if (!tandai.length) return;
+    n += tandai.length; hasil.push({ id: id, nama: g.nama, param: tandai.map(function (r) { return par[teks_(r.ID_Parameter)].Nama_Parameter; }) });
+    if (!p.terapkan) return;
+    DB.hapusBila('M_Regulasi_Parameter', function (r) { return teks_(r.ID_Regulasi) === id; });
+    DB.insert('M_Regulasi_Parameter', g.rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = r[k]; }); if (tandai.indexOf(r) > -1) o.Wajib = 'Pendukung'; return o; }));
+  });
+  if (p.terapkan && n) catat_(ctx.user.email, 'Tandai parameter pendukung emisi: ' + n + ' parameter di ' + hasil.length + ' regulasi');
+  return { n: n, regulasi: hasil, pesan: !n ? 'Semua parameter pendukung sudah ditandai.' : n + ' parameter di ' + hasil.length + ' regulasi emisi ditandai sebagai pendukung.' };
 } });
 
 /* ---------- usulan parameter: sales mengusulkan dari editor, Manajer Teknis memverifikasi ---------- */

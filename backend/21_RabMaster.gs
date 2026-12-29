@@ -12,6 +12,7 @@
  */
 var TAB_RAB_MASTER = ['M_Matriks', 'M_Regulasi', 'M_Parameter', 'M_Regulasi_Parameter', 'M_Paket_Jasa', 'M_Komponen_Biaya', 'M_Ketentuan', 'M_Lab_Subkon', 'Usulan_Parameter'];
 JAGA_BILA_ISI.M_Parameter = ['HPP', 'Harga_Standar', 'Metode_Analisis', 'Pelaksana', 'Lab_Subkon', 'Lama_Uji_Hari', 'Diperbarui_Oleh', 'Diperbarui_Pada'];
+JAGA_BILA_ISI.M_Regulasi_Parameter = ['Wajib'];   // tanda Pendukung tidak kembali menjadi wajib
 JAGA_BILA_ISI.M_Paket_Jasa = ['HPP', 'Harga_Standar', 'Siklus_Bulan'];
 JAGA_BILA_ISI.M_Komponen_Biaya = ['Tarif_HPP', 'Harga_Jual_Standar'];
 /** Pengaturan yang disalin dari DB RAB bila di v4 masih kosong / masih nilai bawaan. */
@@ -86,7 +87,7 @@ function nomor_(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
 function cfgRab_() {
   return { MARGIN_MIN: nomor_(pengaturan_('MARGIN_MIN', '40')), MARGIN_TIER2: nomor_(pengaturan_('MARGIN_TIER2', '35')), MARGIN_DIREKTUR: nomor_(pengaturan_('MARGIN_DIREKTUR', '31')), MARGIN_TARGET: nomor_(pengaturan_('MARGIN_TARGET', '50')),
     POTONGAN_SPV_MAKS: nomor_(pengaturan_('POTONGAN_SPV_MAKS', '10')), PPN_PERSEN: nomor_(pengaturan_('PPN_PERSEN', '11')), PPH_PERSEN: nomor_(pengaturan_('PPH_PERSEN', '2')),
-    FEE_DEFAULT_PERSEN: nomor_(pengaturan_('FEE_DEFAULT_PERSEN', '0')) };
+    FEE_DEFAULT_PERSEN: nomor_(pengaturan_('FEE_DEFAULT_PERSEN', '0')), ISO: 1, BATAS_SALES: 1 };
 }
 
 /**
@@ -131,7 +132,7 @@ function sensorMaster_(u, m) {
 
 aksi('rab.master', { cache: true, roles: PERAN_RAB, fn: function (ctx) {
   var m = sensorMaster_(ctx.user, masterRab_());
-  m.cfg = cfgRab_();
+  m.cfg = cfgRab_(); if (!lihatHpp_(ctx.user)) m.cfg = { PPN_PERSEN: m.cfg.PPN_PERSEN, ISO: m.cfg.ISO, BATAS_SALES: m.cfg.BATAS_SALES };   // batas margin tidak dikirim ke sales
   m.lihatHpp = lihatHpp_(ctx.user);
   m.kosong = !m.regulasi.length && !m.paket.length;
   m.dok = dokSt_(false);

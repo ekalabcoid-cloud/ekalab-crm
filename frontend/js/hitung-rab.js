@@ -10,10 +10,16 @@
  *   Tingkat approval  = maks(tingkat margin, tingkat potongan, tingkat batas bawah): 0 tidak perlu, 1 SPV ke atas, 1.5 Manajer Sales ke atas, 2 Direktur
  *   (1.5, bukan 3 tingkat bulat: data lama menyimpan 2 = Direktur dan tetap harus dibaca begitu)
  *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
+ *   Batas bawah sales = yang lebih tinggi antara harga rekomendasi dan batas bawah. Penawaran buatan sales (Level_Pembuat 0) di bawahnya perlu approval;
+ *   dibandingkan dengan harga SETELAH diskon global, supaya diskon tidak melewati batas.
+ *
+ * Emisi cerobong: parameter pendukung (Wajib = 'Pendukung' di regulasi) tetap dikerjakan lab tetapi harga dan HPP-nya 0.
+ *   Bila Persen Isokinetik dipilih, harganya adalah harga gabungan partikulat + isokinetik + pendukung, jadi partikulat tidak dihitung lagi.
  *
  * q   : penawaran dari editor { Level_Pembuat (diisi server), Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
  * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, kargo, aturanOps }
- * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_DIREKTUR, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
+ * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_DIREKTUR, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN, ISO, BATAS_SALES }
+ *       (ISO dan BATAS_SALES = server sudah mengenal aturan emisi isokinetik dan batas bawah sales)
  */
 function hitungPenawaran_(q, m, cfg) {
   function bil(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
@@ -60,6 +66,13 @@ function hitungPenawaran_(q, m, cfg) {
         o.Regulasi_Judul = reg.Judul_Regulasi || o.Regulasi_Judul || '';
         o.Regulasi_Sheet = reg.Nama_Sheet_LHU || o.Regulasi_Sheet || '';
         (o.paramsSnapshot || []).forEach(function (x) { snap[x.id] = x; });
+        var iso = null, adaPartikulat = false;
+        if (cfg.ISO) (o.params || []).forEach(function (pp) {
+          var pm = pp.dipilih === false ? null : ix.par[String(pp.id || pp)], pr = pm ? peranIso_(pm) : '';
+          if (pr === 'iso' && (!iso || bil(pm.Harga_Standar) > bil(iso.Harga_Standar))) iso = pm;
+          if (pr === 'partikulat') adaPartikulat = true;
+        });
+        o.Mode_Iso = iso ? 'iso' : adaPartikulat ? 'non' : '';
         (o.params || []).forEach(function (pp) {
           var id = String(pp.id || pp), pm = ix.par[id], sn = snap[id] || {}, r = rp[id] || {};
           var po = pm ? { id: id, nama: pm.Nama_Parameter, satuan: pm.Satuan, metode: pm.Metode_Analisis, akr: pm.Terakreditasi === 'Y', ins: pm.Insitu === 'Y', pel: pm.Pelaksana || '', lab: pm.Lab_Subkon || '',
@@ -68,9 +81,19 @@ function hitungPenawaran_(q, m, cfg) {
           if (!po || !po.id) return;
           if (pp.dipilih === false) { po.dipilih = false; params.push(po); return; }
           po.dipilih = true;
+          var termasukHpp = false;
+          if (pm && cfg.ISO) {
+            var pr = peranIso_(pm);
+            po.dukung = r.wajib === 'Pendukung' || !!(iso && pr === 'khusus' && !adaBakuMutu_(po.baku));
+            if (po.dukung) { po.harga = 0; if (po.hpp !== undefined) po.hpp = 0; }
+            else if (iso && pr === 'partikulat') {                     // harga isokinetik yang lebih kecil dari partikulat berarti belum diisi sebagai harga gabungan: keduanya tetap dihitung
+              if (bil(iso.Harga_Standar) >= po.harga) { po.harga = 0; po.termasuk = true; }
+              if (po.hpp !== undefined && bil(iso.HPP) >= po.hpp) { po.hpp = 0; termasukHpp = true; }
+            }
+          }
           if (po.hpp === undefined) adaHpp = false; else hpp += bil(po.hpp);
           std += bil(po.harga);
-          if (po.hpp !== undefined && !(bil(po.hpp) > 0)) hppKosong.push(po.nama);
+          if (po.hpp !== undefined && !po.dukung && !termasukHpp && !(bil(po.hpp) > 0)) hppKosong.push(po.nama);
           if (po.usulan) unverified.push(po.nama);
           params.push(po);
         });
@@ -105,7 +128,7 @@ function hitungPenawaran_(q, m, cfg) {
       o.Harga_Batas_Direktur = adaHpp && hpp > 0 && denomDir > 0 ? ribuan(hpp / denomDir) : 0;
       o.Di_Bawah_Batas = !o.Ditanggung && o.Harga_Batas_Bawah > 0 && o.Harga_Satuan < o.Harga_Batas_Bawah;
       o.Tier_Item = o.Di_Bawah_Batas ? tingkatItem_(o.Harga_Satuan, o.Harga_Batas_Manajer, o.Harga_Batas_Direktur) : 0;
-      if (o.Tier_Item) { bawahBatas.push({ id: o.ID_Item || '', deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: o.Harga_Batas_Bawah, tier: o.Tier_Item }); if (o.Tier_Item > tierBatas) tierBatas = o.Tier_Item; }
+      o.Harga_Batas_Sales = Math.max(o.Harga_Rekomendasi, o.Harga_Batas_Bawah);
       if (!o.Ditanggung && std > 0 && n > 0) dasarStd.push(o);
       so.subtotal += o.Harga_Total;
       if (adaHpp) {
@@ -147,6 +170,16 @@ function hitungPenawaran_(q, m, cfg) {
     if (o.Potongan_Persen > 0 && !(o.HPP_Satuan > 0)) { potItem.push({ deskripsi: o.Deskripsi || '-', persen: o.Potongan_Persen }); if (o.Potongan_Persen > potMaks) potMaks = o.Potongan_Persen; }
   });
 
+  var batasSales = !!cfg.BATAS_SALES && !(Number(q.Level_Pembuat) >= 1);
+  sections.forEach(function (s) { s.items.forEach(function (o) {
+    var efektif = batasSales ? o.Harga_Satuan * faktorDiskon : o.Harga_Satuan;
+    o.Di_Bawah_Sales = batasSales && !o.Ditanggung && efektif < o.Harga_Batas_Sales - 0.5;
+    if (o.Di_Bawah_Sales && !o.Tier_Item) o.Tier_Item = 1;
+    if (!o.Tier_Item) return;
+    bawahBatas.push({ id: o.ID_Item || '', deskripsi: o.Deskripsi || '-', harga: bulat(efektif), batas: batasSales ? o.Harga_Batas_Sales : o.Harga_Batas_Bawah, tier: o.Tier_Item });
+    if (o.Tier_Item > tierBatas) tierBatas = o.Tier_Item;
+  }); });
+
   var lainTotal = 0, rabLain = [];
   lain.forEach(function (l) {
     var j = l.Tipe === 'Persen' ? bulat(pb * bil(l.Nilai) / 100) : bulat(l.Nilai);
@@ -161,7 +194,7 @@ function hitungPenawaran_(q, m, cfg) {
   var tierPotongan = potMaks <= 0 ? 0 : (potMaks <= potSpv + 1e-9 ? 1 : 2);
   var tier0 = Math.max(tierMargin, tierPotongan, tierBatas), tier = tingkatPembuat_(tier0, q.Level_Pembuat), alasan = [];
   if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + String(batasMargin_(tierMargin, cfg)).replace('.', ',') + '%');
-  if (tierBatas) alasan.push(bawahBatas.length + ' item di bawah batas bawah' + (tierBatas === 2 ? ' (sangat rendah)' : ''));
+  if (tierBatas) alasan.push(bawahBatas.length + ' item di bawah batas bawah' + (batasSales ? ' sales' : '') + (tierBatas === 2 ? ' (sangat rendah)' : ''));
   if (tierPotongan) alasan.push('Potongan ' + String(potMaks).replace('.', ',') + '% dari harga standar' + (tierPotongan === 2 ? ' (lebih dari ' + potSpv + '%)' : ''));
   if (tier !== tier0) alasan.push('Penawaran buatan SPV atau pimpinan');
 
@@ -178,6 +211,26 @@ function hitungPenawaran_(q, m, cfg) {
     warnings: warnings, hppKosong: hppKosong, unverified: unverified
   };
 }
+
+/**
+ * Peran parameter dalam pengukuran partikulat cerobong:
+ *   'iso' = Persen Isokinetik, 'partikulat' = partikulat emisi (mg/Nm3 atau SNI 7117; debu ambien dan udara kerja tidak termasuk),
+ *   'khusus' = data yang hanya diukur bila isokinetik (titik lintas, bobot molekul, kadar uap air), '' = lainnya.
+ */
+function peranIso_(p) {
+  var n = String(p.Nama_Parameter || '');
+  if (/isokinetik/i.test(n)) return 'iso';
+  if (/titik lintas|bobot molekul|uap air/i.test(n)) return 'khusus';
+  return /partik(ulat|el)/i.test(n) && (/^\s*mg\s*\/\s*Nm/i.test(String(p.Satuan || '')) || /7117/.test(String(p.Metode_Analisis || ''))) ? 'partikulat' : '';
+}
+/** Baku mutu kosong atau hanya tanda strip berarti parameter tidak diatur batasnya. */
+function adaBakuMutu_(v) { return /[^\s\-\u2013\u2014]/.test(String(v === undefined || v === null ? '' : v)); }
+/** Data lapangan yang dalam regulasi emisi hanya pendukung perhitungan, selama tidak punya baku mutu. */
+function calonDukung_(p, baku) {
+  return !adaBakuMutu_(baku) && (peranIso_(p) === 'khusus' || !peranIso_(p) && /kecepatan|velocity|laju alir|flow ?rate|suhu|tekanan|pressure|cerobong|bahan bakar|kapasitas|oksigen|karbon ?dioksida|karbon ?monoksida|efisiensi pembakaran/i.test(String(p.Nama_Parameter || '')));
+}
+/** Kalimat cara pengerjaan partikulat untuk surat dan lingkup teknis. */
+function teksIso_(it) { return it.Mode_Iso === 'iso' ? 'Partikulat dikerjakan secara isokinetik, sudah termasuk parameter pendukung tanpa biaya tambahan.' : it.Mode_Iso === 'non' ? 'Partikulat dikerjakan tanpa isokinetik.' : ''; }
 
 function namaTingkatApr_(tier) { return tier >= 2 ? 'Direktur' : tier > 1 ? 'Manajer Sales' : tier ? 'SPV / Manajer Sales' : ''; }
 /** Batas margin (%) yang dilanggar pada satu tingkat. Tanpa MARGIN_DIREKTUR (server lama) jenjang Manajer Sales tidak ada. */
