@@ -37,14 +37,20 @@ function alurJob(j, sla, hMin) {
   var o = { selesai: [d1, d2, d3, d4, d5], aktif: aktif, pct: pct, target: target, draft: draft, hDraft: hDraft, hTempo: hTempo,
     bas: basAda(j.stTitik), sla: hDraft !== null && hDraft <= 2, telat: hTempo !== null && hTempo < 0 };
   // termin yang sudah waktunya ditagih (DP sejak Won, CBD sejak sampel diregistrasi), tidak menunggu LHU
-  o.tagih = j.termin ? siapTagihTermin_(j.termin.rows, j.termin.bayar, { lab: aktif >= 3, lhu: d4 }, isoHari()) : [];
+  // termin setelah LHU menunggu LHU semua lokasi yang ditagih bersama; lhuQL: [LHU terbit, jumlah lokasi]
+  var L = j.lhuQL, siap = function (lhu) { return j.termin ? siapTagihTermin_(j.termin.rows, j.termin.bayar, { lab: aktif >= 3, lhu: lhu }, isoHari()) : []; };
+  o.tagih = siap(L ? L[0] >= L[1] : d4);
+  o.tungguLbl = d4 && L && L[0] < L[1] ? siap(true).filter(function (r) { return !o.tagih.some(function (x) { return x.id === r.id; }); }).map(function (r) { return r.nama; }).join(', ') : '';
+  o.tunggu = o.tungguLbl ? L : null;
+  o.jeda = !!o.tunggu && !o.tagih.length && !j.termin.rows.some(function (r) { return stTermin_(j.termin.bayar, r.id) === 'Terkirim'; });   // belum ada yang bisa dikerjakan Finance
   o.tahanLhu = j.tahanLhu && !d5 && aktif >= 4 ? j.tahanLhu : '';
   o.peringatan = o.bas || o.sla || o.telat || !!o.tahanLhu;
   if (aktif === 1) { o.tahap = 'SAMPLING'; o.judul = s1 === 'Menunggu Jadwal' ? 'Menunggu Jadwal Sampling' : s1; o.giliran = j.petugas ? 'Petugas: ' + j.petugas : 'Giliran: Tim Sampling'; o.cta = s1 === 'Menunggu Jadwal' ? 'Jadwalkan' : 'Update Sampling'; o.warna = s1 === 'Menunggu Jadwal' ? 'kuning' : 'biru'; }
   else if (aktif === 2) { o.tahap = 'REGISTRASI'; o.judul = s2.indexOf('Kurang') > -1 ? 'Dokumen/Sampel Kurang' : 'Menunggu Registrasi & WO'; o.giliran = 'Giliran: CS Lab / Reporting'; o.cta = 'Isi Kode WO'; o.warna = s2.indexOf('Kurang') > -1 ? 'merah' : 'ungu'; }
   else if (aktif === 3) { o.tahap = 'LAB'; o.judul = s3 === 'Menunggu Kodefikasi' ? 'Siap Masuk Lab' : s3; o.giliran = j.targetLab ? 'Target lab: ' + tglId(j.targetLab) : 'Giliran: Analis Lab'; o.cta = 'Update Lab'; o.warna = 'kuning'; }
   else if (aktif === 4) { o.tahap = 'REPORTING'; o.judul = s4 === 'Menunggu LHUS' ? 'LHUS Terbit • Buat Draft LHU' : s4; o.giliran = target ? 'Target final: ' + tglId(target) : 'Giliran: Tim Reporting'; o.cta = 'Proses LHU'; o.warna = 'nila'; }
-  else if (aktif === 5) { o.tahap = 'FINANCE'; o.judul = s5 === 'Belum Invoice' ? 'LHU Terbit • Siap Tagih' : s5; o.giliran = 'Giliran: Tim Finance'; o.cta = 'Update Invoice'; o.warna = 'hijau'; }
+  else if (aktif === 5) { o.tahap = 'FINANCE'; o.judul = s5 === 'Belum Invoice' ? 'LHU Terbit • Siap Tagih' : s5; o.giliran = 'Giliran: Tim Finance'; o.cta = 'Update Invoice'; o.warna = 'hijau';
+    if (o.jeda) { o.judul = 'LHU Terbit • Menunggu Lokasi Lain'; o.giliran = 'LHU terbit ' + o.tunggu[0] + ' dari ' + o.tunggu[1] + ' lokasi'; o.cta = 'Lihat Detail'; o.warna = 'kuning'; } }
   else { o.tahap = 'FINANCE'; o.judul = 'Selesai & Lunas 100%'; o.giliran = j.invoice ? 'Inv: ' + j.invoice : 'Order tuntas'; o.cta = 'Lihat Detail'; o.warna = 'hijau'; }
   o.tagihLbl = o.tagih.map(function (r) { return r.nama + (r.jenis === 'P' ? ' ' + persenTermin_(r.nilai) : ''); }).join(', ');
   return o;
@@ -369,7 +375,7 @@ Router.daftar('tracking', {
       var hitung = { ALL: 0, SAYA: 0, PERINGATAN: 0, SELESAI: 0 }, perTahap = TAHAP.map(function () { return { aktif: 0, selesai: 0, tunggu: 0 }; });
       var baris = [];
       D.jobs.forEach(function (j) {
-        var a = alurJob(j, sla, hMin), selesai = a.aktif === 6, saya = !selesai && ((hak.tahap || []).indexOf(a.tahap) > -1 || (a.tagih.length && (hak.tahap || []).indexOf('FINANCE') > -1));
+        var a = alurJob(j, sla, hMin), selesai = a.aktif === 6, saya = !selesai && ((!a.jeda && (hak.tahap || []).indexOf(a.tahap) > -1) || (a.tagih.length && (hak.tahap || []).indexOf('FINANCE') > -1));
         a.selesai.forEach(function (x, i) { if (x) perTahap[i].selesai++; });
         if (!selesai) { perTahap[a.aktif - 1].aktif++; if (a.aktif === 1 && (j.stSampling || 'Menunggu Jadwal') === 'Menunggu Jadwal') perTahap[0].tunggu++; }
         if (!cocokCari(j, s.cari, ['company', 'nomorQl', 'wo', 'kodeSampel', 'konsultan', 'sales', 'petugas', 'invoice', 'cerobong'])) return;
@@ -399,10 +405,10 @@ Router.daftar('tracking', {
         html += '<div style="margin-bottom:12px">' + pilPil([['ALL', 'Berjalan'], ['SAYA', 'Antrean saya', hitung.SAYA], ['PERINGATAN', '⚠️ Perlu perhatian', hitung.PERINGATAN], ['SELESAI', 'Tuntas', hitung.SELESAI]], s.cepat, 'cepat') +
           (s.tahap !== 'ALL' ? ' <button class="btn kecil" data-aksi="tahap" data-id="ALL">' + ikon('tutup') + ' Tahap ' + esc(TAHAP.filter(function (t) { return t.k === s.tahap; })[0].label) + '</button>' : '') + '</div>';
         html += UI.tabelBertahap(ctx, 'utama', baris, function (x) {
-          var j = x.j, a = x.a, bolehT = hak.tahap || [], milik = a.aktif < 6 && bolehT.indexOf(a.tahap) > -1, tagih = !milik && a.tagih.length > 0 && bolehT.indexOf('FINANCE') > -1, izin = kunciJob[j.id];
+          var j = x.j, a = x.a, bolehT = hak.tahap || [], milik = a.aktif < 6 && !a.jeda && bolehT.indexOf(a.tahap) > -1, tagih = !milik && a.tagih.length > 0 && bolehT.indexOf('FINANCE') > -1, izin = kunciJob[j.id];
           var berkala = !hak.blind && j.qlId && (/kontrak/i.test(j.skemaTermin || j.skemaQl || '') || /-T\d/.test(j.nomorQl || ''));
           var peringatan = (a.bas ? '<span class="lencana kuning">⚠️ BAS berubah</span>' : '') + (a.sla ? '<span class="lencana ' + (a.hDraft < 0 ? 'merah' : 'kuning') + '">Draft LHU ' + labelHari(a.hDraft) + '</span>' : '') +
-            (a.tagih.length ? '<span class="lencana hijau">💰 Siap ditagih: ' + esc(a.tagihLbl) + '</span>' : '') + (a.tahanLhu ? '<span class="lencana kuning">⚠️ ' + esc(a.tahanLhu) + ' belum lunas, tahan LHU</span>' : '') +
+            (a.tagih.length ? '<span class="lencana hijau">💰 Siap ditagih: ' + esc(a.tagihLbl) + '</span>' : '') + (a.tunggu ? '<span class="lencana kuning">⏳ ' + esc(a.tungguLbl) + ' menunggu LHU: ' + a.tunggu[0] + '/' + a.tunggu[1] + ' lokasi</span>' : '') + (a.tahanLhu ? '<span class="lencana kuning">⚠️ ' + esc(a.tahanLhu) + ' belum lunas, tahan LHU</span>' : '') +
             (a.telat ? '<span class="lencana merah">Invoice lewat ' + (-a.hTempo) + ' hari</span>' : '') + (izin ? '<span class="lencana kuning">' + ikon('kunci') + ' izin diminta</span>' : '') + lencanaTagihan(j);
           var jadwal = [j.tglRencana ? '🚐 ' + tglId(j.tglRencana) + (j.tglSelesaiRencana && j.tglSelesaiRencana !== j.tglRencana ? ' – ' + tglId(j.tglSelesaiRencana) : '') : '',
             a.draft && a.aktif < 5 ? '📝 Draft ' + tglId(a.draft) : '', a.target && a.aktif < 5 ? '🏁 Final ' + tglId(a.target) : '', j.jatuhTempo && a.aktif < 6 ? '💳 Tempo ' + tglId(j.jatuhTempo) : ''].filter(Boolean);

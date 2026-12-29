@@ -309,7 +309,7 @@ aksi('ql.deal', { tulis: true, roles: PERAN_QL,
       var log = label.length ? label.join(', ') : 'Data Skema/Nilai Deal';
       patch.Catatan_FollowUp = catatanBaru_(q.Catatan_FollowUp, '[' + tglIndo_() + ' - Susulkan/Perbarui Dokumen Deal oleh ' + u.nama + ']\nDokumen diperbarui & otomatis terkunci kembali: ' + log);
     }
-    var qBaru = DB.update('Quotations', p.id, patch);
+    var lokasiLama = lokasiQL_(q), qBaru = DB.update('Quotations', p.id, patch);
     if (sentuhTermin) { T.ver = T.ver || 1; simpanTermin_(T, qBaru, jobs); }
 
     // Sinkron ke Job_Tracking (slot 3) bila job sudah ada; skema bayarnya sudah diperbarui oleh simpanTermin_
@@ -339,9 +339,10 @@ aksi('ql.deal', { tulis: true, roles: PERAN_QL,
       }
     }
     sinkronWonKeCustomer_(DB.get('Quotations', p.id));
-    if (typeof sinkronJobDariQL_ === 'function') sinkronJobDariQL_(DB.get('Quotations', p.id));
+    var infoJob = '', qAkhir = DB.get('Quotations', p.id);
+    if (sudahWon && patch.Sub_Companies_Json !== undefined) infoJob = sinkronLokasiBaru_(qAkhir, lokasiLama); else sinkronJobDariQL_(qAkhir);
     catat_(u.email, (sudahWon ? 'Update/Susulkan Dokumen Deal QL: ' : 'Upload PO/SPK & Won QL: ') + q.Nomor_QL + ' (' + (label.join(', ') || ringkasSkema) + ')');
-    return { pesan: sudahWon ? 'Dokumen deal tersimpan, tersinkron, dan otomatis terkunci kembali.'
+    return { pesan: sudahWon ? 'Dokumen deal tersimpan, tersinkron, dan otomatis terkunci kembali.' + infoJob
       : 'Deal (Won) tersimpan dan dokumen dikunci otomatis.' + (jadwal ? ' Tahap 1 masuk buku ' + bb + ' dan ' + jadwal + ' tahap berikutnya dijadwalkan.' : '') };
   } });
 
@@ -383,10 +384,14 @@ aksi('ql.edit', { tulis: true, roles: PERAN_QL.concat(['FINANCE']), fn: function
     }
   }
   patch.Status_PPN = st; patch.Nilai_Total = totalPlusPpn_(dpp, st);
+  var lokasiLama = lokasiQL_(q), infoJob = '';
   DB.update('Quotations', p.id, patch);
-  if (status === 'Won') { sinkronWonKeCustomer_(DB.get('Quotations', p.id)); if (typeof sinkronJobDariQL_ === 'function') sinkronJobDariQL_(DB.get('Quotations', p.id)); }
+  if (status === 'Won') {
+    var qBaru = DB.get('Quotations', p.id); sinkronWonKeCustomer_(qBaru);
+    if (patch.Sub_Companies_Json !== undefined) infoJob = sinkronLokasiBaru_(qBaru, lokasiLama); else sinkronJobDariQL_(qBaru);
+  }
   catat_(u.email, 'Edit QL ' + q.Nomor_QL + ': "' + (patch.Nama_Perusahaan || q.Nama_Perusahaan) + '"' + cat + ' [Status: ' + status + ']');
-  return { pesan: 'Penawaran ' + q.Nomor_QL + ' diperbarui.' };
+  return { pesan: 'Penawaran ' + q.Nomor_QL + ' diperbarui.' + infoJob };
 } });
 
 /** Saran isian form QL: nama perusahaan (Customers + Leads, tanpa embel-embel [via]) dan nama konsultan.
