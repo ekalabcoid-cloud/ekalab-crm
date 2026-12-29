@@ -5,7 +5,7 @@
 aksiBaca('master.tabel master.regParam');
 
 var PILIHAN_MASTER = { Aktif: ['Y', 'N', 'Usulan'], Terakreditasi: ['Y', 'N'], Insitu: ['Y', 'N'], Pelaksana: ['Internal', 'Subkon', ''], Kelompok: ['Operasional', 'Lain-lain'], Tipe: ['Nominal', 'Persen'],
-  Default: ['Y', 'N'], Wilayah: ['Nasional', 'Provinsi', 'Kawasan', 'Pertek'], Wajib: ['Y', 'Opsional'] };
+  Default: ['Y', 'N'], Wilayah: ['Nasional', 'Provinsi', 'Kawasan', 'Pertek'], Wajib: ['Y', 'Pendukung', 'Opsional'] };
 var PANJANG_MASTER = ['Teks', 'Judul_Regulasi', 'Deskripsi_Default', 'Alasan', 'Catatan_Teknis'];
 var PER_HAL_MASTER = 100;
 
@@ -116,6 +116,7 @@ Router.daftar('master', {
       h += '<span class="redup kecil">' + angkaId(rows.length) + ' baris</span><span style="flex:1"></span>';
       if (D.tambah) h += '<button class="btn" data-aksi="tambah-baris">' + ikon('plus') + ' Baris</button>';
       if (t === 'M_Parameter' && (D.ubah.indexOf('HPP') > -1 || D.ubah.indexOf('Harga_Standar') > -1)) h += '<button class="btn" data-aksi="naik-massal">% Kenaikan massal</button>';
+      if (t === 'M_Regulasi' && (D.hak || {}).teknis) h += '<button class="btn" data-aksi="tandai-dukung">Tandai pendukung emisi</button>';
       h += '<button class="btn" data-aksi="ekspor">' + ikon('unggah') + ' Excel</button>';
       if (bisaUbah) h += '<label class="btn" style="cursor:pointer">' + ikon('unggah') + ' Impor Excel<input type="file" data-impor accept=".xlsx,.xls,.csv" hidden></label>';
       h += '</div>';
@@ -224,6 +225,7 @@ function pasangMaster(ctx, s, D) {
     inp.value = '';
   });
   ctx.aksi('naik-massal', function () { naikMassal(ctx, s, D); });
+  ctx.aksi('tandai-dukung', function (_, b) { tandaiDukung(ctx, b); });
   ctx.aksi('reg-param', function (id) { editorRegParam(ctx, D, id); });
   ctx.aksi('verifikasi', function (id) { verifikasiUsulan(ctx, D, id); });
 }
@@ -243,6 +245,20 @@ function naikMassal(ctx, s, D) {
   return m;
 }
 
+/* Tandai parameter pendukung di semua regulasi emisi cerobong: periksa daftarnya dulu, lalu terapkan sekali. */
+function tandaiDukung(ctx, btn) {
+  UI.proses(btn, function () { return T('master.tandaiDukung', {}); }).then(function (r) {
+    if (!r.n) { UI.toast(r.pesan, 'ok'); return; }
+    UI.modal({ judul: 'Tandai parameter pendukung emisi', sub: r.n + ' parameter di ' + r.regulasi.length + ' regulasi', lebar: true,
+      isi: '<p class="kecil redup" style="margin-top:0">Parameter ini tidak punya baku mutu di regulasinya. Setelah ditandai, harganya Rp 0 di penawaran dan namanya tidak ditulis di surat, tetapi tetap tercantum di lingkup teknis untuk lab dan sampling. Parameter yang punya baku mutu tidak ikut ditandai.</p>' +
+        r.regulasi.map(function (g) { return '<div class="kartu isi kecil" style="margin-bottom:8px"><b>' + esc(g.nama) + '</b><div class="redup">' + esc(g.param.join(', ')) + '</div></div>'; }).join(''),
+      tombol: [{ label: 'Batal' }, { label: ikon('cek') + ' Tandai semua', kelas: 'utama', aksi: function (m, b) {
+        UI.proses(b, function () { return T('master.tandaiDukung', { terapkan: true }, { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] }); })
+          .then(function (h) { m.tutup(); UI.toast(h.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e); });
+      } }] });
+  }, function (e) { UI.galat(e); });
+}
+
 function editorRegParam(ctx, D, regId) {
   var reg = D.rows.filter(function (r) { return r.ID_Regulasi === regId; })[0] || {}, boleh = !!(D.hak || {}).teknis, rows = null;
   var m = UI.modal({ judul: 'Parameter regulasi', sub: reg.Nama_Sheet_LHU || regId, lebar: true, isi: '<div data-rpe>' + Kerangka.tabel() + '</div>',
@@ -260,7 +276,7 @@ function editorRegParam(ctx, D, regId) {
         return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.Nama_Parameter) + '</td><td>' + esc(r.Satuan) + '</td>' +
           '<td><input class="in" data-i="' + i + '" data-f="Waktu_Pengukuran" value="' + esc(r.Waktu_Pengukuran) + '"' + dis + '></td>' +
           '<td><input class="in" data-i="' + i + '" data-f="Baku_Mutu" value="' + esc(r.Baku_Mutu) + '"' + dis + '></td>' +
-          '<td><select class="in" data-i="' + i + '" data-f="Wajib"' + dis + '>' + UI.pilihan([['Y', 'Y'], ['Opsional', 'Opsional']], r.Wajib === 'Y' ? 'Y' : 'Opsional') + '</select></td>' +
+          '<td><select class="in" data-i="' + i + '" data-f="Wajib"' + dis + '>' + UI.pilihan([['Y', 'Wajib'], ['Pendukung', 'Pendukung (tanpa harga)'], ['Opsional', 'Opsional']], ['Y', 'Pendukung'].indexOf(r.Wajib) > -1 ? r.Wajib : 'Opsional') + '</select></td>' +
           (boleh ? '<td style="white-space:nowrap">' + (i ? '<button class="btn mini" data-naik="' + i + '" aria-label="Naikkan">' + ikon('naik') + '</button> ' : '') + '<button class="btn mini" data-hapus="' + i + '" aria-label="Hapus">' + ikon('hapus') + '</button></td>' : '') + '</tr>';
       }).join('') : '<tr><td colspan="7">' + UI.kosong('Belum ada parameter.') + '</td></tr>') + '</tbody></table></div>' +
       (boleh ? '<div class="form" style="margin-top:12px"><div class="penuh"><label>Tambah parameter (ketik nama, pilih dari master)</label><input class="in" data-tambah placeholder="mis. TSS, BOD, Kebisingan…"></div></div>' : '');

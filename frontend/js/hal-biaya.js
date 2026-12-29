@@ -33,7 +33,7 @@ Router.daftar('biaya', {
     return Q('biaya.list', {}).then(function (D) {
       if (ctx.basi()) return;
       var hak = D.hak, lh = hak.lihatHarga, tab = s.tab, semua = D[tab] || [];
-      var kosong = function (r) { var v = Biaya.nilai(s, tab, r, 'hpp'); return v === '' || !(Number(v) > 0); };
+      var kosong = function (r) { if (r.dukung) return false; var v = Biaya.nilai(s, tab, r, 'hpp'); return v === '' || !(Number(v) > 0); };                  // pendukung emisi memang tanpa HPP
       var n = {}; TAB_BIAYA.forEach(function (t) { n[t[0]] = (D[t[0]] || []).length; });
       var baris = semua.filter(function (r) {
         if (s.mat !== 'ALL' && tab === 'param' && r.mat.indexOf(s.mat) < 0) return false;
@@ -59,7 +59,8 @@ Router.daftar('biaya', {
           if (!boleh) return v === '' ? '<span class="redup">-</span>' : (r.persen ? v + '%' : rp(v));
           return '<input class="in angka-biaya' + (f in u ? ' diubah' : '') + '" inputmode="numeric" data-ed="' + esc(k) + '|' + f + '" value="' + angkaIsi(v) + '" placeholder="' + (f === 'hpp' ? 'isi HPP' : 'belum ada') + '">' + (sfx ? '<span class="kecil redup">' + sfx + '</span>' : '');
         };
-        var tanda = (r.aktif === 'Usulan' ? ' <span class="lencana kuning">usulan</span>' : r.aktif === 'N' || r.aktif === 'TIDAK' ? ' <span class="lencana">nonaktif</span>' : '') + (r.akr ? ' <span class="lencana hijau">KAN</span>' : '') + (r.lab ? ' <span class="lencana">subkon</span>' : '');
+        var tanda = (r.aktif === 'Usulan' ? ' <span class="lencana kuning">usulan</span>' : r.aktif === 'N' || r.aktif === 'TIDAK' ? ' <span class="lencana">nonaktif</span>' : '') + (r.akr ? ' <span class="lencana hijau">KAN</span>' : '') + (r.lab ? ' <span class="lencana">subkon</span>' : '') +
+          (r.grup === 'iso' ? ' <span class="lencana biru">isokinetik</span>' : r.grup ? ' <span class="lencana">tanpa isokinetik</span>' : '') + (r.dukung ? ' <span class="lencana hijau">pendukung, tanpa harga</span>' : '');
         return '<tr data-baris="' + esc(k) + '"><td><div class="judul">' + esc(r.nama || r.id) + tanda + '</div><div class="sub"><span class="mono">' + esc(r.id) + '</span>' + (r.ket ? ' · ' + esc(r.ket) : '') +
           (r.nReg !== undefined ? ' · dipakai ' + r.nReg + ' regulasi' : '') + (r.oleh && !/impor/i.test(r.oleh) ? ' · diubah ' + esc(r.oleh) : '') + '</div></td>' +
           (lh ? '<td data-l="Harga standar">' + sel('harga', hak.harga) + '</td>' : '') +

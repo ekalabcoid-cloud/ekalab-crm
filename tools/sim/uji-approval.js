@@ -24,7 +24,8 @@ const tierDari = id => jalan(() => Number(ctx.DB.get('Penawaran', id).Approval_T
 let r;
 
 console.log('Tingkat dari margin');
-[[45, 0], [40, 0], [39.5, 1], [35, 1], [34.5, 1.5], [31, 1.5], [30.5, 2], [10, 2]].forEach(x => { const d = draft('sari', hargaUntuk(x[0])); cek('margin ' + x[0] + '% → tingkat ' + x[1], tierDari(d.id) === x[1], tierDari(d.id)); });
+cek('sales: margin 45% tetapi di bawah harga rekomendasi (batas bawah sales) → SPV', tierDari(draft('sari', hargaUntuk(45)).id) === 1 && tierDari(draft('sari', 2e6).id) === 0);
+[[40, 1], [39.5, 1], [35, 1], [34.5, 1.5], [31, 1.5], [30.5, 2], [10, 2]].forEach(x => { const d = draft('sari', hargaUntuk(x[0])); cek('margin ' + x[0] + '% → tingkat ' + x[1], tierDari(d.id) === x[1], tierDari(d.id)); });
 cek('potongan item tanpa HPP tetap: 10% SPV, di atasnya Direktur', tierDari(draft('sari', 9e5, 'PJ2').id) === 1 && tierDari(draft('sari', 8e5, 'PJ2').id) === 2);
 
 console.log('Siapa yang boleh memutuskan');

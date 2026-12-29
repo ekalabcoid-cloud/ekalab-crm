@@ -1,6 +1,6 @@
 /* PENAWARAN & RAB (Fase 4a) — daftar penawaran (QL lama + RAB) dan editor penawaran berbasis RAB.
  * Total, potongan, dan approval dihitung SEKETIKA di peramban (hitung-rab.js = mesin yang sama dengan server).
- * Margin untuk peran tanpa hak HPP diminta ke server di latar (tanpa menahan ketikan). */
+ * Untuk sales, batas bawah sales per item dan tingkat approval diminta ke server di latar (tanpa menahan ketikan). Margin tidak dikirim ke sales. */
 aksiBaca('rab.master pen.get pen.hitung dok.kop pen.surat');
 
 var TIPE_ITEM = { Pengujian: 'Pengujian', Paket: 'Paket jasa', Operasional: 'Operasional' };
@@ -62,6 +62,17 @@ var Pen = {
   },
   terapkanBatas: function (c) {
     var E = Pen.E, B = E.batas || {}, t = c.totals, daftar = [], tb = 0;
+    if (Pen.batasSales()) {                                                 // server f5k: satu batas per item, dibandingkan dengan harga setelah diskon
+      var f = t.Subtotal > 0 ? (t.Subtotal - t.Diskon) / t.Subtotal : 1, sales = !(E.q.Level_Pembuat >= 1);
+      c.sections.forEach(function (s, si) { s.items.forEach(function (o, ii) {
+        var src = E.q.sections[si] && E.q.sections[si].items[ii], b = src && B[Pen.sigItem(src)];
+        o._batasTunggu = !b; o.Harga_Batas_Bawah = b ? b.bb : 0; if (b) o.Harga_Rekomendasi = b.bb;
+        o.Di_Bawah_Batas = sales && !!b && !o.Ditanggung && o.Harga_Satuan * f < b.bb - 0.5;
+        if (o.Di_Bawah_Batas) daftar.push({ deskripsi: o.Deskripsi || '-', harga: Math.round(o.Harga_Satuan * f), batas: b.bb });
+      }); });
+      c.approval.bawahBatas = daftar; t.Tier = daftar.length ? 1 : 0;
+      return;
+    }
     c.sections.forEach(function (s, si) { s.items.forEach(function (o, ii) {
       var src = E.q.sections[si] && E.q.sections[si].items[ii], b = src && B[Pen.sigItem(src)];
       if (!b) { o._batasTunggu = true; return; }
@@ -81,16 +92,56 @@ var Pen = {
   },
   /* tingkat approval yang berlaku sekarang (sales: margin dari server, batas & potongan dari peramban) */
   tier: function () {
-    var E = Pen.E, t = E.calc.totals, srv = E.srv && E.srv.totals, tierM = E.M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
+    var E = Pen.E, t = E.calc.totals, srv = E.srv && E.srv.totals;
+    if (Pen.batasSales()) return srv ? srv.Tier : t.Tier;
+    var tierM = E.M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
     return tingkatPembuat_(Math.max(t.Tier_Potongan || 0, tierM || 0, t.Tier_Batas || 0), E.q.Level_Pembuat);
+  },
+
+  /* layar sales dengan satu batas harga (server f5k ke atas) */
+  batasSales: function () { var M = Pen.E.M; return !M.lihatHpp && !!(M.cfg || {}).BATAS_SALES; },
+  /* Emisi cerobong yang punya partikulat: '' bila tidak berlaku, 'iso' atau 'non' */
+  modeIso: function (it) {
+    var M = Pen.E.M; if (it.Tipe !== 'Pengujian' || !it.ID_Regulasi || !(M.cfg || {}).ISO) return '';
+    if (!Pen.paramReg(it.ID_Regulasi).some(function (x) { return peranIso_(x.p) === 'partikulat'; })) return '';
+    var peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
+    return (it.params || []).some(function (x) { return x.dipilih !== false && peta[x.id] && peranIso_(peta[x.id]) === 'iso'; }) ? 'iso' : 'non';
+  },
+  /* Isokinetik: pilih %I dan data khususnya. Regulasi yang belum mencantumkannya mengambil dari master (yang paling banyak dipakai). */
+  pilihIso: function (it, iso) {
+    var M = Pen.E.M, peta = {}, diReg = {}, pakai = {};
+    M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
+    M.regParam.forEach(function (x) { pakai[x[1]] = (pakai[x[1]] || 0) + 1; if (x[0] === it.ID_Regulasi) diReg[x[1]] = 1; });
+    it.params = (it.params || []).filter(function (x) { var pr = peta[x.id] && peranIso_(peta[x.id]); return diReg[x.id] || iso || (pr !== 'iso' && pr !== 'khusus'); });
+    it.params.forEach(function (x) {
+      var pr = peta[x.id] ? peranIso_(peta[x.id]) : '';
+      if (pr === 'iso' || pr === 'khusus') x.dipilih = iso; else if (pr === 'partikulat' && iso) x.dipilih = true;
+    });
+    if (iso) [/isokinetik/i, /titik lintas/i, /bobot molekul/i, /uap air/i].forEach(function (re) {
+      if (it.params.some(function (x) { return peta[x.id] && re.test(peta[x.id].Nama_Parameter); })) return;
+      var p = M.parameter.filter(function (p) { return pakai[p.ID_Parameter] && p.Aktif !== 'Usulan' && re.test(p.Nama_Parameter); }).sort(function (a, b) { return pakai[b.ID_Parameter] - pakai[a.ID_Parameter]; })[0];
+      if (p) it.params.push({ id: p.ID_Parameter, dipilih: true });
+    });
+  },
+  htmlIso: function (it, k) {
+    var mode = Pen.modeIso(it); if (!mode) return '';
+    return '<div class="baris" style="margin:10px 0 2px;gap:10px"><b class="kecil">Partikulat dikerjakan</b><div class="pil">' + [['non', 'Tanpa isokinetik'], ['iso', 'Isokinetik']].map(function (x) {
+      return '<button type="button" data-aksi="mode-iso" data-id="' + k + '|' + x[0] + '" aria-pressed="' + (mode === x[0]) + '" class="' + (mode === x[0] ? 'aktif' : '') + '"' + (Pen.terkunci() ? ' disabled' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
+      (mode === 'iso' ? '<span class="kecil redup">Satu harga, sudah termasuk partikulat dan parameter pendukung.</span>' : '') + '</div>';
+  },
+  /* harga di daftar parameter: pendukung Rp 0, partikulat ikut harga isokinetik */
+  hargaParam: function (it, x, mode) {
+    var p = x.p, iso = mode === 'iso', pr = peranIso_(p), tarif = function (id) { return (Pen.E.M.parameter.filter(function (q) { return q.ID_Parameter === id; })[0] || {}); };
+    if ((Pen.E.M.cfg || {}).ISO && (x.rel[5] === 'Pendukung' || (iso && pr === 'khusus' && !adaBakuMutu_(x.rel[4])))) return { h: 'Rp 0', l: ' <span class="lencana hijau">pendukung</span>' };
+    if (iso && pr === 'partikulat' && (it.params || []).some(function (q) { var t = q.dipilih !== false && tarif(q.id); return t && peranIso_(t) === 'iso' && (t.Harga_Standar || 0) >= (p.Harga_Standar || 0); })) return { h: 'termasuk', l: ' <span class="lencana biru">isokinetik</span>' };
+    return { h: p.Harga_Standar ? rp(p.Harga_Standar) : '-', l: x.rel[5] === 'Y' ? ' <span class="lencana kuning">wajib</span>' : '' };
   },
 
   /* harga standar bawaan per item (dari master) */
   hargaStd: function (it) {
     var M = Pen.E.M;
     if (it.Tipe === 'Pengujian') {
-      var peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
-      return (it.params || []).reduce(function (s, p) { return s + (p.dipilih === false ? 0 : ((peta[p.id] || {}).Harga_Standar || 0)); }, 0);
+      return hitungPenawaran_({ sections: [{ items: [it] }] }, M, M.cfg || {}).sections[0].items[0].Harga_Standar;   // aturan pendukung dan isokinetik sama dengan mesin hitung
     }
     if (it.Tipe === 'Paket') { var pk = M.paket.filter(function (x) { return x.ID_Paket === it.ID_Paket; })[0]; return pk ? pk.Harga_Standar : 0; }
     var k = M.komponen.filter(function (x) { return x.Kode === it.Kode_Komponen; })[0]; return k ? k.Harga_Jual_Standar : 0;
@@ -98,10 +149,12 @@ var Pen = {
   /* parameter di luar regulasi (ditambah manual / usulan sales) */
   htmlParamLain: function (it, k, daftar, dipilih) {
     var M = Pen.E.M, peta = {}, diReg = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; }); daftar.forEach(function (x) { diReg[x.p.ID_Parameter] = 1; });
+    var mode = Pen.modeIso(it);
     return (it.params || []).filter(function (p) { return !diReg[p.id]; }).map(function (x) {
       var p = peta[x.id] || { ID_Parameter: x.id, Nama_Parameter: x.nama || x.id, Satuan: x.satuan || '' };
-      return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b> <span class="lencana biru">tambahan</span>' +
-        (p.Aktif === 'Usulan' ? ' <span class="lencana kuning">usulan, belum diverifikasi</span>' : '') + '<small>' + esc([p.Satuan, p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + (p.Harga_Standar ? rp(p.Harga_Standar) : '-') + '</span></label>';
+      var hp = Pen.hargaParam(it, { p: p, rel: [] }, mode);
+      return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b> <span class="lencana biru">tambahan</span>' + hp.l +
+        (p.Aktif === 'Usulan' ? ' <span class="lencana kuning">usulan, belum diverifikasi</span>' : '') + '<small>' + esc([p.Satuan, p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + hp.h + '</span></label>';
     }).join('');
   },
   tambahParam: function (k, p) {
@@ -248,11 +301,12 @@ var Pen = {
       var daftar = Pen.paramReg(it.ID_Regulasi), dipilih = {}; (it.params || []).forEach(function (p) { if (p.dipilih !== false) dipilih[p.id] = 1; });
       var adaDiReg = {}; daftar.forEach(function (x) { adaDiReg[x.p.ID_Parameter] = 1; });
       var n = (it.params || []).filter(function (p) { return p.dipilih !== false; }).length, nLain = (it.params || []).filter(function (p) { return !adaDiReg[p.id]; }).length;
-      params = '<details class="ed-param"' + (it._buka ? ' open' : '') + ' data-buka="' + k + '"><summary>Parameter: <b>' + n + '</b> dari ' + (daftar.length + nLain) + ' dipilih</summary>' +
+      var mode = Pen.modeIso(it);
+      params = Pen.htmlIso(it, k) + '<details class="ed-param"' + (it._buka ? ' open' : '') + ' data-buka="' + k + '"><summary>Parameter: <b>' + n + '</b> dari ' + (daftar.length + nLain) + ' dipilih</summary>' +
         '<div class="baris" style="margin:8px 0"><button class="btn kecil" data-aksi="param-semua" data-id="' + k + '">Pilih semua</button><button class="btn kecil" data-aksi="param-wajib" data-id="' + k + '">Wajib saja</button></div><div class="param-daftar">' +
         daftar.map(function (x) {
-          var p = x.p; return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b>' +
-            (x.rel[5] === 'Y' ? ' <span class="lencana kuning">wajib</span>' : '') + '<small>' + esc([p.Satuan, x.rel[4] ? 'BM ' + x.rel[4] : '', p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + (p.Harga_Standar ? rp(p.Harga_Standar) : '-') + '</span></label>';
+          var p = x.p, hp = Pen.hargaParam(it, x, mode); return '<label class="param"><input type="checkbox" data-param="' + k + '" value="' + esc(p.ID_Parameter) + '"' + (dipilih[p.ID_Parameter] ? ' checked' : '') + '><span><b>' + esc(p.Nama_Parameter) + '</b>' +
+            hp.l + '<small>' + esc([p.Satuan, x.rel[4] ? 'BM ' + x.rel[4] : '', p.Metode_Analisis].filter(Boolean).join(' · ')) + '</small></span><span class="kecil mono">' + hp.h + '</span></label>';
         }).join('') + Pen.htmlParamLain(it, k, daftar, dipilih) + '</div>' +
         '<div class="baris" style="margin:8px 0 2px"><button class="btn kecil" data-aksi="param-lain" data-id="' + k + '">' + ikon('plus') + ' Tambah parameter lain</button>' +
         '<button class="btn kecil" data-aksi="param-usul" data-id="' + k + '">' + ikon('spark') + ' Usulkan parameter baru</button></div></details>';
@@ -290,39 +344,43 @@ var Pen = {
 
   /* ---------- ringkasan & angka per item (diperbarui tanpa menggambar ulang form) ---------- */
   segarkanRingkas: function () {
-    var E = Pen.E, c = E.calc, t = c.totals, M = E.M, el = $('[data-ringkas]', Pen.akar());
+    var E = Pen.E, c = E.calc, t = c.totals, M = E.M, satuBatas = Pen.batasSales(), el = $('[data-ringkas]', Pen.akar());
     if (!el) return;
     c.sections.forEach(function (s, si) { s.items.forEach(function (it, ii) {
       var k = si + '.' + ii, tot = $('[data-total="' + k + '"]', Pen.akar()), inf = $('[data-info="' + k + '"]', Pen.akar());
       if (tot) tot.textContent = it.Ditanggung ? 'Ditanggung pelanggan' : rp(it.Harga_Total);
       if (inf) {
         var b = [];
-        if (it.Harga_Standar) b.push('Harga standar ' + rp(it.Harga_Standar));
-        if (it.Potongan_Persen > 0) b.push('<span class="lencana ' + (it.Potongan_Persen > M.cfg.POTONGAN_SPV_MAKS ? 'merah' : 'kuning') + '">potongan ' + persen(it.Potongan_Persen) + '</span>');
+        if (it.Harga_Standar && !satuBatas) b.push('Harga standar ' + rp(it.Harga_Standar));
+        if (it.Potongan_Persen > 0 && !satuBatas) b.push('<span class="lencana ' + (it.Potongan_Persen > M.cfg.POTONGAN_SPV_MAKS ? 'merah' : 'kuning') + '">potongan ' + persen(it.Potongan_Persen) + '</span>');
         if (M.lihatHpp && it.HPP_Satuan !== undefined) b.push('HPP ' + rp(it.HPP_Satuan) + (it.Margin_Item_Persen !== '' ? ' · margin ' + persen(it.Margin_Item_Persen) : ''));
         inf.innerHTML = (b.length ? '<div>' + b.join(' · ') + '</div>' : '') + Pen.htmlBatas(it, k);
       }
       var hIn = $('[data-it="' + k + '"][data-k=Harga_Satuan]', Pen.akar());
-      if (hIn) { hIn.classList.toggle('bawah-batas', !!it.Di_Bawah_Batas); hIn.title = it.Di_Bawah_Batas ? 'Di bawah batas bawah ' + rp(it.Harga_Batas_Bawah) : ''; }
+      if (hIn) { var bawah = !!(it.Di_Bawah_Batas || it.Di_Bawah_Sales); hIn.classList.toggle('bawah-batas', bawah); hIn.title = bawah ? 'Di bawah batas bawah ' + rp(it.Di_Bawah_Sales && !satuBatas ? it.Harga_Batas_Sales : it.Harga_Batas_Bawah) : ''; }
     }); });
     var srv = E.srv && E.srv.totals, margin = M.lihatHpp ? t.Margin : (srv ? srv.Margin : null), tierM = M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
     var tier = Pen.tier(), baris = function (l, v, kelas) { return '<div class="baris antara ' + (kelas || '') + '"><span>' + l + '</span><span>' + v + '</span></div>'; };
     var h = '<h3 class="ed-judul">Ringkasan</h3>' + baris('Subtotal', rp(t.Subtotal)) + (t.Diskon ? baris('Diskon', '− ' + rp(t.Diskon)) : '') + baris('DPP', rp(t.DPP), 'tebal') +
       baris('PPN', rp(t.PPN)) + '<div class="ed-total">' + baris('Total', rp(t.Total)) + '</div>';
-    if (margin !== null) {
+    if (satuBatas) { /* sales tidak melihat margin */ }
+    else if (margin !== null) {
       var adaBiaya = M.lihatHpp ? t.Ada_Biaya : srv.Ada_Biaya;
       h += '<div class="ed-sekat"></div>' + baris('Margin', !t.DPP ? '<span class="redup">-</span>' : adaBiaya ? '<b style="color:' + (margin >= M.cfg.MARGIN_MIN ? 'var(--hijau)' : margin >= batasMargin_(2, M.cfg) ? 'var(--kuning)' : 'var(--merah)') + '">' + persen(margin) + '</b>' : '<span class="redup">HPP belum ada</span>');
       if (M.lihatHpp) h += baris('Penerimaan bersih', rp(t.Penerimaan_Bersih), 'kecil redup') + baris('Biaya (HPP + operasional + fee)', rp(t.Pengeluaran), 'kecil redup') + baris('Laba', rp(t.Laba), 'kecil');
     } else if (!M.lihatHpp && E.q.sections.some(function (s) { return s.items.length; })) h += '<div class="ed-sekat"></div>' + baris('Margin', '<span class="redup">menghitung…</span>');
     h += '<div class="ed-sekat"></div>';
-    if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Harga memenuhi batas. Tidak perlu approval</div>';
+    if (satuBatas && !tier && !E.srv && c.sections.some(function (s) { return s.items.some(function (o) { return o._batasTunggu && !o.Ditanggung; }); })) h += '<div class="kecil redup">Memeriksa batas harga…</div>';
+    else if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Harga memenuhi batas. Tidak perlu approval</div>';
     else {
       var alasan = [];
-      if (t.Tier_Batas) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah');
-      if (t.Tier_Potongan) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
+      if (satuBatas) alasan.push(c.approval.bawahBatas.length ? c.approval.bawahBatas.length + ' item di bawah batas bawah sales' : 'Nilai penawaran di bawah batas');
+      else if (M.lihatHpp && t.Tier_Batas && c.approval.alasan.some(function (a) { return /batas bawah sales/.test(a); })) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah sales');
+      else if (t.Tier_Batas) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah');
+      if (t.Tier_Potongan && !satuBatas) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
       if (tierM) alasan.push('Margin di bawah ' + String(batasMargin_(tierM, M.cfg)).replace('.', ',') + '%');
       if (tier === 1.5 && Math.max(t.Tier_Batas || 0, t.Tier_Potongan || 0, tierM || 0) === 1) alasan.push('Penawaran buatan SPV atau pimpinan');
-      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + namaTingkatApr_(tier) + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' + Pen.htmlApproval(tier);
+      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval' + (satuBatas && !E.srv ? '' : ' ' + namaTingkatApr_(tier)) + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' + Pen.htmlApproval(tier);
     }
     var peringatan = (M.lihatHpp ? c.warnings : c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; }));
     if (peringatan.length) h += '<div class="ed-sekat"></div>' + peringatan.map(function (w) { return '<div class="kecil" style="color:var(--kuning);margin-bottom:4px">⚠ ' + esc(w) + '</div>'; }).join('');
@@ -448,7 +506,8 @@ var Pen = {
       if (k === 'Kode_Matriks') { it.ID_Regulasi = ''; it.params = []; }
       if (k === 'ID_Regulasi') {
         var daftar = Pen.paramReg(it.ID_Regulasi), adaWajib = daftar.some(function (x) { return x.rel[5] === 'Y'; });
-        it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !adaWajib || x.rel[5] === 'Y' }; });
+        it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !adaWajib || x.rel[5] === 'Y' || x.rel[5] === 'Pendukung' }; });
+        if (Pen.modeIso(it)) Pen.pilihIso(it, true);                     // emisi cerobong: bawaan isokinetik, bisa diganti di item
         it._buka = true;
         var rg = E.M.regulasi.filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0]; if (rg && !it.Kode_Matriks) it.Kode_Matriks = rg.Kode_Matriks;
       }
@@ -467,15 +526,19 @@ var Pen = {
       Pen.setDefaultItem(it); Pen.ubah();
       var hs = $('[data-it="' + cb.getAttribute('data-param') + '"][data-k=Harga_Satuan]', el); if (hs && !it._manual) hs.value = it.Harga_Satuan ? it.Harga_Satuan.toLocaleString('id-ID') : '';
       var sm = cb.closest('details').querySelector('summary b'); if (sm) sm.textContent = it.params.filter(function (p) { return p.dipilih !== false; }).length;
+      var pm = E.M.parameter.filter(function (p) { return p.ID_Parameter === id; })[0]; if (pm && peranIso_(pm) && Pen.modeIso(it)) { it._buka = true; Pen.ubah({ items: true }); }
     });
     el.addEventListener('toggle', function (e) { var d = e.target; if (d.matches && d.matches('details[data-buka]')) { var it = Pen.item(d.getAttribute('data-buka')); if (it) it._buka = d.open; } }, true);
     var pilihParam = function (k, wajibSaja) {
-      var it = Pen.item(k), daftar = Pen.paramReg(it.ID_Regulasi), wajib = {}; daftar.forEach(function (x) { if (x.rel[5] === 'Y') wajib[x.p.ID_Parameter] = 1; });
+      var it = Pen.item(k), daftar = Pen.paramReg(it.ID_Regulasi), wajib = {}; daftar.forEach(function (x) { if (x.rel[5] === 'Y' || x.rel[5] === 'Pendukung') wajib[x.p.ID_Parameter] = 1; });
+      var mode = Pen.modeIso(it);
       var diReg = {}; daftar.forEach(function (x) { diReg[x.p.ID_Parameter] = 1; });
       it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !wajibSaja || !!wajib[x.p.ID_Parameter] }; })
         .concat((it.params || []).filter(function (p) { return !diReg[p.id]; }));
+      if (mode) Pen.pilihIso(it, mode === 'iso');
       it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
     };
+    ctx.aksi('mode-iso', function (id) { var p = id.split('|'), it = Pen.item(p[0]); Pen.pilihIso(it, p[1] === 'iso'); it._manual = false; Pen.setDefaultItem(it); Pen.ubah({ items: true }); });
     ctx.aksi('param-semua', function (k) { pilihParam(k, false); });
     ctx.aksi('param-wajib', function (k) { pilihParam(k, true); });
     ctx.aksi('param-lain', function (k) {
@@ -532,7 +595,7 @@ var Pen = {
     ctx.aksi('pratinjau', function () { Pen.pratinjau('penawaran'); });
     ctx.aksi('pakai-harga', function (id) {
       var p = id.split('|'), k = p[0], si = +k.split('.')[0], ii = +k.split('.')[1], o = E.calc.sections[si].items[ii], it = Pen.item(k);
-      var v = p[1] === 'rek' ? o.Harga_Rekomendasi : o.Harga_Batas_Bawah; if (!v) return;
+      var v = p[1] === 'rek' ? o.Harga_Rekomendasi : p[1] === 'bs' ? o.Harga_Batas_Sales : o.Harga_Batas_Bawah; if (!v) return;
       it.Harga_Satuan = v; it._manual = true;
       var hIn = $('[data-it="' + k + '"][data-k=Harga_Satuan]', el); if (hIn) hIn.value = v.toLocaleString('id-ID');
       Pen.ubah();
@@ -667,6 +730,10 @@ var Pen = {
     if (it.Ditanggung) return '';
     if (it._batasTunggu && !Pen.E.M.lihatHpp) return (it.Tipe !== 'Pengujian' || it.ID_Regulasi) ? '<div class="batas-harga redup">Menghitung batas harga…</div>' : '';
     if (!it.Harga_Batas_Bawah && !it.Harga_Rekomendasi) return '';
+    var satu = Pen.batasSales(), punyaSales = !satu && (Pen.E.M.cfg || {}).BATAS_SALES && !(Pen.E.q.Level_Pembuat >= 1), bawahSales = satu ? it.Di_Bawah_Batas : it.Di_Bawah_Sales;
+    if (satu || punyaSales) return '<div class="batas-harga' + (bawahSales ? ' bawah' : '') + '">' + (punyaSales && it.Harga_Batas_Bawah ? '<span>Batas bawah <b>' + rp(it.Harga_Batas_Bawah) + '</b>' + pakai('bb', it.Harga_Batas_Bawah) + '</span>' : '') +
+      '<span>Batas bawah sales <b>' + rp(satu ? it.Harga_Batas_Bawah : it.Harga_Batas_Sales) + '</b>' + (satu ? pakai('bb', it.Harga_Batas_Bawah) : pakai('bs', it.Harga_Batas_Sales)) + '</span>' +
+      (bawahSales ? '<span class="tebal">⚠ Di bawah batas bawah sales' + (Pen.E.calc.totals.Diskon ? ' setelah diskon' : '') + ': perlu approval' + (it.Tier_Item ? ' ' + namaTingkatApr_(it.Tier_Item) : '') + '</span>' : '') + '</div>';
     var h = '<div class="batas-harga' + (it.Di_Bawah_Batas ? ' bawah' : '') + '">';
     if (it.Harga_Batas_Bawah) h += '<span>Batas bawah <b>' + rp(it.Harga_Batas_Bawah) + '</b>' + pakai('bb', it.Harga_Batas_Bawah) + '</span>';
     if (it.Harga_Rekomendasi) h += '<span>Rekomendasi <b>' + rp(it.Harga_Rekomendasi) + '</b>' + pakai('rek', it.Harga_Rekomendasi) + '</span>';
@@ -696,7 +763,7 @@ var Pen = {
   ajukan: function () {
     var E = Pen.E, t = Pen.tier(), daftar = (E.calc.approval.bawahBatas || []);
     UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + namaTingkatApr_(t) + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
-      (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +
+      (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah' + (Pen.batasSales() ? ' sales' : '') + '</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +
       '<div class="form">' + UI.bidang('Alasan utama', UI.pilih('kategori', ['Pelanggan lama / repeat order', 'Volume pekerjaan besar', 'Menyesuaikan harga pesaing', 'Tender', 'Lainnya'].map(function (x) { return [x, x]; }), '')) +
       UI.bidang('Penjelasan', UI.area('alasan', '', { ph: 'Mis. klien repeat order 3 tahun, pesaing menawar Rp ... per titik' }), { wajib: true, penuh: true }) + '</div>',
       tombol: [{ label: 'Batal' }, { label: 'Ajukan', kelas: 'utama', aksi: function (m, b) {

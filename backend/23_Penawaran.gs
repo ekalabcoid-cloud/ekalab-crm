@@ -7,14 +7,22 @@
  * Status Lead ikut otomatis: draft dibuat → Lead "Negotiation"; dikirim → Last_FollowUp; Lost → catatan di Lead.
  */
 
-/** Sensor hasil hitung untuk peran tanpa hak HPP: HPP, rincian RAB, laba, dan fee tidak dikirim. */
+/**
+ * Sensor hasil hitung untuk peran tanpa hak HPP. Yang dikirim hanya harga jual dan SATU batas per item (batas bawah sales).
+ * Margin, penerimaan bersih, dan batas bawah sebenarnya tidak dikirim karena HPP bisa dihitung balik dari angka itu.
+ */
 function sensorHitung_(u, c) {
   if (lihatHpp_(u)) return c;
-  c.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Satuan; delete it.HPP_Manual; (it.params || []).forEach(function (p) { delete p.hpp; }); }); });
-  var t = c.totals;
-  c.totals = { Subtotal: t.Subtotal, Diskon: t.Diskon, DPP: t.DPP, PPN: t.PPN, Total: t.Total, PPh: t.PPh, PPh_Persen: t.PPh_Persen, Penerimaan_Bersih: t.Penerimaan_Bersih,
-    Margin: t.Margin, Ada_Biaya: t.Ada_Biaya, Tier: t.Tier, Tier_Margin: t.Tier_Margin, Tier_Potongan: t.Tier_Potongan, Tier_Batas: t.Tier_Batas, Potongan_Maks: t.Potongan_Maks };
-  c.rab = { operasional: c.rab.operasional.filter(function (r) { return r.Sumber === 'Manual'; }) };
+  c.sections.forEach(function (s) { s.items.forEach(function (it) {
+    it.Harga_Batas_Bawah = it.Harga_Rekomendasi = it.Harga_Batas_Sales; it.Di_Bawah_Batas = it.Di_Bawah_Sales;
+    ['HPP_Satuan', 'HPP_Manual', 'Margin_Item_Persen', 'Harga_Batas_Manajer', 'Harga_Batas_Direktur', 'Harga_Batas_Sales', 'Tier_Item'].forEach(function (k) { delete it[k]; });
+    (it.params || []).forEach(function (p) { delete p.hpp; });
+  }); });
+  var t = c.totals, n = c.approval.bawahBatas.length;
+  c.totals = { Subtotal: t.Subtotal, Diskon: t.Diskon, DPP: t.DPP, PPN: t.PPN, Total: t.Total, Tier: t.Tier, Potongan_Maks: t.Potongan_Maks };
+  c.approval = { tier: t.Tier, approver: c.approval.approver, alasan: !t.Tier ? [] : [n ? n + ' item di bawah batas bawah sales' : 'Nilai penawaran di bawah batas'],
+    bawahBatas: c.approval.bawahBatas.map(function (x) { return { id: x.id, deskripsi: x.deskripsi, harga: x.harga, batas: x.batas }; }) };
+  c.rab = { operasional: [] };
   c.warnings = c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; });
   delete c.hppKosong;
   return c;
@@ -192,7 +200,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   c.sections.forEach(function (s) { s.items.forEach(function (it) {
     urut++;
     var iid = it.ID_Item && adaLama[it.ID_Item] ? it.ID_Item : 'IT-' + Utilities.getUuid().slice(0, 8).toUpperCase();
-    var pj = it.Tipe === 'Pengujian' ? { params: (it.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih, nama: p.nama, satuan: p.satuan, metode: p.metode, akr: p.akr, baku: p.baku, waktu: p.waktu, urut: p.urut }; }),
+    var pj = it.Tipe === 'Pengujian' ? { params: (it.params || []).map(function (p) { return { id: p.id, dipilih: p.dipilih, nama: p.nama, satuan: p.satuan, metode: p.metode, akr: p.akr, baku: p.baku, waktu: p.waktu, urut: p.urut, dukung: p.dukung || undefined }; }),
       regJudul: it.Regulasi_Judul, regSheet: it.Regulasi_Sheet } : { hppManual: it.HPP_Manual, deskripsiPanjang: it.Deskripsi_Panjang || '', ops: it.Tipe === 'Operasional' && it.Ops ? rapiOps_(it.Ops) : undefined };
     var row = { ID_Item: iid, ID_Draft: id, Bagian: s.kode, Judul_Bagian: s.judul, Urutan: urut, Tipe: it.Tipe, Kode_Matriks: it.Kode_Matriks || '', ID_Regulasi: it.ID_Regulasi || '',
       Deskripsi: it.Deskripsi || '', Lokasi_Titik: it.Lokasi_Titik || '', Qty: it.Qty, Satuan_Qty: it.Satuan_Qty || '', Frek: it.Frek, Satuan_Frek: it.Satuan_Frek || '', Harga_Satuan: it.Harga_Satuan,
@@ -392,7 +400,7 @@ aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
 
 
 /* ================================================================ APPROVAL HARGA (Fase 4b)
- * Penawaran dengan tingkat approval > 0 (margin rendah, potongan dari harga standar, atau harga item di bawah batas bawah)
+ * Penawaran dengan tingkat approval > 0 (margin rendah, harga sales di bawah batas bawah sales, potongan dari harga standar, atau harga item di bawah batas bawah)
  * harus diajukan dan disetujui sebelum bisa dikirim ke klien.
  *   Tingkat 1 → SPV / Kepala Cabang / Manajer Sales / Direktur.   Tingkat 1.5 → Manajer Sales / Direktur.   Tingkat 2 → Direktur (atau Superadmin).
  * Penawaran buatan SPV atau pimpinan paling rendah disetujui Manajer Sales, bukan sesama SPV (tingkatPembuat_).

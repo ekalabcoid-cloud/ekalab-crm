@@ -78,10 +78,11 @@ function dokScope_(q, c, st) {
       rekap[kode] = (rekap[kode] || 0) + titik;
       h += '<table class="grid" style="margin-bottom:2px"><tr class="sec"><td colspan="6">' + (i + 1) + '. ' + dokEsc_(it.Deskripsi) + (it.Lokasi_Titik ? ' (' + dokEsc_(it.Lokasi_Titik) + ')' : '') +
         ' — Matriks <b>' + dokEsc_(kode) + '</b> ' + dokEsc_(mat[kode] || '') + ' — ' + it.Qty + ' ' + dokEsc_(it.Satuan_Qty || 'Titik') + ' × ' + it.Frek + ' ' + dokEsc_(it.Satuan_Frek || 'Kali') + '</td></tr>' +
-        '<tr><td colspan="6"><span class="muted">Saran kode sampel: <b>' + codes.join(', ') + '</b><br>Regulasi (sheet Master LHU): <b>' + dokEsc_(it.Regulasi_Sheet || '-') + '</b><br>' + dokEsc_(it.Regulasi_Judul || '') + '</span></td></tr>' +
+        '<tr><td colspan="6"><span class="muted">Saran kode sampel: <b>' + codes.join(', ') + '</b><br>Regulasi (sheet Master LHU): <b>' + dokEsc_(it.Regulasi_Sheet || '-') + '</b><br>' + dokEsc_(it.Regulasi_Judul || '') + (it.Mode_Iso ? '<br>Pengambilan partikulat: <b>' + (it.Mode_Iso === 'iso' ? 'ISOKINETIK' : 'TANPA ISOKINETIK') + '</b>' : '') + '</span></td></tr>' +
         '<tr><th style="width:24px">No</th><th>Parameter</th><th>Baku Mutu</th><th>Satuan</th><th>Metode Analisis</th><th>Keterangan</th></tr>';
       (it.params || []).filter(function (p) { return p.dipilih !== false; }).forEach(function (p, pi) {
         var ket = [];
+        if (p.dukung) ket.push('Pendukung');
         if (p.akr) ket.push('Terakreditasi');
         if (p.ins) ket.push('Insitu');
         if (String(p.pel).toLowerCase() === 'subkon') { ket.push('Subkon' + (p.lab ? ': ' + p.lab : '')); var lk = p.lab || 'Lab subkon (belum ditentukan)'; labMap[lk] = labMap[lk] || {}; labMap[lk][p.nama] = (labMap[lk][p.nama] || 0) + titik; }
