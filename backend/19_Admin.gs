@@ -63,8 +63,9 @@ aksi('admin.data', { cache: true, roles: ['SUPERADMIN'], fn: function () {
   var users = DB.all('Users').filter(function (r) { return r.Email; }).map(function (r) {
     return { nama: teks_(r.Nama), email: teks_(r.Email).toLowerCase(), role: teks_(r.Role) || 'SALES', cabang: teks_(r.Cabang) || 'Pusat', login: teks_(r.Last_Login), sandiAman: !!r.Pass_Hash, roleSebelum: teks_(r.Role_Sebelum) };
   }).sort(function (a, b) { return a.nama.localeCompare(b.nama); });
-  var ket = {}; PENGATURAN_BAWAAN.forEach(function (r) { ket[r[0]] = r[2]; });
-  var set = PENGATURAN_BOLEH.map(function (k) { var r = DB.get('Pengaturan', k); return { key: k, value: r ? String(r.Setting_Value) : '', desc: (r && teks_(r.Keterangan)) || ket[k] || '' }; });
+  var ket = {}, awal = {}; PENGATURAN_BAWAAN.forEach(function (r) { ket[r[0]] = r[2]; awal[r[0]] = r[1]; });
+  var set = PENGATURAN_BOLEH.map(function (k) { var r = DB.get('Pengaturan', k); var mg = /^MARGIN_/.test(k);   // arti batas margin berubah di f5i: keterangan lama di sheet tidak dipakai
+    return { key: k, value: r ? String(r.Setting_Value) : mg ? awal[k] : '', desc: (!mg && r && teks_(r.Keterangan)) || ket[k] || '' }; });
   var log = DB.all('Activity_Log').slice(-200).reverse().map(function (l) { return { t: l.Timestamp, email: l.Email, aktivitas: l.Activity }; });
   var cabang = {}; users.forEach(function (x) { cabang[x.cabang] = 1; });
   return { users: users, pengaturan: set, log: log, ai: statusAi_(), peran: PERAN_SEMUA, cabang: Object.keys(cabang).sort(), saya: '' };
@@ -141,13 +142,15 @@ aksi('admin.handover', { tulis: true, roles: PERAN_HANDOVER, fn: function (ctx, 
 } });
 
 aksi('admin.pengaturanSimpan', { tulis: true, roles: ['SUPERADMIN'], fn: function (ctx, p) {
-  var daftar = (p && p.items) || [], f = {}, ubah = 0, rek = false;
+  var daftar = (p && p.items) || [], f = {}, ubah = 0, rek = false, mg = {};
+  ['MARGIN_MIN', 'MARGIN_TIER2', 'MARGIN_DIREKTUR'].forEach(function (k) { mg[k] = cfgRab_()[k]; });
   daftar.forEach(function (it) {
     var k = teks_(it.key).toUpperCase(), v = String(it.value === undefined ? '' : it.value).trim();
     if (PENGATURAN_BOLEH.indexOf(k) < 0) return;
     if (/_DAYS$|_REPEAT$|_NOMINAL|_H_MINUS$|^CUTOFF_DAY/.test(k) && !/^\d+$/.test(v)) f[k] = 'Harus angka bulat.';
     if (k === 'CUTOFF_DAY_REGULAR' && (+v < 1 || +v > 28)) f[k] = 'Antara 1 dan 28.';
     if (/_JSON$/.test(k)) { try { JSON.parse(v || '{}'); } catch (e) { f[k] = 'Format JSON tidak valid.'; } }
+    if (/^MARGIN_/.test(k)) { v = v.replace(',', '.'); if (!/^\d+(\.\d+)?$/.test(v) || +v <= 0 || +v >= 100) f[k] = 'Isi angka di antara 0 dan 100, mis. 35.'; else mg[k] = +v; }
     if (k === 'WO_FORMAT_TEMPLATE' && v.indexOf('{NO}') < 0) f[k] = 'Wajib memuat {NO}.';
     if (k === 'PRICING_APP_URL' && v && !/^https:\/\//.test(v)) f[k] = 'Harus diawali https://';
     if (k === 'REKENING_LAIN_TEXT' && uraiRekening_(v).some(function (r) { return r.replace(/\D/g, '').length < 5; })) f[k] = 'Setiap rekening harus memuat nomornya. Baris kosong hanya untuk memisahkan rekening.';
@@ -156,6 +159,8 @@ aksi('admin.pengaturanSimpan', { tulis: true, roles: ['SUPERADMIN'], fn: functio
     if (r) { if (String(r.Setting_Value) !== v) { DB.update('Pengaturan', k, { Setting_Value: v }); ubah++; rek = rek || /^REKENING/.test(k); } }
     else { DB.insert('Pengaturan', [{ Setting_Key: k, Setting_Value: v, Keterangan: '' }]); ubah++; rek = rek || /^REKENING/.test(k); }
   });
+  if (!f.MARGIN_TIER2 && mg.MARGIN_TIER2 > mg.MARGIN_MIN) f.MARGIN_TIER2 = 'Tidak boleh lebih besar dari MARGIN_MIN (' + mg.MARGIN_MIN + ').';
+  if (!f.MARGIN_DIREKTUR && mg.MARGIN_DIREKTUR > mg.MARGIN_TIER2) f.MARGIN_DIREKTUR = 'Tidak boleh lebih besar dari MARGIN_TIER2 (' + mg.MARGIN_TIER2 + ').';
   if (Object.keys(f).length) throw galat_('VALIDATION', 'Ada pengaturan yang tidak valid.', f);
   catat_(ctx.user.email, 'Superadmin ubah pengaturan sistem (' + ubah + ' nilai' + (rek ? ', termasuk rekening kantor' : '') + ')');
   return { pesan: ubah ? ubah + ' pengaturan disimpan.' : 'Tidak ada perubahan.' };

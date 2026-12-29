@@ -150,7 +150,7 @@ aksi('ql.buat', { tulis: true, roles: PERAN_QL, fn: function (ctx, p) {
 function cekApprovalKirim_(pen) {
   var tier = pen ? nomor_(pen.Approval_Tier_Perlu) : 0, st = pen ? teks_(pen.Approval_Status) : '';
   if (!tier || st === 'Disetujui') return;
-  throw tolak_('Harga penawaran ' + pen.Nomor_QL + ' perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + ' sebelum dikirim' +
+  throw tolak_('Harga penawaran ' + pen.Nomor_QL + ' perlu approval ' + namaTingkatApr_(tier) + ' sebelum dikirim' +
     (st === 'Menunggu' ? ' (sedang menunggu keputusan).' : st === 'Ditolak' ? ' (ditolak, perbaiki harga lalu ajukan lagi).' : '. Buka penawaran lalu klik Ajukan approval.'));
 }
 

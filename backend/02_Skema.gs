@@ -61,7 +61,8 @@ var PENGATURAN_BAWAAN = [
   ['SOP_TEXT', '', 'Teks Panduan SOP (Markdown)'],
   // Fase 4 — Penawaran & RAB (nilai diambil dari DB RAB saat migrasiRabSalin bila masih kosong)
   ['MARGIN_MIN', '40', 'Margin minimal (%) tanpa approval (berlaku bila HPP terisi)'],
-  ['MARGIN_TIER2', '35', 'Margin di bawah angka ini perlu approval Direktur'],
+  ['MARGIN_TIER2', '35', 'Margin (%) terendah yang cukup disetujui SPV; di bawahnya Manajer Sales'],
+  ['MARGIN_DIREKTUR', '31', 'Margin (%) terendah yang cukup disetujui Manajer Sales; di bawahnya Direktur'],
   ['MARGIN_TARGET', '50', 'Margin target untuk harga rekomendasi bila harga standar kosong'],
   ['POTONGAN_SPV_MAKS', '10', 'Potongan dari harga standar (%) yang cukup disetujui SPV/Manajer Sales; di atasnya Direktur'],
   ['PPN_PERSEN', '11', 'Tarif PPN (%)'],

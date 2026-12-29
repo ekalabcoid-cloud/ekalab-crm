@@ -84,7 +84,7 @@ function aktif_(r) { var a = teks_(r.Aktif).toUpperCase(); return a !== 'N' && a
 function nomor_(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
 
 function cfgRab_() {
-  return { MARGIN_MIN: nomor_(pengaturan_('MARGIN_MIN', '40')), MARGIN_TIER2: nomor_(pengaturan_('MARGIN_TIER2', '35')), MARGIN_TARGET: nomor_(pengaturan_('MARGIN_TARGET', '50')),
+  return { MARGIN_MIN: nomor_(pengaturan_('MARGIN_MIN', '40')), MARGIN_TIER2: nomor_(pengaturan_('MARGIN_TIER2', '35')), MARGIN_DIREKTUR: nomor_(pengaturan_('MARGIN_DIREKTUR', '31')), MARGIN_TARGET: nomor_(pengaturan_('MARGIN_TARGET', '50')),
     POTONGAN_SPV_MAKS: nomor_(pengaturan_('POTONGAN_SPV_MAKS', '10')), PPN_PERSEN: nomor_(pengaturan_('PPN_PERSEN', '11')), PPH_PERSEN: nomor_(pengaturan_('PPH_PERSEN', '2')),
     FEE_DEFAULT_PERSEN: nomor_(pengaturan_('FEE_DEFAULT_PERSEN', '0')) };
 }

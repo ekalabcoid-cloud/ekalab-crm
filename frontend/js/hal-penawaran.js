@@ -24,7 +24,7 @@ var Pen = {
   baru: function (M, awal) {
     awal = awal || {};
     var kat = awal.Kategori_CRM || '01';
-    return { ID_Draft: '', Tipe_Penawaran: awal.Tipe_Penawaran || 'RAB', Kategori_CRM: kat, Nama_Pelanggan: awal.company || '', Lead_Cust_ID: awal.leadId || '', Nama_Konsultan: awal.konsultan || '',
+    return { ID_Draft: '', Level_Pembuat: (M.cfg || {}).MARGIN_DIREKTUR ? Pen.levelApr() : 0, Tipe_Penawaran: awal.Tipe_Penawaran || 'RAB', Kategori_CRM: kat, Nama_Pelanggan: awal.company || '', Lead_Cust_ID: awal.leadId || '', Nama_Konsultan: awal.konsultan || '',
       Kepada_Yth: '', Alamat: '', Perihal: Pen.perihalAwal(kat), Lokasi_Pekerjaan: '', Nomor_Tender: '', Deadline_Tender: '', Termin: SKEMA_BAYAR[0],
       Status_PPN: STATUS_PPN[0][0], Diskon_Persen: 0, Diskon_Nominal: 0, lokasi: [], variabel: { masa_berlaku: (Sesi.boot.pengaturan && Sesi.boot.pengaturan.qlBerlaku) || 30, periode_sampling: '', lama_analisa: 14, hp_sales: Pen.hpSaya(), peran_konsultan: 'PERANTARA' },
       ketentuan: Pen.ketentuanAwal(M, kat), biayaInternal: [], lain: [], sections: [{ kode: 'A', judul: 'Lingkup Pekerjaan', items: [] }] };
@@ -57,7 +57,7 @@ var Pen = {
     E.batas = E.batas || {};
     (q.sections || []).forEach(function (s, si) { (s.items || []).forEach(function (it, ii) {
       var o = c.sections[si] && c.sections[si].items[ii]; if (!o) return;
-      E.batas[Pen.sigItem(it)] = { bb: o.Harga_Batas_Bawah || 0, bd: o.Harga_Batas_Direktur || 0, rek: o.Harga_Rekomendasi || 0 };
+      E.batas[Pen.sigItem(it)] = { bb: o.Harga_Batas_Bawah || 0, bm: o.Harga_Batas_Manajer || 0, bd: o.Harga_Batas_Direktur || 0, rek: o.Harga_Rekomendasi || 0 };
     }); });
   },
   terapkanBatas: function (c) {
@@ -65,9 +65,9 @@ var Pen = {
     c.sections.forEach(function (s, si) { s.items.forEach(function (o, ii) {
       var src = E.q.sections[si] && E.q.sections[si].items[ii], b = src && B[Pen.sigItem(src)];
       if (!b) { o._batasTunggu = true; return; }
-      o.Harga_Batas_Bawah = b.bb; o.Harga_Batas_Direktur = b.bd; if (b.rek) o.Harga_Rekomendasi = b.rek;
+      o.Harga_Batas_Bawah = b.bb; o.Harga_Batas_Manajer = b.bm; o.Harga_Batas_Direktur = b.bd; if (b.rek) o.Harga_Rekomendasi = b.rek;
       o.Di_Bawah_Batas = !o.Ditanggung && b.bb > 0 && o.Harga_Satuan < b.bb;
-      o.Tier_Item = o.Di_Bawah_Batas ? (b.bd > 0 && o.Harga_Satuan < b.bd ? 2 : 1) : 0;
+      o.Tier_Item = o.Di_Bawah_Batas ? tingkatItem_(o.Harga_Satuan, b.bm, b.bd) : 0;
       if (o.Tier_Item) { daftar.push({ deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: b.bb, tier: o.Tier_Item }); if (o.Tier_Item > tb) tb = o.Tier_Item; }
     }); });
     // potongan hanya berlaku untuk item yang diketahui tanpa HPP (batas bawah 0); item ber-HPP cukup dijaga batas bawah & margin
@@ -77,12 +77,12 @@ var Pen = {
       if (b && !(b.bb > 0) && o.Potongan_Persen > pot) pot = o.Potongan_Persen;
     }); });
     t.Potongan_Maks = pot; t.Tier_Potongan = pot <= 0 ? 0 : (pot <= potSpv + 1e-9 ? 1 : 2);
-    t.Tier_Batas = tb; t.Tier = Math.max(t.Tier_Margin || 0, t.Tier_Potongan, tb); c.approval.bawahBatas = daftar;
+    t.Tier_Batas = tb; t.Tier = tingkatPembuat_(Math.max(t.Tier_Margin || 0, t.Tier_Potongan, tb), E.q.Level_Pembuat); c.approval.bawahBatas = daftar;
   },
   /* tingkat approval yang berlaku sekarang (sales: margin dari server, batas & potongan dari peramban) */
   tier: function () {
     var E = Pen.E, t = E.calc.totals, srv = E.srv && E.srv.totals, tierM = E.M.lihatHpp ? t.Tier_Margin : (srv ? srv.Tier_Margin : 0);
-    return Math.max(t.Tier_Potongan || 0, tierM || 0, t.Tier_Batas || 0);
+    return tingkatPembuat_(Math.max(t.Tier_Potongan || 0, tierM || 0, t.Tier_Batas || 0), E.q.Level_Pembuat);
   },
 
   /* harga standar bawaan per item (dari master) */
@@ -311,7 +311,7 @@ var Pen = {
       baris('PPN', rp(t.PPN)) + '<div class="ed-total">' + baris('Total', rp(t.Total)) + '</div>';
     if (margin !== null) {
       var adaBiaya = M.lihatHpp ? t.Ada_Biaya : srv.Ada_Biaya;
-      h += '<div class="ed-sekat"></div>' + baris('Margin', !t.DPP ? '<span class="redup">-</span>' : adaBiaya ? '<b style="color:' + (margin >= M.cfg.MARGIN_MIN ? 'var(--hijau)' : margin >= M.cfg.MARGIN_TIER2 ? 'var(--kuning)' : 'var(--merah)') + '">' + persen(margin) + '</b>' : '<span class="redup">HPP belum ada</span>');
+      h += '<div class="ed-sekat"></div>' + baris('Margin', !t.DPP ? '<span class="redup">-</span>' : adaBiaya ? '<b style="color:' + (margin >= M.cfg.MARGIN_MIN ? 'var(--hijau)' : margin >= batasMargin_(2, M.cfg) ? 'var(--kuning)' : 'var(--merah)') + '">' + persen(margin) + '</b>' : '<span class="redup">HPP belum ada</span>');
       if (M.lihatHpp) h += baris('Penerimaan bersih', rp(t.Penerimaan_Bersih), 'kecil redup') + baris('Biaya (HPP + operasional + fee)', rp(t.Pengeluaran), 'kecil redup') + baris('Laba', rp(t.Laba), 'kecil');
     } else if (!M.lihatHpp && E.q.sections.some(function (s) { return s.items.length; })) h += '<div class="ed-sekat"></div>' + baris('Margin', '<span class="redup">menghitung…</span>');
     h += '<div class="ed-sekat"></div>';
@@ -320,8 +320,9 @@ var Pen = {
       var alasan = [];
       if (t.Tier_Batas) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah');
       if (t.Tier_Potongan) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
-      if (tierM) alasan.push('Margin di bawah ' + (tierM === 2 ? M.cfg.MARGIN_TIER2 : M.cfg.MARGIN_MIN) + '%');
-      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + (tier === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' + Pen.htmlApproval(tier);
+      if (tierM) alasan.push('Margin di bawah ' + String(batasMargin_(tierM, M.cfg)).replace('.', ',') + '%');
+      if (tier === 1.5 && Math.max(t.Tier_Batas || 0, t.Tier_Potongan || 0, tierM || 0) === 1) alasan.push('Penawaran buatan SPV atau pimpinan');
+      h += '<div class="ed-apr ' + (tier === 2 ? 'merah' : 'kuning') + '"><b>Perlu approval ' + namaTingkatApr_(tier) + '</b><div class="kecil">' + alasan.join(' · ') + '</div></div>' + Pen.htmlApproval(tier);
     }
     var peringatan = (M.lihatHpp ? c.warnings : c.warnings.filter(function (w) { return w.indexOf('HPP') < 0; }));
     if (peringatan.length) h += '<div class="ed-sekat"></div>' + peringatan.map(function (w) { return '<div class="kecil" style="color:var(--kuning);margin-bottom:4px">⚠ ' + esc(w) + '</div>'; }).join('');
@@ -669,7 +670,7 @@ var Pen = {
     var h = '<div class="batas-harga' + (it.Di_Bawah_Batas ? ' bawah' : '') + '">';
     if (it.Harga_Batas_Bawah) h += '<span>Batas bawah <b>' + rp(it.Harga_Batas_Bawah) + '</b>' + pakai('bb', it.Harga_Batas_Bawah) + '</span>';
     if (it.Harga_Rekomendasi) h += '<span>Rekomendasi <b>' + rp(it.Harga_Rekomendasi) + '</b>' + pakai('rek', it.Harga_Rekomendasi) + '</span>';
-    if (it.Di_Bawah_Batas) h += '<span class="tebal">⚠ Di bawah batas bawah: perlu approval ' + (it.Tier_Item === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</span>';
+    if (it.Di_Bawah_Batas) h += '<span class="tebal">⚠ Di bawah batas bawah: perlu approval ' + namaTingkatApr_(tingkatPembuat_(it.Tier_Item, Pen.E.q.Level_Pembuat)) + '</span>';
     return h + '</div>';
   },
   htmlApproval: function (tier) {
@@ -694,7 +695,7 @@ var Pen = {
   },
   ajukan: function () {
     var E = Pen.E, t = Pen.tier(), daftar = (E.calc.approval.bawahBatas || []);
-    UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + (t === 2 ? 'Direktur' : 'SPV / Manajer Sales') + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
+    UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + namaTingkatApr_(t) + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
       (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +
       '<div class="form">' + UI.bidang('Alasan utama', UI.pilih('kategori', ['Pelanggan lama / repeat order', 'Volume pekerjaan besar', 'Menyesuaikan harga pesaing', 'Tender', 'Lainnya'].map(function (x) { return [x, x]; }), '')) +
       UI.bidang('Penjelasan', UI.area('alasan', '', { ph: 'Mis. klien repeat order 3 tahun, pesaing menawar Rp ... per titik' }), { wajib: true, penuh: true }) + '</div>',
