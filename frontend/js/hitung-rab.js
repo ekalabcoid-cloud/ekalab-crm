@@ -11,7 +11,7 @@
  *   (1.5, bukan 3 tingkat bulat: data lama menyimpan 2 = Direktur dan tetap harus dibaca begitu)
  *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
  *
- * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
+ * q   : penawaran dari editor { Level_Pembuat (diisi server), Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
  * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, kargo, aturanOps }
  * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_DIREKTUR, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
  */
@@ -159,10 +159,11 @@ function hitungPenawaran_(q, m, cfg) {
   var tierMargin = 0;
   if (pb > 0 && adaBiaya) tierMargin = margin >= mMin * 100 - 1e-9 ? 0 : (margin >= mT2 * 100 - 1e-9 ? 1 : margin >= mDir * 100 - 1e-9 ? 1.5 : 2);
   var tierPotongan = potMaks <= 0 ? 0 : (potMaks <= potSpv + 1e-9 ? 1 : 2);
-  var tier = Math.max(tierMargin, tierPotongan, tierBatas), alasan = [];
+  var tier0 = Math.max(tierMargin, tierPotongan, tierBatas), tier = tingkatPembuat_(tier0, q.Level_Pembuat), alasan = [];
   if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + String(batasMargin_(tierMargin, cfg)).replace('.', ',') + '%');
   if (tierBatas) alasan.push(bawahBatas.length + ' item di bawah batas bawah' + (tierBatas === 2 ? ' (sangat rendah)' : ''));
   if (tierPotongan) alasan.push('Potongan ' + String(potMaks).replace('.', ',') + '% dari harga standar' + (tierPotongan === 2 ? ' (lebih dari ' + potSpv + '%)' : ''));
+  if (tier !== tier0) alasan.push('Penawaran buatan SPV atau pimpinan');
 
   hppKosong = unik(hppKosong); unverified = unik(unverified);
   if (hppKosong.length) warnings.push('HPP belum diisi untuk: ' + hppKosong.slice(0, 10).join(', ') + (hppKosong.length > 10 ? ', dll.' : '') + '. Margin bisa terlihat lebih tinggi dari sebenarnya.');
@@ -181,6 +182,8 @@ function hitungPenawaran_(q, m, cfg) {
 function namaTingkatApr_(tier) { return tier >= 2 ? 'Direktur' : tier > 1 ? 'Manajer Sales' : tier ? 'SPV / Manajer Sales' : ''; }
 /** Batas margin (%) yang dilanggar pada satu tingkat. Tanpa MARGIN_DIREKTUR (server lama) jenjang Manajer Sales tidak ada. */
 function batasMargin_(tier, cfg) { var t2 = Number(cfg.MARGIN_TIER2) || 0, d = Number(cfg.MARGIN_DIREKTUR) || 0; return tier >= 2 ? (d > 0 ? Math.min(d, t2) : t2) : tier > 1 ? t2 : Number(cfg.MARGIN_MIN) || 0; }
+/** Penawaran buatan SPV atau yang lebih tinggi (Level_Pembuat >= 1) tidak cukup disetujui sesama SPV: paling rendah Manajer Sales. */
+function tingkatPembuat_(tier, level) { return tier === 1 && Number(level) >= 1 ? 1.5 : tier; }
 /** Tingkat approval satu item yang harganya sudah di bawah batas bawah. */
 function tingkatItem_(harga, batasManajer, batasDirektur) { return batasDirektur > 0 && harga < batasDirektur ? 2 : batasManajer > 0 && harga < batasManajer ? 1.5 : 1; }
 

@@ -8,7 +8,7 @@ const cek = (nama, ok, info) => { console.log((ok ? '  ✓ ' : '  ✗ ') + nama 
 S.jalankanFungsi(ctx, 'setupAplikasi');
 ctx.__seed = function () {
   ctx.setProp_('FOLDER_QL_ID', ctx.DriveApp.createFolder('QL').getId()); ctx.flushProp_();
-  ctx.DB.insert('Users', [['Super', 'SUPERADMIN'], ['Sari', 'SALES'], ['Sinta', 'SPV_SALES'], ['Kaca', 'KEPALA_CABANG'], ['Mana', 'MANAGER_SALES'], ['Dira', 'DIREKTUR']].map(a => ({ Timestamp: ctx.sekarang_(), Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Pusat' })));
+  ctx.DB.insert('Users', [['Super', 'SUPERADMIN'], ['Sari', 'SALES'], ['Sinta', 'SPV_SALES'], ['Sandi', 'SPV_SALES'], ['Kaca', 'KEPALA_CABANG'], ['Mana', 'MANAGER_SALES'], ['Dira', 'DIREKTUR']].map(a => ({ Timestamp: ctx.sekarang_(), Nama: a[0], Email: a[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: a[1], Cabang: 'Pusat' })));
   ctx.DB.insert('M_Paket_Jasa', [{ ID_Paket: 'PJ1', Kategori_CRM: '01', Nama_Paket: 'Ber-HPP', Satuan: 'paket', HPP: 1e6, Harga_Standar: 2e6, Aktif: 'Y' }, { ID_Paket: 'PJ2', Kategori_CRM: '01', Nama_Paket: 'Tanpa HPP', Satuan: 'paket', HPP: '', Harga_Standar: 1e6, Aktif: 'Y' }]);
   ctx.flush_();
 };
@@ -19,7 +19,7 @@ const kirim = (n, aksi, p) => S.post(ctx, aksi, p, masuk(n));
 const quote = (harga, id, paket) => ({ ID_Draft: id, Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Klien Uji', Termin: 'Pelunasan 100% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: [], variabel: {},
   sections: [{ kode: 'A', judul: 'Jasa', items: [{ Tipe: 'Paket', ID_Paket: paket || 'PJ1', Deskripsi: 'Uji', Qty: 1, Satuan_Qty: 'paket', Frek: 1, Harga_Satuan: harga }] }] });
 const hargaUntuk = m => Math.ceil(1e6 / 0.98 / (1 - m / 100) / 1000) * 1000;     // PPh 2%
-const draft = (n, harga, paket) => { const r = kirim(n, 'pen.simpan', { quote: quote(harga, undefined, paket) }); if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.data; };
+const draft = (n, harga, paket) => { const r = kirim(n, 'pen.simpan', { quote: Object.assign(quote(harga, undefined, paket), { Nama_Pelanggan: 'PT Klien ' + n }) }); if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.data; };
 const tierDari = id => jalan(() => Number(ctx.DB.get('Penawaran', id).Approval_Tier_Perlu));
 let r;
 
@@ -38,8 +38,15 @@ r = kirim('sari', 'ql.kirim', { id: d.qlId }); cek('33% belum bisa dikirim', !r.
 cek('33% disetujui Manajer Sales, lalu bisa dikirim', putus('mana', d).ok && kirim('sari', 'ql.kirim', { id: d.qlId }).ok);
 d = ajukan('sari', 33); cek('33% juga bisa disetujui Direktur', putus('dira', d).ok);
 d = ajukan('sari', 28); cek('28% ditolak untuk Manajer Sales, disetujui Direktur', !putus('mana', d).ok && putus('dira', d).ok);
+d = ajukan('sinta', 37); cek('37% buatan SPV diajukan ke Manajer Sales', /ke Manajer Sales/.test(d.pesan) && tierDari(d.id) === 1.5, d.pesan);
+cek('37% buatan SPV ditolak untuk SPV lain dan Kepala Cabang, disetujui Manajer Sales', !putus('sandi', d).ok && !putus('kaca', d).ok && putus('mana', d).ok);
+r = kirim('sinta', 'pen.hitung', { quote: Object.assign(quote(hargaUntuk(37)), { Level_Pembuat: 0 }) }); cek('tingkat pembuat ditentukan server, bukan kiriman peramban', r.ok && r.data.totals.Tier === 1.5, r.error);
+d = draft('sinta', hargaUntuk(45)); cek('45% buatan SPV tetap tanpa approval', tierDari(d.id) === 0 && kirim('sinta', 'ql.kirim', { id: d.qlId }).ok);
+d = ajukan('sinta', 28); cek('28% buatan SPV tetap ke Direktur', !putus('mana', d).ok && putus('dira', d).ok);
+d = ajukan('sinta', 37); jalan(() => { const a = ctx.DB.all('Approval').filter(x => x.ID_Draft === d.id)[0]; ctx.DB.update('Approval', a.ID_Approval, { Tingkat: 1 }); ctx.flush_(); });
+cek('ajuan lama buatan SPV juga ikut aturan baru', !putus('sandi', d).ok && putus('mana', d).ok);
 d = ajukan('mana', 33); cek('Manajer Sales tidak bisa menyetujui penawarannya sendiri', !putus('mana', d).ok && putus('dira', d).ok);
-d = ajukan('sari', 33); putus('mana', d); r = kirim('sari', 'pen.simpan', { quote: quote(hargaUntuk(28), d.id) });
+d = ajukan('sari', 33); putus('mana', d); r = kirim('sari', 'pen.simpan', { quote: Object.assign(quote(hargaUntuk(28), d.id), { Nama_Pelanggan: 'PT Klien sari' }) });
 cek('harga turun ke tingkat Direktur membatalkan persetujuan', r.ok && jalan(() => ctx.DB.get('Penawaran', d.id).Approval_Status) !== 'Disetujui', r.error);
 d = ajukan('sari', 37); jalan(() => { const a = ctx.DB.all('Approval').filter(x => x.ID_Draft === d.id)[0]; ctx.DB.update('Approval', a.ID_Approval, { Tingkat: 2 }); ctx.flush_(); });
 cek('ajuan lama untuk Direktur (tingkat 2) tetap hanya Direktur', !putus('mana', d).ok && putus('dira', d).ok);

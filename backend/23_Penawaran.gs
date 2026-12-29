@@ -59,7 +59,7 @@ function bacaPenawaran_(h) {
     lokasi: json_aman_(h.Lokasi_Perusahaan_Json, []), ketentuan: json_aman_(h.Ketentuan_Json, []), variabel: json_aman_(h.Variabel_Json, {}),
     biayaInternal: json_aman_(h.Biaya_Internal_Json, []), lain: json_aman_(h.Lain_Json, []),
     sections: urut.map(function (k) { return bag[k]; }),
-    Sales_Nama: h.Sales_Nama, Approval_Status: h.Approval_Status || '', Catatan_Status: h.Catatan_Status || ''
+    Sales_Nama: h.Sales_Nama, Level_Pembuat: levelPembuat_(h), Approval_Status: h.Approval_Status || '', Catatan_Status: h.Catatan_Status || ''
   };
 }
 
@@ -73,7 +73,7 @@ function bolehPenawaran_(u, h) {
 
 aksi('pen.hitung', { roles: PERAN_RAB, fn: function (ctx, p) {
   var q = p.quote || {}, lama = q.ID_Draft ? DB.get('Penawaran', q.ID_Draft) : null;
-  terapkanBiayaServer_(ctx.user, q, lama);
+  terapkanBiayaServer_(ctx.user, q, lama); q.Level_Pembuat = lama ? levelPembuat_(lama) : levelApprover_(ctx.user);
   return sensorHitung_(ctx.user, hitungPenawaran_(q, masterRab_(), cfgRab_()));
 } });
 
@@ -123,7 +123,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (lama && !bolehPenawaran_(u, lama)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengubah penawaran ini.');
   var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
   if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
-  terapkanBiayaServer_(u, q, lama); cekRekening_(q, lama);
+  terapkanBiayaServer_(u, q, lama); cekRekening_(q, lama); q.Level_Pembuat = lama ? levelPembuat_(lama) : levelApprover_(u);
   var rowsT = Array.isArray(q.terminRows) && q.terminRows.length ? rapikanTermin_(q.terminRows) : null;
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
@@ -395,11 +395,18 @@ aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
  * Penawaran dengan tingkat approval > 0 (margin rendah, potongan dari harga standar, atau harga item di bawah batas bawah)
  * harus diajukan dan disetujui sebelum bisa dikirim ke klien.
  *   Tingkat 1 → SPV / Kepala Cabang / Manajer Sales / Direktur.   Tingkat 1.5 → Manajer Sales / Direktur.   Tingkat 2 → Direktur (atau Superadmin).
+ * Penawaran buatan SPV atau pimpinan paling rendah disetujui Manajer Sales, bukan sesama SPV (tingkatPembuat_).
  * Setelah disetujui, harga item yang di bawah batas dikunci: menurunkan harga lagi membatalkan approval.
  */
 var PERAN_APR1 = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'];
 var PERAN_APR_MANAJER = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES'], PERAN_APR2 = ['SUPERADMIN', 'DIREKTUR'];
 function levelApprover_(u) { return punyaPeran_(u, PERAN_APR2) ? 2 : punyaPeran_(u, PERAN_APR_MANAJER) ? 1.5 : punyaPeran_(u, PERAN_APR1) ? 1 : 0; }
+/** Tingkat approver milik pembuat penawaran (0 = sales biasa), dari peran akunnya sekarang. */
+function levelPembuat_(h) {
+  var em = teks_(h.Sales_Email).toLowerCase(), nm = teks_(h.Sales_Nama).toUpperCase(), semua = DB.all('Users');
+  var r = (em && semua.filter(function (x) { return teks_(x.Email).toLowerCase() === em; })[0]) || (nm && semua.filter(function (x) { return teks_(x.Nama).toUpperCase() === nm; })[0]);
+  return r ? levelApprover_({ roles: parsePeran_(r.Role) }) : 0;
+}
 
 function ajuanTerakhir_(idDraft, status) {
   var a = null;
@@ -445,7 +452,7 @@ aksi('pen.putuskan', { tulis: true, roles: PERAN_APR1, fn: function (ctx, p) {
   var u = ctx.user, h = DB.get('Penawaran', teks_(p.id));
   if (!h) throw tolak_('Penawaran tidak ditemukan.');
   if (teks_(h.Approval_Status) !== 'Menunggu') throw tolak_('Penawaran ini tidak sedang menunggu approval.');
-  var a = ajuanTerakhir_(h.ID_Draft, 'Menunggu'), tier = nomor_(a ? a.Tingkat : h.Approval_Tier_Perlu) || 1, lv = levelApprover_(u);
+  var a = ajuanTerakhir_(h.ID_Draft, 'Menunggu'), tier = tingkatPembuat_(nomor_(a ? a.Tingkat : h.Approval_Tier_Perlu) || 1, levelPembuat_(h)), lv = levelApprover_(u);
   if (lv < tier) throw galat_('FORBIDDEN', 'Penawaran ini perlu keputusan ' + namaTingkatApr_(tier) + '.');
   if (lv < 2 && !bolehPenawaran_(u, h)) throw galat_('FORBIDDEN', 'Penawaran ini di luar cabang Anda.');
   if (lv < 2 && teks_(h.Sales_Nama).toUpperCase() === String(u.nama).toUpperCase()) throw galat_('FORBIDDEN', 'Penawaran milik sendiri harus disetujui atasan.');
