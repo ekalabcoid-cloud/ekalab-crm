@@ -21,7 +21,7 @@ var Biaya = {
   htmlHitung: function (D, s, tab, r) {
     var hpp = Biaya.nilai(s, tab, r, 'hpp'), harga = Biaya.nilai(s, tab, r, 'harga'), bb = Biaya.batas(D, hpp, r.persen), m = Biaya.margin(D, hpp, harga, r.persen);
     return { bb: bb ? rp(bb) : '<span class="redup">-</span>',
-      m: m === null ? '<span class="redup">-</span>' : '<b style="color:var(--' + (m >= D.cfg.MARGIN_MIN ? 'hijau' : m >= D.cfg.MARGIN_TIER2 ? 'kuning' : 'merah') + ')">' + String(m).replace('.', ',') + '%</b>' };
+      m: m === null ? '<span class="redup">-</span>' : '<b style="color:var(--' + (m >= D.cfg.MARGIN_MIN ? 'hijau' : m >= batasMargin_(2, D.cfg) ? 'kuning' : 'merah') + ')">' + String(m).replace('.', ',') + '%</b>' };
   },
   jumlahUbah: function (s) { return Object.keys(s.ubah).length; }
 };

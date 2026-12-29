@@ -6,13 +6,14 @@
  *   Margin %          = Laba ÷ Penerimaan Bersih × 100
  *   Penerimaan Bersih = DPP × (1 − PPh%)
  *   Potongan item %   = (Harga standar − Harga jual setelah diskon) ÷ Harga standar × 100
- *   Batas bawah item  = HPP ÷ ((1 − PPh%) × (1 − margin minimum − fee%)); batas Direktur memakai margin tier 2
- *   Tingkat approval  = maks(tingkat margin, tingkat potongan, tingkat batas bawah): 0 tidak perlu, 1 SPV/Manajer Sales, 2 Direktur
+ *   Batas bawah item  = HPP ÷ ((1 − PPh%) × (1 − margin minimum − fee%)); batas Manajer Sales dan Direktur memakai MARGIN_TIER2 dan MARGIN_DIREKTUR
+ *   Tingkat approval  = maks(tingkat margin, tingkat potongan, tingkat batas bawah): 0 tidak perlu, 1 SPV ke atas, 1.5 Manajer Sales ke atas, 2 Direktur
+ *   (1.5, bukan 3 tingkat bulat: data lama menyimpan 2 = Direktur dan tetap harus dibaca begitu)
  *   (tingkat potongan dari harga standar hanya dihitung untuk item yang HPP-nya belum ada)
  *
  * q   : penawaran dari editor { Status_PPN, Diskon_Persen, Diskon_Nominal, PPh_Persen, sections:[{kode, judul, items:[...]}], biayaInternal, lain }
  * m   : master { parameter, regulasi, regParam, paket, komponen, matriks, tarif, kargo, aturanOps }
- * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
+ * cfg : { MARGIN_MIN, MARGIN_TIER2, MARGIN_DIREKTUR, MARGIN_TARGET, POTONGAN_SPV_MAKS, PPN_PERSEN, PPH_PERSEN, FEE_DEFAULT_PERSEN }
  */
 function hitungPenawaran_(q, m, cfg) {
   function bil(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
@@ -30,7 +31,7 @@ function hitungPenawaran_(q, m, cfg) {
 
   var pph = (q.PPh_Persen !== undefined && q.PPh_Persen !== '' && q.PPh_Persen !== null ? bil(q.PPh_Persen) : bil(cfg.PPH_PERSEN)) / 100;
   var ppnR = bil(cfg.PPN_PERSEN) / 100;
-  var mMin = bil(cfg.MARGIN_MIN) / 100, mT2 = bil(cfg.MARGIN_TIER2) / 100, mTarget = bil(cfg.MARGIN_TARGET || 50) / 100;
+  var mMin = bil(cfg.MARGIN_MIN) / 100, mT2 = bil(cfg.MARGIN_TIER2) / 100, mDir = batasMargin_(2, cfg) / 100, mTarget = bil(cfg.MARGIN_TARGET || 50) / 100;
   var potSpv = cfg.POTONGAN_SPV_MAKS === undefined ? 10 : bil(cfg.POTONGAN_SPV_MAKS);
   var lain = (q.lain || []).filter(function (l) { return l && bil(l.Nilai) !== 0; });
   var feePct = 0;
@@ -42,7 +43,7 @@ function hitungPenawaran_(q, m, cfg) {
     lain = lain.concat([{ Uraian: 'Fee konsultan ' + q.Nama_Konsultan, Tipe: vk.fee_konsultan_tipe === 'Nominal' ? 'Nominal' : 'Persen', Nilai: feeK }]);
     if (vk.fee_konsultan_tipe !== 'Nominal') feePct += feeK / 100;
   }
-  var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct), denomT2 = (1 - pph) * (1 - mT2 - feePct);
+  var denomMin = (1 - pph) * (1 - mMin - feePct), denomTarget = (1 - pph) * (1 - mTarget - feePct), denomT2 = (1 - pph) * (1 - mT2 - feePct), denomDir = (1 - pph) * (1 - mDir - feePct);
 
   var sections = [], warnings = [], hppKosong = [], unverified = [], bawahBatas = [], tierBatas = 0;
   var subtotal = 0, material = 0, operasional = 0, rabMat = [], rabOps = [], dasarStd = [];
@@ -100,9 +101,10 @@ function hitungPenawaran_(q, m, cfg) {
       var n = o.Qty * o.Frek;
       o.Harga_Total = o.Ditanggung ? 0 : bulat(n * o.Harga_Satuan);
       o.Margin_Item_Persen = (adaHpp && !o.Ditanggung && o.Harga_Satuan > 0) ? Math.round((1 - feePct - hpp / (o.Harga_Satuan * (1 - pph))) * 10000) / 100 : '';
-      o.Harga_Batas_Direktur = adaHpp && hpp > 0 && denomT2 > 0 ? ribuan(hpp / denomT2) : 0;
+      o.Harga_Batas_Manajer = adaHpp && hpp > 0 && denomT2 > 0 ? ribuan(hpp / denomT2) : 0;
+      o.Harga_Batas_Direktur = adaHpp && hpp > 0 && denomDir > 0 ? ribuan(hpp / denomDir) : 0;
       o.Di_Bawah_Batas = !o.Ditanggung && o.Harga_Batas_Bawah > 0 && o.Harga_Satuan < o.Harga_Batas_Bawah;
-      o.Tier_Item = o.Di_Bawah_Batas ? (o.Harga_Batas_Direktur > 0 && o.Harga_Satuan < o.Harga_Batas_Direktur ? 2 : 1) : 0;
+      o.Tier_Item = o.Di_Bawah_Batas ? tingkatItem_(o.Harga_Satuan, o.Harga_Batas_Manajer, o.Harga_Batas_Direktur) : 0;
       if (o.Tier_Item) { bawahBatas.push({ id: o.ID_Item || '', deskripsi: o.Deskripsi || '-', harga: o.Harga_Satuan, batas: o.Harga_Batas_Bawah, tier: o.Tier_Item }); if (o.Tier_Item > tierBatas) tierBatas = o.Tier_Item; }
       if (!o.Ditanggung && std > 0 && n > 0) dasarStd.push(o);
       so.subtotal += o.Harga_Total;
@@ -155,10 +157,10 @@ function hitungPenawaran_(q, m, cfg) {
   var margin = pb > 0 ? Math.round(laba / pb * 10000) / 100 : 0;
   var adaBiaya = (material + operasional) > 0;
   var tierMargin = 0;
-  if (pb > 0 && adaBiaya) tierMargin = margin >= mMin * 100 - 1e-9 ? 0 : (margin >= mT2 * 100 - 1e-9 ? 1 : 2);
+  if (pb > 0 && adaBiaya) tierMargin = margin >= mMin * 100 - 1e-9 ? 0 : (margin >= mT2 * 100 - 1e-9 ? 1 : margin >= mDir * 100 - 1e-9 ? 1.5 : 2);
   var tierPotongan = potMaks <= 0 ? 0 : (potMaks <= potSpv + 1e-9 ? 1 : 2);
   var tier = Math.max(tierMargin, tierPotongan, tierBatas), alasan = [];
-  if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + (tierMargin === 2 ? bil(cfg.MARGIN_TIER2) : bil(cfg.MARGIN_MIN)) + '%');
+  if (tierMargin) alasan.push('Margin ' + String(margin).replace('.', ',') + '% di bawah ' + String(batasMargin_(tierMargin, cfg)).replace('.', ',') + '%');
   if (tierBatas) alasan.push(bawahBatas.length + ' item di bawah batas bawah' + (tierBatas === 2 ? ' (sangat rendah)' : ''));
   if (tierPotongan) alasan.push('Potongan ' + String(potMaks).replace('.', ',') + '% dari harga standar' + (tierPotongan === 2 ? ' (lebih dari ' + potSpv + '%)' : ''));
 
@@ -170,11 +172,17 @@ function hitungPenawaran_(q, m, cfg) {
     sections: sections,
     totals: { Subtotal: subtotal, Diskon: diskon, DPP: dpp, PPN: ppn, Total: total, PPh: pphN, PPh_Persen: pph * 100, Penerimaan_Bersih: pb, Material: material, Operasional: operasional,
       Lain_Lain: lainTotal, Pengeluaran: pengeluaran, Laba: laba, Margin: margin, Ada_Biaya: adaBiaya, Tier: tier, Tier_Margin: tierMargin, Tier_Potongan: tierPotongan, Tier_Batas: tierBatas, Potongan_Maks: potMaks, Fee_Persen: feePct * 100 },
-    approval: { tier: tier, approver: tier === 2 ? 'Direktur' : tier === 1 ? 'SPV / Manajer Sales' : '', alasan: alasan, potonganItem: potItem, bawahBatas: bawahBatas },
+    approval: { tier: tier, approver: namaTingkatApr_(tier), alasan: alasan, potonganItem: potItem, bawahBatas: bawahBatas },
     rab: { material: rabMat, operasional: rabOps, lain: rabLain },
     warnings: warnings, hppKosong: hppKosong, unverified: unverified
   };
 }
+
+function namaTingkatApr_(tier) { return tier >= 2 ? 'Direktur' : tier > 1 ? 'Manajer Sales' : tier ? 'SPV / Manajer Sales' : ''; }
+/** Batas margin (%) yang dilanggar pada satu tingkat. Tanpa MARGIN_DIREKTUR (server lama) jenjang Manajer Sales tidak ada. */
+function batasMargin_(tier, cfg) { var t2 = Number(cfg.MARGIN_TIER2) || 0, d = Number(cfg.MARGIN_DIREKTUR) || 0; return tier >= 2 ? (d > 0 ? Math.min(d, t2) : t2) : tier > 1 ? t2 : Number(cfg.MARGIN_MIN) || 0; }
+/** Tingkat approval satu item yang harganya sudah di bawah batas bawah. */
+function tingkatItem_(harga, batasManajer, batasDirektur) { return batasDirektur > 0 && harga < batasDirektur ? 2 : batasManajer > 0 && harga < batasManajer ? 1.5 : 1; }
 
 /** Isian hitungan operasional yang boleh disimpan: angka tidak negatif, pilihan yang dikenal saja. */
 function rapiOps_(x) {

@@ -145,7 +145,7 @@ var QLAksi = {
   kirimRab: function (q) {
     var perlu = q.aprTier > 0 && q.aprStatus !== 'Disetujui';
     if (perlu) {
-      return UI.modal({ judul: 'Belum bisa dikirim', sub: q.nomor, isi: '<p style="margin-top:0">Harga penawaran ini perlu approval <b>' + (q.aprTier > 1 ? 'Direktur' : 'SPV / Manajer Sales') + '</b> sebelum dikirim ke klien.</p>' +
+      return UI.modal({ judul: 'Belum bisa dikirim', sub: q.nomor, isi: '<p style="margin-top:0">Harga penawaran ini perlu approval <b>' + namaTingkatApr_(q.aprTier) + '</b> sebelum dikirim ke klien.</p>' +
         '<p class="redup">' + (q.aprStatus === 'Menunggu' ? 'Pengajuan sedang menunggu keputusan.' : q.aprStatus === 'Ditolak' ? 'Pengajuan ditolak. Perbaiki harga lalu ajukan lagi.' : 'Buka penawaran, lalu klik <b>Ajukan approval</b> di panel Ringkasan.') + '</p>',
         tombol: [{ label: 'Tutup' }, { label: ikon('calc') + ' Buka penawaran', kelas: 'utama', aksi: function (m) { m.tutup(); Router.ke('rab', { ed: q.rabId }); } }] });
     }

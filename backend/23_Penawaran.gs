@@ -394,13 +394,12 @@ aksi('pen.pdf', { tulis: true, roles: PERAN_RAB,
 /* ================================================================ APPROVAL HARGA (Fase 4b)
  * Penawaran dengan tingkat approval > 0 (margin rendah, potongan dari harga standar, atau harga item di bawah batas bawah)
  * harus diajukan dan disetujui sebelum bisa dikirim ke klien.
- *   Tingkat 1 → SPV / Kepala Cabang / Manajer Sales / Direktur.   Tingkat 2 → Direktur (atau Superadmin).
+ *   Tingkat 1 → SPV / Kepala Cabang / Manajer Sales / Direktur.   Tingkat 1.5 → Manajer Sales / Direktur.   Tingkat 2 → Direktur (atau Superadmin).
  * Setelah disetujui, harga item yang di bawah batas dikunci: menurunkan harga lagi membatalkan approval.
  */
 var PERAN_APR1 = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SPV'];
-var PERAN_APR2 = ['SUPERADMIN', 'DIREKTUR'];
-function levelApprover_(u) { return punyaPeran_(u, PERAN_APR2) ? 2 : punyaPeran_(u, PERAN_APR1) ? 1 : 0; }
-function namaApprover_(tier) { return tier === 2 ? 'Direktur' : 'SPV / Manajer Sales'; }
+var PERAN_APR_MANAJER = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES'], PERAN_APR2 = ['SUPERADMIN', 'DIREKTUR'];
+function levelApprover_(u) { return punyaPeran_(u, PERAN_APR2) ? 2 : punyaPeran_(u, PERAN_APR_MANAJER) ? 1.5 : punyaPeran_(u, PERAN_APR1) ? 1 : 0; }
 
 function ajuanTerakhir_(idDraft, status) {
   var a = null;
@@ -432,7 +431,7 @@ aksi('pen.ajukan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (!t.Tier) throw tolak_('Harga penawaran ini sudah memenuhi batas. Tidak perlu approval.');
   var alasan = teks_(p.alasan);
   if (!alasan) throw galat_('VALIDATION', 'Tulis alasan harga khusus ini.', { alasan: 'Wajib diisi.' });
-  var ts = sekarang_(), siapa = namaApprover_(t.Tier);
+  var ts = sekarang_(), siapa = namaTingkatApr_(t.Tier);
   DB.insert('Approval', [{ ID_Approval: idBaru_('APR'), ID_Draft: h.ID_Draft, ID_Item: '', Tingkat: t.Tier, Margin_Diminta: t.Margin, Harga_Diminta: t.DPP, Harga_Batas_Bawah: '',
     Kategori_Alasan: teks_(p.kategori), Alasan_Detail: alasan, Lampiran_URL: '', Pemohon: u.nama, Tanggal_Ajukan: ts, Status: 'Menunggu', Approver: '', Catatan_Approver: '', Tanggal_Putus: '',
     Kode_Cabang: h.Kode_Cabang, Keputusan_Item_Json: c.approval.bawahBatas, Jenis: 'Penawaran', Potongan_Persen: t.Potongan_Maks }]);
@@ -447,7 +446,7 @@ aksi('pen.putuskan', { tulis: true, roles: PERAN_APR1, fn: function (ctx, p) {
   if (!h) throw tolak_('Penawaran tidak ditemukan.');
   if (teks_(h.Approval_Status) !== 'Menunggu') throw tolak_('Penawaran ini tidak sedang menunggu approval.');
   var a = ajuanTerakhir_(h.ID_Draft, 'Menunggu'), tier = nomor_(a ? a.Tingkat : h.Approval_Tier_Perlu) || 1, lv = levelApprover_(u);
-  if (lv < tier) throw galat_('FORBIDDEN', 'Penawaran ini perlu keputusan ' + namaApprover_(tier) + '.');
+  if (lv < tier) throw galat_('FORBIDDEN', 'Penawaran ini perlu keputusan ' + namaTingkatApr_(tier) + '.');
   if (lv < 2 && !bolehPenawaran_(u, h)) throw galat_('FORBIDDEN', 'Penawaran ini di luar cabang Anda.');
   if (lv < 2 && teks_(h.Sales_Nama).toUpperCase() === String(u.nama).toUpperCase()) throw galat_('FORBIDDEN', 'Penawaran milik sendiri harus disetujui atasan.');
   var setuju = p.setuju === true || p.setuju === 'Y', catatan = teks_(p.catatan);
