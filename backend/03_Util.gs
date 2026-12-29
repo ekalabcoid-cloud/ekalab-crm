@@ -39,12 +39,23 @@ function pengaturan_(k, def) {
 function normalNamaPT_(str) {
   if (!str) return '';
   var s = String(str).replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
-  var khusus = ['pt', 'cv', 'ud', 'tbk', 'pma', 'pmdn', 'rs', 'rsud', 'rsia'];
-  return s.toLowerCase().split(' ').map(function (w) {
-    if (!w) return '';
-    if (khusus.indexOf(w) > -1) return w.toUpperCase();
-    return w.charAt(0).toUpperCase() + w.slice(1);
+  var khusus = ['pt', 'cv', 'ud', 'tbk', 'pma', 'pmdn', 'rs', 'rsud', 'rsia'], kata = s.split(' ');
+  var inti = kata.filter(function (w) { return khusus.indexOf(w.toLowerCase()) < 0 && w.toLowerCase() !== '[via'; });
+  var campur = inti.some(function (w) { return /[a-z]/.test(w); });
+  return kata.map(function (w) {
+    var k = w.toLowerCase();
+    if (khusus.indexOf(k) > -1 || singkatan_(w, campur, inti.length)) return w.toUpperCase();
+    return k.charAt(0).toUpperCase() + k.slice(1);
   }).join(' ');
+}
+/**
+ * Singkatan yang diketik huruf besar dipertahankan (GCNS, ITSS, RNI). Nama yang seluruhnya diketik huruf besar
+ * ("PT ASTRA AGRO") tetap dirapikan, jadi di sana hanya kata tanpa huruf vokal yang dianggap singkatan.
+ */
+function singkatan_(kata, campur, jumlahKata) {
+  var h = kata.replace(/[^A-Za-z]/g, ''), n = h.length;
+  if (n < 2 || n > 6 || h !== h.toUpperCase()) return false;
+  return campur || (n >= 3 && !/[AIUEOY]/.test(h)) || (jumlahKata === 1 && n <= 4);
 }
 /** Nama dasar tanpa embel-embel [via Konsultan], huruf kecil — kunci anti-duplikat. */
 function kunciPT_(nama) { var n = normalNamaPT_(nama); if (n.indexOf('[via ') > -1) n = n.split('[via ')[0].trim(); return n.toLowerCase(); }

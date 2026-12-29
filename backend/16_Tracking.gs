@@ -46,33 +46,69 @@ function barisJobBaru_(id, q, ekstra) {
   return o;
 }
 
-/** QL Won → baris Job_Tracking (1 per lokasi bila multi-lokasi). Idempoten, tanpa Drive (folder dibuat saat unggahan pertama). */
-function sinkronJobDariQL_(q, adaQL, adaJob) {
+function lokasiQL_(q) { var a = json_aman_(q && q.Sub_Companies_Json, []); return Array.isArray(a) ? a : []; }
+function pekerjaanQL_(qlId) { return DB.all('Job_Tracking').filter(function (j) { return teks_(j.QL_ID) === qlId; }); }
+/**
+ * Pasangkan daftar lokasi QL dengan pekerjaan yang sudah ada, berdasarkan nama & cerobong (bukan nomor baris),
+ * jadi lokasi baru boleh disisipkan di baris mana pun. Hasil: { baru: [indeks lokasi tanpa pekerjaan], beda: [{ job, lokasi }], sisa: [job] }.
+ */
+function pasangLokasi_(sub, jobs, dasar) {
+  var kunci = function (nama, unit) { var p = uraiPerusahaan_(nama); return { c: (p.company || '').toLowerCase(), s: teks_(unit || p.stack).toLowerCase() }; };
+  var L = sub.map(function (s, i) { var k = kunci(s.company, s.stack); k.l = teks_(s.layanan).toLowerCase(); k.i = i; return k; });
+  var J = jobs.filter(function (j) { return !/-B\d+-\d+$/.test(teks_(j.Job_ID)); }).map(function (j) {           // batch tambahan bukan lokasi QL
+    var k = kunci(j.Nama_Perusahaan, j.Unit_Cerobong), m = teks_(j.Catatan_Sampling).match(/^Paket Uji: (.*)/); k.l = m ? m[1].trim().toLowerCase() : ''; k.j = j; return k;
+  });
+  var beda = [], pasang = function (cocok, longgar) {
+    L = L.filter(function (l) {
+      for (var n = 0; n < J.length; n++) if (cocok(l, J[n])) { if (longgar) beda.push({ job: J[n].j, lokasi: sub[l.i] }); J.splice(n, 1); return false; }
+      return true;
+    });
+  };
+  pasang(function (l, j) { return l.c === j.c && l.s === j.s && l.l === j.l; });
+  pasang(function (l, j) { return l.c === j.c && l.s === j.s; });
+  pasang(function (l, j) { return l.c === j.c; }, true);                                                         // cerobongnya ditulis ulang
+  pasang(function (l, j) { var id = teks_(j.j.Job_ID); return id === dasar + '-S' + (l.i + 1) || (l.i === 0 && id === dasar); }, true);   // namanya ditulis ulang
+  return { baru: L.map(function (l) { return l.i; }), beda: beda, sisa: J.map(function (j) { return j.j; }) };
+}
+/**
+ * QL Won → baris Job_Tracking (1 per lokasi bila multi-lokasi). Idempoten, tanpa Drive (folder dibuat saat unggahan pertama).
+ * lokasiBerubah: daftar lokasinya baru saja diganti. Selain itu, pekerjaan hanya ditambah sampai jumlahnya sama dengan jumlah lokasi.
+ */
+function sinkronJobDariQL_(q, petaJob, lokasiBerubah) {
   if (!q || teks_(q.Status_QL) !== 'Won') return 0;
   var qlId = teks_(q.QL_ID); if (!qlId) return 0;
-  if (!adaQL || !adaJob) {
-    adaQL = {}; adaJob = {};
-    DB.all('Job_Tracking').forEach(function (j) { adaJob[teks_(j.Job_ID)] = 1; if (j.QL_ID) adaQL[teks_(j.QL_ID)] = 1; });
-  }
-  var dasar = 'JOB-' + qlId.replace(/^QL-/, ''), sub = [], baru = [];
-  try { sub = JSON.parse(teks_(q.Sub_Companies_Json) || '[]') || []; } catch (e) { sub = []; }
+  var jobs = petaJob ? petaJob[qlId] || [] : pekerjaanQL_(qlId), dasar = 'JOB-' + qlId.replace(/^QL-/, ''), sub = lokasiQL_(q), baru = [];
   if (sub.length > 1) {
-    sub.forEach(function (s, i) {
-      var id = dasar + '-S' + (i + 1);
-      if (adaJob[id] || (i === 0 && adaQL[qlId])) return;
+    var idx = pasangLokasi_(sub, jobs, dasar).baru, ada = {}, no = 0;
+    if (!lokasiBerubah) idx = idx.slice(0, Math.max(0, sub.length - jobs.length));
+    if (idx.length) DB.all('Job_Tracking').forEach(function (j) { ada[teks_(j.Job_ID)] = 1; });
+    idx.forEach(function (i) {
+      var s = sub[i], id = dasar + '-S' + (i + 1); while (ada[id]) id = dasar + '-S' + (++no);
+      ada[id] = 1;
       var p = uraiPerusahaan_(s.company || q.Nama_Perusahaan, s.konsultan || q.Nama_Konsultan);
       baru.push(barisJobBaru_(id, q, { Nama_Perusahaan: p.displayFull, Catatan_Sampling: s.layanan ? 'Paket Uji: ' + s.layanan : '',
         Nama_Konsultan: p.konsultan || '', Unit_Cerobong: s.stack || p.stack || '', Siklus_Regulasi: s.siklusLabel || '' }));
-      adaJob[id] = 1;
     });
-  } else if (!adaQL[qlId] && !adaJob[dasar]) {
+  } else if (!jobs.length && !DB.get('Job_Tracking', dasar)) {
     var p1 = uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan), cm = metaSiklus_((sub[0] && sub[0].siklusCode) || '', kodeKategori_(q.Kategori_Layanan));
     baru.push(barisJobBaru_(dasar, q, { Nama_Konsultan: p1.konsultan || '', Unit_Cerobong: p1.stack || '', Siklus_Regulasi: cm.label || '' }));
-    adaJob[dasar] = 1;
   }
-  adaQL[qlId] = 1;
   if (baru.length) DB.insert('Job_Tracking', baru);
   return baru.length;
+}
+/** Daftar lokasi QL Won diganti: tambah pekerjaan untuk lokasi baru saja, lalu kabarkan pekerjaan yang tidak lagi cocok dengan daftarnya. */
+function sinkronLokasiBaru_(q, lokasiLama) {
+  if (!q || teks_(q.Status_QL) !== 'Won') return '';
+  var qlId = teks_(q.QL_ID), dasar = 'JOB-' + qlId.replace(/^QL-/, ''), sub = lokasiQL_(q), l0 = lokasiLama.length === 1 ? lokasiLama[0] : null, j0 = DB.get('Job_Tracking', dasar);
+  if (sub.length > 1 && l0 && teks_(l0.company) && j0) {      // dari 1 lokasi menjadi banyak: pekerjaan pertamanya memakai nama klien, jadi diberi nama lokasinya dulu
+    var p0 = uraiPerusahaan_(l0.company, l0.konsultan || q.Nama_Konsultan);
+    DB.update('Job_Tracking', dasar, { Nama_Perusahaan: p0.displayFull, Unit_Cerobong: teks_(l0.stack) || p0.stack || teks_(j0.Unit_Cerobong) });
+  }
+  var n = sinkronJobDariQL_(q, null, true), h = sub.length > 1 ? pasangLokasi_(sub, pekerjaanQL_(qlId), dasar) : { beda: [], sisa: [] };
+  var nama = function (c, s) { var p = uraiPerusahaan_(c); s = teks_(s || p.stack); return p.company + (s ? ' (' + s + ')' : ''); }, nJ = function (j) { return nama(j.Nama_Perusahaan, j.Unit_Cerobong); };
+  return (n ? ' ' + n + ' pekerjaan baru ditambahkan di Tracking.' : '') +
+    (h.beda.length ? ' Di Tracking masih tertulis: ' + h.beda.map(function (b) { return nJ(b.job) + ' (di daftar baru: ' + nama(b.lokasi.company, b.lokasi.stack) + ')'; }).join('; ') + '.' : '') +
+    (h.sisa.length ? ' Masih ada di Tracking tetapi tidak ada di daftar baru: ' + h.sisa.map(nJ).join('; ') + '.' : '');
 }
 function jobHilang_() {
   var adaQL = {};
@@ -80,9 +116,8 @@ function jobHilang_() {
   return DB.all('Quotations').filter(function (q) { return teks_(q.Status_QL) === 'Won' && q.QL_ID && !adaQL[teks_(q.QL_ID)]; }).length;
 }
 function sinkronSemuaJob_() {
-  var adaQL = {}, adaJob = {}, n = 0;
-  DB.all('Job_Tracking').forEach(function (j) { adaJob[teks_(j.Job_ID)] = 1; if (j.QL_ID) adaQL[teks_(j.QL_ID)] = 1; });
-  DB.all('Quotations').forEach(function (q) { n += sinkronJobDariQL_(q, adaQL, adaJob); });
+  var peta = petaJobQL_(), n = 0;
+  DB.all('Quotations').forEach(function (q) { n += sinkronJobDariQL_(q, peta); });
   return n;
 }
 
@@ -200,6 +235,13 @@ function bayarGabung_(T, jobs) {
   jobs.forEach(function (j) { var b = bayarJob_(T, j).t || {}; Object.keys(b).forEach(function (id) { var s = b[id].st || 'Belum'; if (!t[id] || urut[s] > urut[t[id].st]) t[id] = { st: s, n: b[id].n }; }); });
   return { t: t };
 }
+/** LHU final yang sudah terbit di antara pekerjaan yang ditagih bersama: [terbit, jumlah]. null bila pekerjaan ini ditagih sendiri (penagihan terpisah atau batch). */
+function lhuBersama_(T, j, jobs) {
+  var sendiri = function (x) { var b = T.bayar[teks_(x.Job_ID)]; return !!b && !b.lama; }, nomor = teks_(j.Nomor_QL);
+  if (sendiri(j)) return null;
+  var grup = jobs.filter(function (x) { return teks_(x.Nomor_QL) === nomor && !sendiri(x); });
+  return grup.length > 1 ? [grup.filter(function (x) { return teks_(x.Status_Reporting) === 'LHU Final (Sudah TTD)' || !!teks_(x.Link_LHU_Final); }).length, grup.length] : null;
+}
 function totalQL_(q) { return q ? angka_(q.Nilai_Total) || angka_(q.Nilai_DPP) : 0; }
 function rapikanTermin_(rows) {
   var pakai = {}, maks = 0;
@@ -227,7 +269,7 @@ function gantiRencana_(T, q, jobs, p, u, wajibAlasan) {
   var berubah = !samaTermin_(T.rows, baru);
   if (berubah && wajibAlasan && !teks_(p.alasan)) throw galat_('VALIDATION', 'Tulis alasan perubahan termin.', { terminAlasan: 'Wajib diisi bila termin berubah.' });
   // penagihan dari kolom lama ikut disimpan, agar tetap menempel ke baris yang sama setelah susunannya berubah
-  jobs.forEach(function (j) { if (T.bayar['*'] || T.bayar[j.Job_ID]) return; var b = bayarJob_(T, j); if (Object.keys(b.t).length || b.p || b.b) T.bayar[j.Job_ID] = bekukan_(T.rows, b, total); });
+  jobs.forEach(function (j) { if (T.bayar['*'] || T.bayar[j.Job_ID]) return; var b = bayarJob_(T, j); if (Object.keys(b.t).length || b.p || b.b) { T.bayar[j.Job_ID] = bekukan_(T.rows, b, total); T.bayar[j.Job_ID].lama = 1; } });
   if (berubah) logTermin_(T, u, p.alasan, teksTermin_(T.rows) + ' → ' + teksTermin_(baru));
   T.rows = baru; T.ver++;
   return berubah;
@@ -332,7 +374,7 @@ function objJob_(r, o) {
     // 5. finance
     invoice: r.Nomor_Invoice || '', stBayar: (T.v4 && (T.bayar['*'] || T.bayar[r.Job_ID]) ? statusTermin_(T.rows, byr, totalQL_(qi)) : r.Status_Bayar) || STATUS_AWAL_JOB.Status_Bayar, linkInvoice: harga ? r.Link_Invoice || '' : '', ekspedisi: r.Info_Ekspedisi || '',
     linkResi: r.Link_Bukti_Ekspedisi || '', catFin: bersih(r.Catatan_Finance || ''), skemaTermin: bersih(skema),
-    termin: harga ? objTermin_(T, byr, jobs.length > 1 ? bayarGabung_(T, jobs) : null) : null, jatuhTempo: tempoTermin_(T.rows, byr),
+    termin: harga ? objTermin_(T, byr, jobs.length > 1 ? bayarGabung_(T, jobs) : null) : null, jatuhTempo: tempoTermin_(T.rows, byr), lhuQL: blind ? null : lhuBersama_(T, r, jobs),
     riwayat: riwayatLayar_(r, blind, harga), diperbarui: r.Last_Updated || '', oleh: r.Updated_By || ''
   };
 }
