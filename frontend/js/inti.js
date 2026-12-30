@@ -102,7 +102,10 @@ var API = {
         if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login') Sesi.berakhir(er.message);
         throw new ApiError(er.code, er.message, er.fields);
       }
-      if (!BACA[action] && !NETRAL[action] && action !== 'batch') Data.setelahTulis(o.sesudah, res.sesudah);
+      if (!BACA[action] && !NETRAL[action] && action !== 'batch') {
+        if (/^(biaya|master)\.|^admin\.pengaturanSimpan$/.test(action)) delete Data.c[Data.kunci('rab.master', {})];   // harga katalog berubah: penawaran tidak boleh memakai salinan lama
+        Data.setelahTulis(o.sesudah, res.sesudah);
+      }
       return o.lengkap ? res : res.data;
     }, function (err) {
       if (!o.diam) Muat.selesai();

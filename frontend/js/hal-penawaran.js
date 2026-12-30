@@ -7,9 +7,9 @@ var TIPE_ITEM = { Pengujian: 'Pengujian', Paket: 'Paket jasa', Operasional: 'Ope
 var SATUAN_UMUM = ['Titik', 'Sampel', 'Stack', 'Unit', 'Paket', 'Lokasi', 'Orang', 'Hari', 'Kali', 'Mobil', 'Alat', 'Lot', 'Ls'];
 
 function masterRab() {
-  // katalog jarang berubah: setelah menyimpan penawaran tidak perlu diambil ulang (cukup segarkan di latar bila > 10 menit)
+  // katalog jarang berubah: setelah menyimpan penawaran tidak perlu diambil ulang (cukup segarkan di latar bila > 1 menit, agar harga baru dari orang lain ikut masuk)
   var e = Data.c[Data.kunci('rab.master', {})];
-  if (e && e.d) { if (Date.now() - e.t > 600000) Data._jaringan('rab.master', {}, Data.kunci('rab.master', {}), true); return Promise.resolve(e.d); }
+  if (e && e.d) { if (Date.now() - e.t > 60000) Data._jaringan('rab.master', {}, Data.kunci('rab.master', {}), true); return Promise.resolve(e.d); }
   return Q('rab.master', {}, { ttl: 600000 });
 }
 function angkaDesimal(v) { var n = parseFloat(String(v === undefined || v === null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; }
@@ -182,7 +182,8 @@ var Pen = {
         Pen.E = HST[Pen.kunci(ed)] = { id: ed === 'baru' ? '' : ed, M: M, q: ed === 'baru' ? Pen.baru(M, awal) : h[1].quote, statusQL: ed === 'baru' ? 'Draft' : h[1].statusQL, srv: ed === 'baru' ? null : h[1].calc, dirty: false };
         delete HST.rab_awal;
       }
-      Pen.E.M = M;
+      var gantiM = Pen.E.M !== M; Pen.E.M = M;
+      if (gantiM && !Pen.E.id && Pen.E.dirty && Pen.hargaIkutMaster()) UI.toast('Harga katalog berubah. Harga item di penawaran ini sudah disesuaikan.', 'ok');
       if (!M.lihatHpp && Pen.E.srv && !Pen.E.dirty) Pen.serapBatas(Pen.E.q, Pen.E.srv);
       Data.prefetch([['ql.saran', {}]]);
       Pen.hitung();
@@ -191,6 +192,16 @@ var Pen = {
       Pen.segarkanRingkas();
       if (!M.lihatHpp && Pen.E.q.sections.some(function (s) { return s.items.length; }) && !Pen.E.srv) Pen.mintaMargin();
     });
+  },
+  /* Penawaran yang belum pernah disimpan: harga yang tidak diketik sendiri mengikuti katalog terbaru. */
+  hargaIkutMaster: function () {
+    var n = 0;
+    Pen.E.q.sections.forEach(function (s) { s.items.forEach(function (it) {
+      if (it._manual || it.Ops) return;
+      var h = Pen.hargaStd(it); if (h > 0 && h !== it.Harga_Satuan) { it.Harga_Satuan = h; n++; }
+    }); });
+    if (n) Pen.E.srv = null;
+    return n;
   },
   terkunci: function () { return Pen.E.statusQL && Pen.E.statusQL !== 'Draft'; },
 
