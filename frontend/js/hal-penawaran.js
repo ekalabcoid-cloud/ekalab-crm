@@ -291,12 +291,35 @@ var Pen = {
         '</div>';
     }).join('');
   },
+  namaReg: function (it) {
+    var r = Pen.E.M.regulasi.filter(function (x) { return x.ID_Regulasi === it.ID_Regulasi; })[0];
+    return r ? r.Nama_Sheet_LHU || r.Judul_Regulasi : it.ID_Regulasi ? 'Regulasi ini sudah tidak aktif' : '';
+  },
+  /* Regulasi dicari dengan mengetik nama, judul, atau wilayahnya. Pilihan diteruskan ke select tersembunyi supaya alurnya sama. */
+  pasangCariReg: function () {
+    $$('input[data-cari-reg]', Pen.akar()).forEach(function (inp) {
+      if (inp._siap || inp.disabled) return; inp._siap = true;
+      var k = inp.getAttribute('data-cari-reg'), awal = inp.value;
+      inp.addEventListener('focus', function () { inp.value = ''; });                    // nama yang terpilih tetap terbaca sebagai petunjuk
+      inp.addEventListener('blur', function () { inp.value = awal; });
+      UI.saran(inp, { semua: true, kosong: 'Tidak ada regulasi yang cocok. Periksa juga pilihan matriksnya.',
+        daftar: function () {
+          var it = Pen.item(k), mat = {}; Pen.E.M.matriks.forEach(function (m) { mat[m.Kode_Matriks] = m.Nama_Matriks; });
+          return Promise.resolve(Pen.E.M.regulasi.filter(function (r) { return !it.Kode_Matriks || r.Kode_Matriks === it.Kode_Matriks; }).map(function (r) {
+            var n = r.Nama_Sheet_LHU || r.Judul_Regulasi, m = it.Kode_Matriks ? '' : mat[r.Kode_Matriks] || r.Kode_Matriks;
+            return { n: n, id: r.ID_Regulasi, sub: esc(m || (r.Judul_Regulasi !== n ? r.Judul_Regulasi : '')), cari: [r.Judul_Regulasi, r.Wilayah, m].join(' ') };
+          }));
+        },
+        pilih: function (h) { awal = h.n; var sel = $('select[data-it="' + k + '"][data-k=ID_Regulasi]', Pen.akar()); sel.value = h.id; sel.dispatchEvent(new Event('change', { bubbles: true })); } });
+    });
+  },
   htmlItem: function (it, si, ii) {
     var M = Pen.E.M, k = si + '.' + ii, pilihUtama = '';
     if (it.Tipe === 'Pengujian') {
       var regs = M.regulasi.filter(function (r) { return !it.Kode_Matriks || r.Kode_Matriks === it.Kode_Matriks; });
       pilihUtama = '<select class="in" data-it="' + k + '" data-k="Kode_Matriks">' + UI.pilihan(M.matriks.map(function (m) { return [m.Kode_Matriks, m.Nama_Matriks]; }), it.Kode_Matriks, '-- Matriks --') + '</select>' +
-        '<select class="in" data-it="' + k + '" data-k="ID_Regulasi">' + UI.pilihan(regs.map(function (r) { return [r.ID_Regulasi, r.Nama_Sheet_LHU || r.Judul_Regulasi]; }), it.ID_Regulasi, '-- Regulasi / baku mutu --') + '</select>';
+'<span class="cari-reg"><input class="in" data-cari-reg="' + k + '" value="' + esc(Pen.namaReg(it)) + '" placeholder="' + esc(Pen.namaReg(it) || 'Ketik untuk mencari regulasi…') + '" aria-label="Regulasi / baku mutu"></span>' +
+        '<select data-it="' + k + '" data-k="ID_Regulasi" hidden>' + UI.pilihan(regs.map(function (r) { return [r.ID_Regulasi, r.Nama_Sheet_LHU || r.Judul_Regulasi]; }), it.ID_Regulasi, '-- Regulasi / baku mutu --') + '</select>';
     } else if (it.Tipe === 'Paket') {
       pilihUtama = '<select class="in" data-it="' + k + '" data-k="ID_Paket">' + UI.pilihan(M.paket.map(function (p) { return [p.ID_Paket, p.Nama_Paket]; }), it.ID_Paket, '-- Paket jasa --') + '</select>';
     } else if (it.Ops && OpsForm.tersedia()) {
@@ -415,7 +438,7 @@ var Pen = {
     var E = Pen.E; E.dirty = true; if (!E.M.lihatHpp) E.srv = null;
     Pen.hitung(); if (OpsForm.isiHarga()) Pen.hitung();
     Pen.segarkanRingkas(); if (!E.M.lihatHpp) Pen.mintaMargin();
-    if (opsi && opsi.items) { var a = $('[data-items]', Pen.akar()); if (a) { a.innerHTML = Pen.htmlItems(); Pen.segarkanRingkas(); } }
+    if (opsi && opsi.items) { var a = $('[data-items]', Pen.akar()); if (a) { a.innerHTML = Pen.htmlItems(); Pen.pasangCariReg(); Pen.segarkanRingkas(); } }
   },
   item: function (k) { var p = String(k).split('.'); return Pen.E.q.sections[+p[0]].items[+p[1]]; },
   jumlahStack: function () { return Math.max(1, Pen.E.q.lokasi.filter(function (l) { return l.company; }).length); },
@@ -441,6 +464,7 @@ var Pen = {
     if (!$('#daftar-satuan')) document.body.insertAdjacentHTML('beforeend', '<datalist id="daftar-satuan">' + SATUAN_UMUM.map(function (s) { return '<option value="' + s + '">'; }).join('') + '</datalist>');
     if (Pen.terkunci()) { $$('.ed-kolom input, .ed-kolom select, .ed-kolom textarea', el).forEach(function (x) { x.disabled = true; }); }
     else pasangSaranQL(el, {}, Pen.isiKontak);
+    Pen.pasangCariReg();
     var uT = uraiTermin_(q.Termin);
     E.termin = TerminForm($('[data-termin]', el), { rows: q.terminRows || uT.rows, baca: Pen.terkunci(), kira: !q.terminRows && !uT.pasti, teksLama: q.Termin, total: function () { return E.calc.totals.Total; },
       ubah: function (rows) { q.terminRows = JSON.parse(JSON.stringify(rows)); q.Termin = teksTermin_(rows); $('[name=termin]', el).value = q.Termin; Pen.ubah(); } });

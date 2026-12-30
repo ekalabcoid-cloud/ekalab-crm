@@ -346,7 +346,9 @@ tr.redup-baris td { opacity: .6; }
 .ed-bagian + .ed-bagian { border-top: 1px solid var(--garis); margin-top: 14px; }
 .ed-ket { align-items: flex-start; margin-bottom: 6px; } .ed-ket > span { padding-top: 8px; min-width: 18px; }
 .item-rab { border: 1px solid var(--garis); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--kartu2); }
-.item-kepala { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .item-kepala select { flex: 1 1 200px; min-width: 0; } .item-kepala .btn { margin-left: auto; }
+.item-kepala { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .item-kepala select, .item-kepala .cari-reg { flex: 1 1 200px; min-width: 0; } .item-kepala select[hidden] { display: none; } .cari-reg .in { width: 100%; }
+.cari-reg .saran-item { flex-direction: column; align-items: flex-start; gap: 2px; } .cari-reg .saran-item small { white-space: normal; max-width: none; }
+.grid-master td .btn.mini { vertical-align: middle; } .item-kepala .btn { margin-left: auto; }
 .item-isi { display: grid; gap: 8px; margin-top: 8px; }
 .item-desk { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
 .item-angka { display: grid; grid-template-columns: 70px 1fr 70px 1fr 1.4fr 1.4fr; gap: 8px; align-items: end; }

@@ -132,7 +132,7 @@ Router.daftar('master', {
       });
       h += tampak.map(function (r) {
         var k = r[D.key], v = Master.nilai(s, D, r), u = (s.ubah[t] || {})[k];
-        var depan = t === 'M_Regulasi' ? '<td><button class="btn mini" data-aksi="reg-param" data-id="' + esc(k) + '">Parameter</button></td>' :
+        var depan = t === 'M_Regulasi' ? '<td><button class="btn mini" data-aksi="reg-param" data-id="' + esc(k) + '">Parameter</button>' + (hak.teknis ? ' <button class="btn mini merah" data-aksi="hapus-reg" data-id="' + esc(k) + '" title="Hapus regulasi" aria-label="Hapus regulasi">' + ikon('hapus') + '</button>' : '') + '</td>' :
           labBaru ? '<td><button class="btn mini" data-aksi="lab" data-id="' + esc(k) + '">' + (hak.teknis ? 'Kontak &amp; rekening' : 'Lihat') + '</button></td>' :
           usulan && hak.teknis ? '<td>' + (r.Status === 'Menunggu' ? '<button class="btn mini utama" data-aksi="verifikasi" data-id="' + esc(k) + '">Verifikasi</button>' : '') + '</td>' : '';
         return '<tr data-baris="' + esc(k) + '"' + (u ? ' class="diubah"' : '') + '>' + depan + kol.map(function (c) { return Master.sel(D, c, v(c), c !== D.key && D.ubah.indexOf(c) > -1, k); }).join('') + '</tr>';
@@ -225,6 +225,7 @@ function pasangMaster(ctx, s, D) {
     inp.value = '';
   });
   ctx.aksi('naik-massal', function () { naikMassal(ctx, s, D); });
+  ctx.aksi('hapus-reg', function (id, b) { hapusRegulasi(ctx, s, D, id, b); });
   ctx.aksi('tandai-dukung', function (_, b) { tandaiDukung(ctx, b); });
   ctx.aksi('reg-param', function (id) { editorRegParam(ctx, D, id); });
   ctx.aksi('verifikasi', function (id) { verifikasiUsulan(ctx, D, id); });
@@ -243,6 +244,22 @@ function naikMassal(ctx, s, D) {
         .then(function (r) { m.tutup(); UI.toast(r.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e); });
     } }] });
   return m;
+}
+
+/* Hapus regulasi yang belum pernah dipakai; yang sudah dipakai di penawaran hanya bisa dinonaktifkan. */
+function hapusRegulasi(ctx, s, D, id, btn) {
+  var r = D.rows.filter(function (x) { return x.ID_Regulasi === id; })[0] || {}, nama = r.Nama_Sheet_LHU || r.Judul_Regulasi || id, sesudah = { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] };
+  var beres = function (h) { delete (s.ubah.M_Regulasi || {})[id]; UI.toast(h.pesan, 'ok'); ctx.muatUlang(); }, salah = function (e) { UI.galat(e); };
+  UI.konfirmasi('Hapus regulasi "' + nama + '" beserta daftar parameternya?\nParameter dan harganya di tab Parameter & HPP tidak ikut terhapus. Penghapusan tidak bisa dibatalkan.', { judul: 'Hapus regulasi', bahaya: true, label: 'Hapus' }).then(function (ya) {
+    if (!ya) return;
+    UI.proses(btn, function () { return T('master.hapusRegulasi', { id: id }, sesudah); }).then(function (h) {
+      if (!h.dipakai) return beres(h);
+      if (String(r.Aktif).toUpperCase() === 'N') { UI.toast('Regulasi ini dipakai di ' + h.dipakai + ' penawaran, jadi tidak bisa dihapus. Statusnya sudah nonaktif.', 'peringatan'); return; }
+      UI.konfirmasi('Regulasi "' + nama + '" sudah dipakai di ' + h.dipakai + ' penawaran, jadi tidak bisa dihapus.\nNonaktifkan saja? Regulasi tidak lagi muncul di pilihan penawaran, dan bisa diaktifkan lagi lewat kolom Aktif.', { judul: 'Regulasi sudah dipakai', label: 'Nonaktifkan' }).then(function (ya2) {
+        if (ya2) UI.proses(null, function () { return T('master.simpan', { tabel: 'M_Regulasi', rows: [{ ID_Regulasi: id, Aktif: 'N' }] }, sesudah); }).then(function () { beres({ pesan: 'Regulasi "' + nama + '" dinonaktifkan.' }); }, salah);
+      });
+    }, salah);
+  });
 }
 
 /* Tandai parameter pendukung emisi cerobong: centang per regulasi atau per parameter, lalu terapkan sekali. */

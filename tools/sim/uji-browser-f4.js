@@ -45,7 +45,7 @@ const hasil = [], galat = [];
       const rl = M.regParam.find(x => ber[x[1]]); const rg = M.regulasi.find(r => r.ID_Regulasi === rl[0]); return [rg.Kode_Matriks, rg.ID_Regulasi]; });
     await page.selectOption('#isi [data-item="0.0"] select[data-k=Kode_Matriks]', pilih[0]);
     const reg = pilih[1];
-    await langkah('Pilih regulasi → parameter & harga (lokal)', () => page.selectOption('#isi [data-item="0.0"] select[data-k=ID_Regulasi]', reg), () => page.waitForFunction(() => /Rp [1-9]/.test(document.querySelector('[data-total="0.0"]').textContent)));
+    await langkah('Pilih regulasi → parameter & harga (lokal)', () => page.selectOption('#isi [data-item="0.0"] select[data-k=ID_Regulasi]', reg, { force: true }), () => page.waitForFunction(() => /Rp [1-9]/.test(document.querySelector('[data-total="0.0"]').textContent)));
     await page.fill('#isi [data-item="0.0"] input[data-k=Qty]', '3');
     const t0 = Date.now(); const totalAwal = await page.textContent('[data-total="0.0"]');
     await page.fill('#isi [data-item="0.0"] input[data-k=Harga_Satuan]', '100000');

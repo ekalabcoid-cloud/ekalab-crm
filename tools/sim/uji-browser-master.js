@@ -84,7 +84,7 @@ const hasil = [], galat = [];
     await page.click('#isi [data-aksi="tambah-item"][data-id="0:Pengujian"]'); await page.waitForSelector('#isi [data-item="0.0"]');
     const pilih = await page.evaluate(() => { const M = Pen.E.M, rl = M.regParam[0], rg = M.regulasi.find(r => r.ID_Regulasi === rl[0]); return [rg.Kode_Matriks, rg.ID_Regulasi]; });
     await page.selectOption('#isi [data-item="0.0"] select[data-k=Kode_Matriks]', pilih[0]);
-    await page.selectOption('#isi [data-item="0.0"] select[data-k=ID_Regulasi]', pilih[1]); await page.waitForTimeout(300);
+    await page.selectOption('#isi [data-item="0.0"] select[data-k=ID_Regulasi]', pilih[1], { force: true }); await page.waitForTimeout(300);
     await page.$eval('#isi [data-item="0.0"] details.ed-param', d => { d.open = true; });
     const n0 = await page.textContent('#isi [data-item="0.0"] details.ed-param summary');
     await page.click('#isi [data-aksi="param-lain"]'); await page.fill('.modal [data-cari-param]', 'logam'); await page.waitForSelector('.saran-item'); await page.click('.saran-item');
