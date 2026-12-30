@@ -162,10 +162,10 @@ aksi('master.simpanRegParam', { tulis: true, roles: PERAN_UBAH_HPP, fn: function
 /**
  * Tandai parameter pendukung di semua regulasi emisi cerobong sekaligus. Hanya parameter tanpa baku mutu yang ditandai (calonDukung_),
  * jadi CO yang punya baku mutu (mis. genset) tetap berharga. Regulasi emisi kendaraan tidak ikut karena tidak punya data cerobong.
- * Tanpa p.terapkan hanya mengembalikan daftarnya untuk diperiksa.
+ * Tanpa p.terapkan hanya mengembalikan daftarnya untuk diperiksa. p.pilih = { ID_Regulasi: [ID_Parameter] } membatasi yang ditandai.
  */
 aksi('master.tandaiDukung', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx, p) {
-  var par = {}, mat = {}, reg = {}, hasil = [], n = 0;
+  var par = {}, mat = {}, reg = {}, hasil = [], n = 0, pilih = p.pilih || null;
   DB.all('M_Parameter').forEach(function (r) { par[teks_(r.ID_Parameter)] = r; });
   DB.all('M_Matriks').forEach(function (r) { if (teks_(r.Kode_Matriks) === 'UE' || /emisi/i.test(r.Nama_Matriks)) mat[teks_(r.Kode_Matriks)] = 1; });
   DB.all('M_Regulasi').forEach(function (r) { if (mat[teks_(r.Kode_Matriks)]) reg[teks_(r.ID_Regulasi)] = { id: teks_(r.ID_Regulasi), nama: r.Nama_Sheet_LHU || r.Judul_Regulasi, rows: [], cerobong: false }; });
@@ -175,15 +175,15 @@ aksi('master.tandaiDukung', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (
   });
   Object.keys(reg).forEach(function (id) {
     var g = reg[id]; if (!g.cerobong) return;
-    var tandai = g.rows.filter(function (r) { var m = par[teks_(r.ID_Parameter)]; return m && teks_(r.Wajib) !== 'Pendukung' && calonDukung_(m, teks_(r.Baku_Mutu)); });
+    var tandai = g.rows.filter(function (r) { var m = par[teks_(r.ID_Parameter)]; return m && teks_(r.Wajib) !== 'Pendukung' && calonDukung_(m, teks_(r.Baku_Mutu)) && (!pilih || (pilih[id] || []).indexOf(teks_(r.ID_Parameter)) > -1); });
     if (!tandai.length) return;
-    n += tandai.length; hasil.push({ id: id, nama: g.nama, param: tandai.map(function (r) { return par[teks_(r.ID_Parameter)].Nama_Parameter; }) });
+    n += tandai.length; hasil.push({ id: id, nama: g.nama, ids: tandai.map(function (r) { return teks_(r.ID_Parameter); }), param: tandai.map(function (r) { return par[teks_(r.ID_Parameter)].Nama_Parameter; }) });
     if (!p.terapkan) return;
     DB.hapusBila('M_Regulasi_Parameter', function (r) { return teks_(r.ID_Regulasi) === id; });
     DB.insert('M_Regulasi_Parameter', g.rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = r[k]; }); if (tandai.indexOf(r) > -1) o.Wajib = 'Pendukung'; return o; }));
   });
   if (p.terapkan && n) catat_(ctx.user.email, 'Tandai parameter pendukung emisi: ' + n + ' parameter di ' + hasil.length + ' regulasi');
-  return { n: n, regulasi: hasil, pesan: !n ? 'Semua parameter pendukung sudah ditandai.' : n + ' parameter di ' + hasil.length + ' regulasi emisi ditandai sebagai pendukung.' };
+  return { n: n, regulasi: hasil, pesan: !n ? (pilih ? 'Tidak ada parameter yang ditandai.' : 'Semua parameter pendukung sudah ditandai.') : n + ' parameter di ' + hasil.length + ' regulasi emisi ditandai sebagai pendukung.' };
 } });
 
 /* ---------- usulan parameter: sales mengusulkan dari editor, Manajer Teknis memverifikasi ---------- */
