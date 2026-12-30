@@ -237,7 +237,7 @@ var Pen = {
       UI.bidang('Status PPN', UI.pilih('ppn', STATUS_PPN, q.Status_PPN, undefined, ' data-f="Status_PPN"')) +
       UI.bidang('Diskon (%)', UI.input('diskonP', q.Diskon_Persen || '', { tipe: 'number', attr: ' step="0.01" min="0" max="100" data-f="Diskon_Persen"' }), { bantu: 'Diskon ikut dihitung sebagai potongan dari harga standar.' }) +
       UI.bidang('atau diskon nominal (Rp)', '<input class="in" name="diskonN" inputmode="numeric" data-rupiah data-f="Diskon_Nominal" value="' + (q.Diskon_Nominal ? Math.round(q.Diskon_Nominal).toLocaleString('id-ID') : '') + '" placeholder="0">') +
-      (M.lihatHpp ? UI.bidang('PPh di RAB (%)', UI.input('pph', q.PPh_Persen === undefined || q.PPh_Persen === '' ? '' : q.PPh_Persen, { tipe: 'number', attr: ' step="0.01" data-f="PPh_Persen" placeholder="' + M.cfg.PPH_PERSEN + '"' })) : '') +
+      (M.lihatHpp ? UI.bidang('PPh di RAB', UI.pilih('pph', pilihanPph_(M.cfg.PPH_PERSEN, q.PPh_Persen), nilaiPph_(M.cfg.PPH_PERSEN, q.PPh_Persen), undefined, ' data-f="PPh_Persen"'), { bantu: 'Hanya memengaruhi RAB dan margin. Tidak tercetak di surat penawaran.' }) : '') +
       '<fieldset class="penuh"><legend>Termin pembayaran</legend><div class="penuh" data-termin></div>' + UI.bidang('Tulisan di dokumen', UI.input('termin', q.Termin, { attr: ' data-f="Termin"' }), { penuh: true, bantu: 'Terisi otomatis dari daftar di atas. Boleh diedit bila kalimat di dokumen perlu berbeda.' }) + '</fieldset>' +
       Pen.htmlRekening() + '</div></div>';
     var ket = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">5. Ketentuan</h3>' + (kunci ? '' : '<div class="baris"><button class="btn kecil" data-aksi="ket-katalog">Muat dari katalog</button><button class="btn kecil" data-aksi="ket-tambah">' + ikon('plus') + ' Ketentuan</button></div>') + '</div>' +
@@ -475,7 +475,6 @@ var Pen = {
     ctx.on('input', '[data-f]', function (inp) {
       var k = inp.getAttribute('data-f'), v = inp.hasAttribute('data-rupiah') ? angka(inp.value) : inp.type === 'number' ? angkaDesimal(inp.value) : inp.value;
       if (inp.hasAttribute('data-rupiah')) inp.value = v ? v.toLocaleString('id-ID') : '';
-      if (k === 'PPh_Persen' && inp.value === '') v = '';
       q[k] = v;
       if (k === 'Diskon_Persen' && v) { q.Diskon_Nominal = 0; var dn = $('[data-f=Diskon_Nominal]', el); if (dn) dn.value = ''; }
       if (k === 'Diskon_Nominal' && v) { q.Diskon_Persen = 0; var dp = $('[data-f=Diskon_Persen]', el); if (dp) dp.value = ''; }
@@ -872,3 +871,10 @@ Router.daftar('rab', {
     return Halaman.ql.render(ctx);
   }
 });
+
+/* Pilihan PPh di RAB: tarif dari Pengaturan atau tanpa PPh. Tarif lain yang pernah tersimpan di penawaran tetap ada di daftar. */
+function nilaiPph_(tarif, v) { return String(v === undefined || v === null || v === '' ? Number(tarif) || 0 : Number(v)); }
+function pilihanPph_(tarif, v) {
+  var d = [Number(tarif) || 2, Number(nilaiPph_(tarif, v))].filter(function (x, i, a) { return x > 0 && a.indexOf(x) === i; });
+  return d.map(function (x) { return [String(x), 'Dengan PPh ' + String(x).replace('.', ',') + '%']; }).concat([['0', 'Tanpa PPh (non PPh)']]);
+}

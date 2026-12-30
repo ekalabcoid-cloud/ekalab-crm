@@ -136,7 +136,7 @@ function hitungPenawaran_(q, m, cfg) {
         if (o.Tipe === 'Operasional') {
           if (!o.Ditanggung) {
             operasional += line.Jumlah;
-            if (ops && ops.lines.length) ops.lines.forEach(function (b) { rabOps.push({ Uraian: b.Uraian, Vol: b.Vol * n, Stn: b.Stn, Qty: b.Qty, Stn2: b.Stn2, Harga_Satuan: b.Harga_Satuan, Jumlah: bulat(b.Jumlah * n), Sumber: 'Otomatis' }); });
+            if (ops && ops.lines.length) ops.lines.forEach(function (b) { rabOps.push(barisOps_(b, o)); });
             else rabOps.push(line);
           }
         }
@@ -257,6 +257,18 @@ function rapiOps_(x) {
   o.sekamar = Number(x.sekamar) === 2 ? 2 : 1;
   return o;
 }
+
+/**
+ * Satu baris rincian operasional untuk seluruh item. Qty item mengalikan volume (orang, kamar, unit); frekuensi mengalikan kolom kedua,
+ * sehingga 1 orang yang berangkat 12 kali tertulis 1 Orang x 12 Kali, bukan 12 Orang.
+ */
+function barisOps_(b, it) {
+  var qty = angkaOps_(it.Qty), frek = angkaOps_(it.Frek), satF = it.Satuan_Frek || 'Kali', ulang = frek !== 1;
+  var tunggal = ulang && b.Qty === 1 && (b.Stn2 === '' || b.Stn2 === 'Hari');
+  return { Uraian: b.Uraian + (ulang && b.Qty !== 1 ? ' (' + b.Qty + ' ' + b.Stn2 + ' × ' + frek + ' ' + satF + ')' : ''), Vol: b.Vol * qty, Stn: b.Stn, Qty: b.Qty * frek, Stn2: tunggal ? satF : b.Stn2,
+    Harga_Satuan: b.Harga_Satuan, Jumlah: Math.round(b.Jumlah * qty * frek), Sumber: 'Otomatis' };
+}
+function angkaOps_(v) { var x = Number(v); return isNaN(x) ? 0 : x; }
 
 /**
  * Biaya operasional dari tarif per provinsi (M_Tarif_Daerah) dan aturannya (M_Aturan_Ops).
