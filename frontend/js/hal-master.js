@@ -245,17 +245,38 @@ function naikMassal(ctx, s, D) {
   return m;
 }
 
-/* Tandai parameter pendukung di semua regulasi emisi cerobong: periksa daftarnya dulu, lalu terapkan sekali. */
+/* Tandai parameter pendukung emisi cerobong: centang per regulasi atau per parameter, lalu terapkan sekali. */
 function tandaiDukung(ctx, btn) {
   UI.proses(btn, function () { return T('master.tandaiDukung', {}); }).then(function (r) {
     if (!r.n) { UI.toast(r.pesan, 'ok'); return; }
-    UI.modal({ judul: 'Tandai parameter pendukung emisi', sub: r.n + ' parameter di ' + r.regulasi.length + ' regulasi', lebar: true,
-      isi: '<p class="kecil redup" style="margin-top:0">Parameter ini tidak punya baku mutu di regulasinya. Setelah ditandai, harganya Rp 0 di penawaran dan namanya tidak ditulis di surat, tetapi tetap tercantum di lingkup teknis untuk lab dan sampling. Parameter yang punya baku mutu tidak ikut ditandai.</p>' +
-        r.regulasi.map(function (g) { return '<div class="kartu isi kecil" style="margin-bottom:8px"><b>' + esc(g.nama) + '</b><div class="redup">' + esc(g.param.join(', ')) + '</div></div>'; }).join(''),
-      tombol: [{ label: 'Batal' }, { label: ikon('cek') + ' Tandai semua', kelas: 'utama', aksi: function (m, b) {
-        UI.proses(b, function () { return T('master.tandaiDukung', { terapkan: true }, { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] }); })
+    var bisa = !!r.regulasi[0].ids;                                         // server sebelum f5l hanya bisa menandai semua
+    var cek = function (atribut, teks) { return '<label style="display:inline-flex;gap:6px;align-items:center;margin:0 14px 4px 0;cursor:pointer"><input type="checkbox" checked ' + atribut + '>' + teks + '</label>'; };
+    var m = UI.modal({ judul: 'Tandai parameter pendukung emisi', sub: r.n + ' parameter di ' + r.regulasi.length + ' regulasi', lebar: true,
+      isi: '<p class="kecil redup" style="margin-top:0">Parameter ini tidak punya baku mutu di regulasinya. Setelah ditandai, harganya Rp 0 di penawaran dan namanya tidak ditulis di surat, tetapi tetap tercantum di lingkup teknis untuk lab dan sampling.' + (bisa ? ' Hapus centang yang tidak ingin ditandai.' : '') + '</p>' +
+        (bisa ? '<div class="baris" style="margin-bottom:8px"><button type="button" class="btn kecil" data-dk-semua="1">Centang semua</button><button type="button" class="btn kecil" data-dk-semua="0">Kosongkan semua</button></div>' : '') +
+        r.regulasi.map(function (g, i) {
+          if (!bisa) return '<div class="kartu isi kecil" style="margin-bottom:8px"><b>' + esc(g.nama) + '</b><div class="redup">' + esc(g.param.join(', ')) + '</div></div>';
+          return '<div class="kartu isi kecil" style="margin-bottom:8px">' + cek('data-dk-reg="' + i + '"', '<b>' + esc(g.nama) + '</b>') + '<div style="padding-left:22px">' +
+            g.param.map(function (n, j) { return cek('data-dk="' + i + '" value="' + esc(g.ids[j]) + '"', esc(n)); }).join('') + '</div></div>';
+        }).join(''),
+      tombol: [{ label: 'Batal' }, { label: ikon('cek') + ' <span data-dk-n>Tandai semua</span>', kelas: 'utama', aksi: function (m, b) {
+        var kirim = { terapkan: true };
+        if (bisa) {
+          kirim.pilih = {};
+          $$('[data-dk]:checked', m.el).forEach(function (c) { var id = r.regulasi[+c.getAttribute('data-dk')].id; (kirim.pilih[id] = kirim.pilih[id] || []).push(c.value); });
+          if (!Object.keys(kirim.pilih).length) { UI.toast('Centang minimal satu parameter.', 'peringatan'); return; }
+        }
+        UI.proses(b, function () { return T('master.tandaiDukung', kirim, { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] }); })
           .then(function (h) { m.tutup(); UI.toast(h.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e); });
       } }] });
+    if (!bisa) return;
+    var segar = function () {
+      r.regulasi.forEach(function (g, i) { var n = $$('[data-dk="' + i + '"]:checked', m.el).length, c = $('[data-dk-reg="' + i + '"]', m.el); c.checked = n > 0; c.indeterminate = n > 0 && n < g.ids.length; });
+      $('[data-dk-n]', m.el).textContent = 'Tandai ' + $$('[data-dk]:checked', m.el).length + ' parameter';
+    };
+    m.el.addEventListener('change', function (e) { var i = e.target.getAttribute('data-dk-reg'); if (i !== null) $$('[data-dk="' + i + '"]', m.el).forEach(function (c) { c.checked = e.target.checked; }); segar(); });
+    m.el.addEventListener('click', function (e) { var t = e.target.closest('[data-dk-semua]'); if (!t) return; $$('[data-dk]', m.el).forEach(function (c) { c.checked = t.getAttribute('data-dk-semua') === '1'; }); segar(); });
+    segar();
   }, function (e) { UI.galat(e); });
 }
 

@@ -36,6 +36,8 @@ console.log('Tandai parameter pendukung');
 r = wajib(kirim('teka', 'master.tandaiDukung', {}));
 cek('pratinjau tidak mengubah data', r.n === 9 && rel('BOILER').TS === 'Y', r);
 cek('sales tidak boleh menandai', !kirim('sari', 'master.tandaiDukung', { terapkan: true }).ok);
+r = wajib(kirim('teka', 'master.tandaiDukung', { terapkan: true, pilih: { GENSET: ['O2', 'CO'] } }));
+cek('pilih sebagian: hanya yang dicentang, yang berbaku mutu tetap ditolak', r.n === 1 && rel('GENSET').O2 === 'Pendukung' && rel('GENSET').CO === 'Y' && rel('GENSET').TS === 'Y' && rel('BOILER').TS === 'Y', r);
 wajib(kirim('teka', 'master.tandaiDukung', { terapkan: true }));
 let b = rel('BOILER'), g = rel('GENSET');
 cek('boiler: O2, CO, suhu, kecepatan, titik lintas, bobot molekul, uap air = pendukung', ['O2', 'CO', 'TS', 'VS', 'TL', 'MD', 'BW'].every(k => b[k] === 'Pendukung'), b);
