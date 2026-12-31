@@ -159,6 +159,18 @@ aksi('master.simpanRegParam', { tulis: true, roles: PERAN_UBAH_HPP, fn: function
   return { pesan: 'Parameter regulasi disimpan (' + rows.length + ' parameter).', n: rows.length };
 } });
 
+/** Hapus regulasi beserta daftar parameternya. Yang sudah dipakai di penawaran tidak dihapus: jumlah penawarannya dikembalikan agar layar menawarkan nonaktif. */
+aksi('master.hapusRegulasi', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx, p) {
+  var id = teks_(p.id), reg = DB.get('M_Regulasi', id); if (!reg) throw tolak_('Regulasi tidak ditemukan. Klik Segarkan lalu coba lagi.');
+  var draft = {}; DB.allBila('Penawaran_Item').forEach(function (r) { if (teks_(r.ID_Regulasi) === id) draft[r.ID_Draft] = 1; });
+  var n = Object.keys(draft).length, nama = reg.Nama_Sheet_LHU || reg.Judul_Regulasi || id;
+  if (n) return { dipakai: n };
+  var np = DB.hapusBila('M_Regulasi_Parameter', function (r) { return teks_(r.ID_Regulasi) === id; });
+  DB.hapus('M_Regulasi', id);
+  catat_(ctx.user.email, 'Hapus regulasi ' + nama + ' (' + id + ', ' + np + ' parameter)');
+  return { pesan: 'Regulasi "' + nama + '" dihapus.' };
+} });
+
 /**
  * Tandai parameter pendukung di semua regulasi emisi cerobong sekaligus. Hanya parameter tanpa baku mutu yang ditandai (calonDukung_),
  * jadi CO yang punya baku mutu (mis. genset) tetap berharga. Regulasi emisi kendaraan tidak ikut karena tidak punya data cerobong.

@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f5l';
+var VERSI_APP = '4.0.0-f5n';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -431,8 +431,8 @@ var UI = {
       if (!kata.length && !o.semua) { tutup(); return; }
       var awal = [], isi = [];
       for (var i = 0; i < data.length && awal.length + isi.length < 400; i++) {
-        var n = norm(data[i].n), cocok = true;
-        for (var j = 0; j < kata.length; j++) if (n.indexOf(kata[j]) < 0) { cocok = false; break; }
+        var n = norm(data[i].n), teks = data[i].cari ? n + ' ' + norm(data[i].cari) : n, cocok = true;
+        for (var j = 0; j < kata.length; j++) if (teks.indexOf(kata[j]) < 0) { cocok = false; break; }
         if (!cocok) continue;
         if (n === q) continue;                                  // persis sama: tidak perlu disarankan lagi
         (kata.length && n.replace(/^(pt|cv|ud) /, '').indexOf(kata[0]) === 0 ? awal : isi).push(data[i]);
@@ -445,7 +445,7 @@ var UI = {
       return e;
     }
     function gambar() {
-      if (!hasil.length) { tutup(); return; }
+      if (!hasil.length) { tutup(); if (o.kosong && norm(inp.value)) { ul.innerHTML = '<div class="kecil redup" style="padding:8px 10px">' + esc(o.kosong) + '</div>'; ul.hidden = false; } return; }
       ul.innerHTML = hasil.map(function (h, i) { return '<div class="saran-item' + (i === aktif ? ' aktif' : '') + '" role="option" data-i="' + i + '"><span>' + tebal(h.n) + '</span>' + (h.sub ? '<small>' + h.sub + '</small>' : '') + '</div>'; }).join('');
       ul.hidden = false; inp.setAttribute('aria-expanded', 'true');
     }

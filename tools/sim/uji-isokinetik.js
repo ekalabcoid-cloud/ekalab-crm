@@ -110,5 +110,12 @@ cek('lingkup teknis: lengkap dan bertanda pendukung', /ISOKINETIK/.test(d.scope)
 d = dok(NON); t = teks(d.surat);
 cek('tanpa isokinetik: tertulis di surat dan lingkup', /tanpa isokinetik/.test(t) && !/Persen Isokinetik/.test(t) && /TANPA ISOKINETIK/.test(d.scope));
 
+console.log('Hapus regulasi');
+cek('sales tidak boleh menghapus', !kirim('sari', 'master.hapusRegulasi', { id: 'MOBIL' }).ok);
+r = wajib(kirim('teka', 'master.hapusRegulasi', { id: 'BOILER' }));
+cek('yang dipakai di penawaran tidak dihapus', r.dipakai === 1 && Object.keys(rel('BOILER')).length === 10, r);
+r = wajib(kirim('teka', 'master.hapusRegulasi', { id: 'MOBIL' }));
+cek('yang belum dipakai dihapus beserta daftar parameternya, regulasi lain utuh', !r.dipakai && !wajib(kirim('teka', 'master.tabel', { tabel: 'M_Regulasi' })).rows.some(x => x.ID_Regulasi === 'MOBIL') && !Object.keys(rel('MOBIL')).length && Object.keys(rel('GENSET')).length === 4 && !!jalan(() => ctx.DB.get('M_Parameter', 'CO')));
+
 console.log(gagal ? '\nGAGAL: ' + gagal : '\nSemua lolos');
 process.exit(gagal ? 1 : 0);

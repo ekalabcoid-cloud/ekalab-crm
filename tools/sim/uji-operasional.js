@@ -36,6 +36,10 @@ const O = d => d.totals.Operasional;
 // perdiem 2x3x50rb + makan 2x(3x3+3)x10rb + inap 2x3x100rb + mobil 4x200rb + bbm
 cek('tim biasa: perdiem, makan maks 3x, standby hanya makan, inap, mobil, BBM', O(hitung(tim)) === 300000 + 240000 + 600000 + 800000 + 50000, O(hitung(tim)));
 cek('RAB memuat rinciannya', hitung(tim).rab.operasional.length === 5);
+r = hitung({ jenis: 'lap', kode: 'Aa', kegiatan: 'biasa', durasi: 'sesaat', tek: 1, hari: 1, makan: 1, kend: 'tidak', bbm: 20000 }, { Frek: 12 });
+cek('kontrak 12 kali: 1 orang x 12 kali, bukan 12 orang', O(r) === 12 * (30000 + 10000 + 20000) && r.rab.operasional.length === 3 && r.rab.operasional.every(b => b.Vol === 1 && b.Qty === 12 && b.Stn2 === 'Kali'), r.rab.operasional);
+r = hitung(tim, { Qty: 2, Frek: 12 }); const pd = r.rab.operasional[0], mk = r.rab.operasional[1];
+cek('tim beberapa hari x 12 kali: orang tetap, hari dikalikan, jumlah cocok', pd.Vol === 4 && pd.Qty === 36 && pd.Stn2 === 'Hari' && pd.Uraian.includes('(3 Hari × 12 Kali)') && mk.Qty === 144 && r.rab.operasional.every(b => b.Vol * b.Qty * b.Harga_Satuan === b.Jumlah) && r.rab.operasional.reduce((s, b) => s + b.Jumlah, 0) === O(r), r.rab.operasional);
 const dasar = Object.assign({}, tim, { standby: 0, malam: 0, kend: 'tidak', bbm: 0, makan: 0 });
 cek('isokinetik menambah perdiem', O(hitung(Object.assign({}, dasar, { kegiatan: 'iso', tek: 3 }))) === 3 * 3 * 55000);
 cek('RCA/CGA perdiem tetap', O(hitung(Object.assign({}, dasar, { kegiatan: 'rca', eks: 1 }))) === 3 * 3 * 90000);
