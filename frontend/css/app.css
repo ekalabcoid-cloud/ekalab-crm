@@ -334,7 +334,7 @@ tr.redup-baris td { opacity: .6; }
 /* ---------- Penawaran & RAB (editor) ---------- */
 .ed-atas { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; position: sticky; top: var(--topbar); z-index: 20; background: var(--bg); padding: 10px 0; }
 .ed-kisi { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.ed-kolom { display: grid; gap: 14px; min-width: 0; }
+.ed-kolom { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .ed-ringkas { position: sticky; top: calc(var(--topbar) + 70px); display: grid; gap: 6px; font-size: 13.5px; }
 .ed-judul { margin: 0 0 10px; font-size: 15px; }
 .ed-total { font-size: 17px; font-weight: 700; border-top: 1px solid var(--garis); padding-top: 8px; margin-top: 4px; }
@@ -343,6 +343,8 @@ tr.redup-baris td { opacity: .6; }
 .ed-apr.ok { background: var(--hijau-muda); color: var(--hijau); display: flex; gap: 6px; align-items: center; }
 .ed-apr.kuning { background: var(--kuning-muda); color: var(--kuning); } .ed-apr.merah { background: var(--merah-muda); color: var(--merah); }
 .ed-tb td, .ed-tb th { padding: 5px 6px; } .ed-tb .in { padding: 6px 8px; }
+.tb-biaya td, .tb-biaya th { padding: 5px 4px; vertical-align: top; } .tb-biaya .in { width: 100%; min-width: 48px; padding: 6px; } .tb-biaya td:first-child .in { min-width: 126px; } .tb-biaya [data-rupiah] { min-width: 88px; }
+.tb-biaya [type=number] { appearance: textfield; -moz-appearance: textfield; } .tb-biaya [type=number]::-webkit-inner-spin-button { display: none; }
 .ed-bagian + .ed-bagian { border-top: 1px solid var(--garis); margin-top: 14px; }
 .ed-ket { align-items: flex-start; margin-bottom: 6px; } .ed-ket > span { padding-top: 8px; min-width: 18px; }
 .item-rab { border: 1px solid var(--garis); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--kartu2); }

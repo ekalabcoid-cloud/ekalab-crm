@@ -30,11 +30,22 @@ function sensorHitung_(u, c) {
 
 function json_aman_(v, def) { if (v && typeof v === 'object') return v; try { var o = JSON.parse(String(v || '')); return o === null || o === undefined ? def : o; } catch (e) { return def; } }
 
-/** Peran tanpa hak HPP tidak boleh mengatur fee/biaya internal: selalu pakai nilai tersimpan di server. */
+/** Biaya tambahan RAB yang diisi sales: hanya barisnya sendiri (ditandai Sales), dan tidak pernah negatif supaya margin tidak bisa dinaikkan. */
+function biayaSales_(rows) {
+  var bulat = function (v) { return Math.max(0, nomor_(v)); };
+  return (Array.isArray(rows) ? rows : []).slice(0, 50).map(function (b) {
+    b = b || {};
+    return { Uraian: teks_(b.Uraian).slice(0, 200), Vol: bulat(b.Vol), Stn: teks_(b.Stn).slice(0, 30), Qty: bulat(b.Qty) || 1, Stn2: teks_(b.Stn2).slice(0, 30), Harga_Satuan: bulat(b.Harga_Satuan), Sales: 1 };
+  }).filter(function (b) { return b.Uraian || b.Harga_Satuan; });
+}
+function barisBiayaSales_(b) { return !!(b && b.Sales); }
+
+/** Peran tanpa hak HPP tidak boleh mengatur fee dan biaya internal dari pimpinan: nilainya selalu dari server. Biaya tambahan dari sales sendiri diterima. */
 function terapkanBiayaServer_(u, q, lama) {
   if (lihatHpp_(u)) return q;
   q.lain = lama ? json_aman_(lama.Lain_Json, []) : [];
-  q.biayaInternal = lama ? json_aman_(lama.Biaya_Internal_Json, []) : [];
+  var biayaLama = lama ? json_aman_(lama.Biaya_Internal_Json, []) : [];                      // tanpa kiriman biaya (tampilan lama): yang tersimpan tetap utuh
+  q.biayaInternal = q.biayaInternal === undefined ? biayaLama : biayaLama.filter(function (b) { return !barisBiayaSales_(b); }).concat(biayaSales_(q.biayaInternal));
   (q.sections || []).forEach(function (s) { (s.items || []).forEach(function (it) { delete it.HPP_Manual; }); });
   if (lama) {
     var hppLama = {};
@@ -90,7 +101,7 @@ aksi('pen.get', { roles: PERAN_RAB, fn: function (ctx, p) {
   if (!h) throw tolak_('Penawaran RAB tidak ditemukan.');
   if (!bolehPenawaran_(ctx.user, h)) throw galat_('FORBIDDEN', 'Anda tidak berwenang membuka penawaran ini.');
   var q = bacaPenawaran_(h), ql = h.QL_ID ? DB.get('Quotations', h.QL_ID) : null;
-  if (!lihatHpp_(ctx.user)) { delete q.lain; delete q.biayaInternal; q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Manual; }); }); }
+  if (!lihatHpp_(ctx.user)) { delete q.lain; q.biayaInternal = q.biayaInternal.filter(barisBiayaSales_); q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it.HPP_Manual; }); }); }
   return { quote: q, statusQL: ql ? ql.Status_QL : 'Draft', linkPdf: ql ? ql.Link_PDF : '', calc: sensorHitung_(ctx.user, hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_())) };
 } });
 
@@ -104,6 +115,7 @@ function cekIsiPenawaran_(q) {
     if (it.Tipe === 'Paket' && !it.ID_Paket) throw tolak_('Item "' + (it.Deskripsi || '-') + '" belum memilih paket jasa.');
   }); });
   if (!n) throw tolak_('Minimal 1 item pekerjaan.');
+  (q.biayaInternal || []).forEach(function (b) { if (b && b.Sales && nomor_(b.Harga_Satuan) > 0 && !teks_(b.Uraian)) throw tolak_('Isi uraian untuk setiap biaya tambahan RAB.'); });
 }
 
 /** Daftar end-user (konsultan / multi cerobong) → Sub_Companies_Json Quotations. */
