@@ -41,7 +41,7 @@ var Pen = {
     if (ks && !ks.disabled) Pen.E.q.Nama_Konsultan = ks.value.trim();
     var q = JSON.parse(JSON.stringify(Pen.E.q));
     q.sections.forEach(function (s) { s.items.forEach(function (it) { delete it._manual; delete it._buka; delete it._hargaOto; }); });
-    if (!Pen.E.M.lihatHpp) { delete q.lain; delete q.biayaInternal; }
+    if (!Pen.E.M.lihatHpp) { delete q.lain; if (!Pen.E.M.biayaSales) delete q.biayaInternal; }
     return q;
   },
   hitung: function () { var E = Pen.E; E.calc = hitungPenawaran_(Pen.bersih(), E.M, E.M.cfg); if (!E.M.lihatHpp) Pen.terapkanBatas(E.calc); return E.calc; },
@@ -248,7 +248,7 @@ var Pen = {
       UI.bidang('Nomor HP Anda di penawaran', UI.input('vHp', q.variabel.hp_sales || '', { ph: 'Mis. 0812 3456 7890', attr: ' data-v="hp_sales"' }), { bantu: 'Mengisi {hp_sales}. Bila kosong, baris Mobile tidak dicetak.' }) +
       '<div class="bantu penuh">Tulisan seperti {masa_berlaku}, {periode_sampling}, {lama_analisa}, {termin}, {rekening} otomatis diganti saat dokumen dibuat.</div></div>' +
       '<div data-ket>' + Pen.htmlKetentuan() + '</div></div>';
-    var internal = M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
+    var internal = !M.lihatHpp && M.biayaSales ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya tambahan RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
     return kepala + '<div class="ed-kisi"><div class="ed-kolom' + (kunci ? ' ed-baca' : '') + '">' + pelanggan + lokasi + items + harga + ket + internal + '</div><aside class="ed-ringkas kartu isi" data-ringkas></aside></div>';
   },
   /* Rekening kantor yang tercetak di ketentuan. Daftarnya diatur Superadmin; pilihan pertama adalah rekening utama. */
@@ -360,13 +360,19 @@ var Pen = {
     return K.map(function (t, i) { return '<div class="baris ed-ket"><span class="redup tebal">' + (i + 1) + '.</span><textarea class="in isi-penuh" rows="' + Math.min(4, Math.max(1, Math.ceil(String(t).length / 90))) + '" data-ket="' + i + '">' + esc(t) + '</textarea>' +
       (kunci ? '' : '<button class="btn kecil merah" data-aksi="ket-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</div>'; }).join('');
   },
+  teksTotalBiaya: function () { var b = Pen.E.q.biayaInternal; return b.length ? 'Total ' + rp(b.reduce(function (s, x) { return s + jumlahBiaya_(x); }, 0)) : ''; },
   htmlInternal: function () {
     var q = Pen.E.q, M = Pen.E.M, kunci = Pen.terkunci(), fee = M.komponen.filter(function (k) { return k.Kelompok === 'Lain-lain'; });
-    var bi = '<label class="kecil redup tebal">Biaya operasional tambahan (manual)</label><table class="tb ed-tb"><thead><tr><th>Uraian</th><th>Vol</th><th>Stn</th><th>Qty</th><th>Stn</th><th>Harga satuan</th><th></th></tr></thead><tbody>' +
+    q.biayaInternal = q.biayaInternal || [];
+    var bi = (M.lihatHpp ? '<label class="kecil redup tebal">Biaya operasional tambahan (manual)</label>' : '<div class="bantu" style="margin-bottom:8px">Biaya yang ditanggung kantor dan tidak ditagih ke pelanggan, misalnya sewa genset atau bensin genset. Masuk ke RAB dan mengurangi margin.</div>') +
+      '<div class="wadah-tabel"><table class="tb ed-tb tb-biaya"><thead><tr><th>Uraian</th><th>Vol</th><th>Stn</th><th>Qty</th><th>Stn</th><th>Harga satuan</th><th></th></tr></thead><tbody>' +
       q.biayaInternal.map(function (b, i) {
-        var f = function (kk, tipe) { return '<td><input class="in" data-bi="' + i + '" data-k="' + kk + '" ' + (tipe === 'rp' ? 'inputmode="numeric" data-rupiah value="' + (b[kk] ? Math.round(b[kk]).toLocaleString('id-ID') : '') + '"' : (tipe === 'n' ? 'type="number" step="any" ' : '') + 'value="' + esc(b[kk] === undefined ? '' : b[kk]) + '"') + '></td>'; };
-        return '<tr>' + f('Uraian') + f('Vol', 'n') + f('Stn') + f('Qty', 'n') + f('Stn2') + f('Harga_Satuan', 'rp') + '<td>' + (kunci ? '' : '<button class="btn kecil merah" data-aksi="bi-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</td></tr>';
-      }).join('') + '</tbody></table>' + (kunci ? '' : '<button class="btn kecil" style="margin:6px 0 14px" data-aksi="bi-tambah">' + ikon('plus') + ' Baris biaya</button>');
+        var f = function (kk, tipe) { return '<td><input class="in" data-bi="' + i + '" data-k="' + kk + '" ' + (tipe === 'rp' ? 'inputmode="numeric" data-rupiah value="' + (b[kk] ? Math.round(b[kk]).toLocaleString('id-ID') : '') + '"' : (tipe === 'n' ? 'type="number" step="any" min="0" ' : kk === 'Uraian' ? 'list="daftar-biaya" placeholder="Mis. Sewa genset" ' : '') + 'value="' + esc(b[kk] === undefined ? '' : b[kk]) + '"') + '></td>'; };
+        return '<tr>' + f('Uraian').replace('</td>', (b.Sales && M.lihatHpp ? '<div class="kecil redup">diisi sales</div>' : '') + '</td>') + f('Vol', 'n') + f('Stn') + f('Qty', 'n') + f('Stn2') + f('Harga_Satuan', 'rp').replace('</td>', '<div class="kecil redup" data-bi-jml="' + i + '">= ' + rp(jumlahBiaya_(b)) + '</div></td>') + '<td>' + (kunci ? '' : '<button class="btn kecil merah" data-aksi="bi-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</td></tr>';
+      }).join('') + (q.biayaInternal.length ? '' : '<tr><td colspan="7" class="redup">Belum ada biaya tambahan.</td></tr>') + '</tbody></table></div>' +
+      '<datalist id="daftar-biaya">' + BIAYA_UMUM.map(function (x) { return '<option value="' + x + '">'; }).join('') + '</datalist>' +
+      '<div class="baris antara" style="margin:6px 0 14px">' + (kunci ? '<span></span>' : '<button class="btn kecil" data-aksi="bi-tambah">' + ikon('plus') + ' Baris biaya</button>') + '<b data-bi-total>' + Pen.teksTotalBiaya() + '</b></div>';
+    if (!M.lihatHpp) return bi;
     var ln = '<label class="kecil redup tebal">Fee & biaya lain-lain</label><table class="tb ed-tb"><thead><tr><th>Uraian</th><th>Tipe</th><th>Nilai</th><th></th></tr></thead><tbody>' +
       q.lain.map(function (l, i) {
         return '<tr><td><input class="in" data-ln="' + i + '" data-k="Uraian" value="' + esc(l.Uraian) + '" list="daftar-fee"></td><td><select class="in" data-ln="' + i + '" data-k="Tipe">' + UI.pilihan([['Persen', '% dari penerimaan bersih'], ['Nominal', 'Nominal (Rp)']], l.Tipe) + '</select></td>' +
@@ -408,7 +414,7 @@ var Pen = {
     else if (!tier) h += '<div class="ed-apr ok">' + ikon('cek') + ' Harga memenuhi batas. Tidak perlu approval</div>';
     else {
       var alasan = [];
-      if (satuBatas) alasan.push(c.approval.bawahBatas.length ? c.approval.bawahBatas.length + ' item di bawah batas bawah sales' : 'Nilai penawaran di bawah batas');
+      if (satuBatas) alasan.push(c.approval.bawahBatas.length ? c.approval.bawahBatas.length + ' item di bawah batas bawah sales' : (E.q.biayaInternal || []).some(jumlahBiaya_) ? 'Biaya tambahan RAB membuat nilai penawaran di bawah batas' : 'Nilai penawaran di bawah batas');
       else if (M.lihatHpp && t.Tier_Batas && c.approval.alasan.some(function (a) { return /batas bawah sales/.test(a); })) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah sales');
       else if (t.Tier_Batas) alasan.push(c.approval.bawahBatas.length + ' item di bawah batas bawah');
       if (t.Tier_Potongan && !satuBatas) alasan.push('Potongan ' + persen(t.Potongan_Maks) + ' dari harga standar');
@@ -613,10 +619,11 @@ var Pen = {
     // biaya internal (hanya peran ber-HPP)
     var gambarInternal = function () { var a = $('[data-internal]', el); if (a) a.innerHTML = Pen.htmlInternal(); Pen.ubah(); };
     ctx.on('input', '[data-bi]', function (inp) { var b = q.biayaInternal[+inp.getAttribute('data-bi')], k = inp.getAttribute('data-k');
-      if (inp.hasAttribute('data-rupiah')) { var n = angka(inp.value); inp.value = n ? n.toLocaleString('id-ID') : ''; b[k] = n; } else b[k] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
+      if (inp.hasAttribute('data-rupiah')) { var n = angka(inp.value); inp.value = n ? n.toLocaleString('id-ID') : ''; b[k] = n; } else b[k] = inp.type === 'number' ? angkaDesimal(inp.value) : inp.value;
+      $('[data-bi-jml="' + inp.getAttribute('data-bi') + '"]', el).textContent = '= ' + rp(jumlahBiaya_(b)); $('[data-bi-total]', el).textContent = Pen.teksTotalBiaya(); Pen.ubah(); });
     ctx.on('input', '[data-ln]', function (inp) { var l = q.lain[+inp.getAttribute('data-ln')]; l[inp.getAttribute('data-k')] = inp.getAttribute('data-k') === 'Nilai' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
     ctx.on('change', 'select[data-ln]', function (s) { q.lain[+s.getAttribute('data-ln')].Tipe = s.value; Pen.ubah(); });
-    ctx.aksi('bi-tambah', function () { q.biayaInternal.push({ Uraian: '', Vol: 1, Stn: '', Qty: 1, Stn2: '', Harga_Satuan: 0 }); gambarInternal(); });
+    ctx.aksi('bi-tambah', function () { q.biayaInternal.push({ Uraian: '', Vol: 1, Stn: '', Qty: 1, Stn2: '', Harga_Satuan: 0, Sales: E.M.lihatHpp ? undefined : 1 }); gambarInternal(); });
     ctx.aksi('bi-hapus', function (i) { q.biayaInternal.splice(+i, 1); gambarInternal(); });
     ctx.aksi('ln-tambah', function () { q.lain.push({ Uraian: '', Tipe: 'Persen', Nilai: 0 }); gambarInternal(); });
     ctx.aksi('ln-hapus', function (i) { q.lain.splice(+i, 1); gambarInternal(); });
@@ -878,3 +885,7 @@ function pilihanPph_(tarif, v) {
   var d = [Number(tarif) || 2, Number(nilaiPph_(tarif, v))].filter(function (x, i, a) { return x > 0 && a.indexOf(x) === i; });
   return d.map(function (x) { return [String(x), 'Dengan PPh ' + String(x).replace('.', ',') + '%']; }).concat([['0', 'Tanpa PPh (non PPh)']]);
 }
+
+/* Biaya tambahan RAB: rumusnya sama dengan hitungPenawaran_ */
+var BIAYA_UMUM = ['Sewa genset', 'BBM genset', 'Sewa perahu', 'Tenaga bantu lokal', 'Izin masuk lokasi', 'Alat keselamatan (APD)', 'Rapid test atau MCU', 'Pengiriman sampel'];
+function jumlahBiaya_(b) { return Math.round((Number(b.Vol) || 0) * (Number(b.Qty) || 1) * (Number(b.Harga_Satuan) || 0)); }

@@ -66,6 +66,19 @@ r = kirim('super', 'pen.hitung', { quote: quote([{ Tipe: 'Operasional', Deskrips
 r = hitung(tim, {}, 'sari'); const it = r.sections[0].items[0];
 cek('sales mendapat harga rekomendasi tanpa HPP', it.Harga_Rekomendasi > 1990000 && it.HPP_Satuan === undefined && !(r.rab.operasional || []).length && r.totals.Operasional === undefined, it);
 cek('sales tidak bisa menitipkan HPP sendiri', hitung(tim, { HPP_Manual: 1 }, 'sari').sections[0].items[0].Harga_Rekomendasi === it.Harga_Rekomendasi);
+const biaya = (n, x, id, rows) => { const k = quote([item(tim, x)], id); if (rows) k.biayaInternal = rows; return kirim(n, 'pen.simpan', { quote: k }); };
+const GENSET = { Uraian: 'Sewa genset', Vol: 1, Stn: 'Unit', Qty: 2, Stn2: 'Hari', Harga_Satuan: 500000 }, simpanan = id => { ctx.__id = id; return S.jalankanFungsi(ctx, '__baca').hasil; };
+ctx.__baca = () => { const h = ctx.DB.get('Penawaran', ctx.__id), v = h.Biaya_Internal_Json; return { rows: typeof v === 'string' ? JSON.parse(v) : v, hpp: h.Total_HPP }; };
+r = biaya('sari', {}, undefined, [GENSET, { Uraian: 'BBM genset', Vol: -5, Qty: 1, Harga_Satuan: -90000 }]); cek('sales menyimpan biaya tambahan', r.ok, r.error); const idB = r.data.id;
+cek('biaya sales masuk RAB, angka negatif dijadikan nol', simpanan(idB).hpp === O(hitung(tim)) + 1000000 && simpanan(idB).rows.length === 2 && simpanan(idB).rows.every(b => b.Sales && b.Harga_Satuan >= 0), simpanan(idB));
+r = kirim('super', 'pen.get', { id: idB }).data; cek('pimpinan melihat rinciannya di RAB', r.calc.rab.operasional.some(b => b.Uraian === 'Sewa genset' && b.Jumlah === 1000000));
+r = biaya('super', {}, idB, r.quote.biayaInternal.concat([{ Uraian: 'Rahasia kantor', Vol: 1, Qty: 1, Harga_Satuan: 70000 }])); cek('pimpinan menambah baris sendiri', r.ok, r.error);
+r = kirim('sari', 'pen.get', { id: idB }).data; cek('sales hanya melihat barisnya sendiri, tanpa HPP dan margin', r.quote.biayaInternal.length === 2 && r.quote.lain === undefined && r.calc.totals.Margin === undefined && !r.calc.rab.operasional.length, r.quote.biayaInternal);
+biaya('sari', {}, idB, [GENSET]); cek('sales menyimpan lagi: baris pimpinan tetap ada', simpanan(idB).rows.map(b => b.Uraian).join() === 'Rahasia kantor,Sewa genset', simpanan(idB).rows);
+biaya('sari', {}, idB); cek('tampilan lama tanpa kiriman biaya: yang tersimpan utuh', simpanan(idB).rows.length === 2);
+r = biaya('sari', {}, idB, [Object.assign({}, GENSET, { Harga_Satuan: 4000000 })]); cek('biaya besar membuat penawaran perlu approval', r.ok && r.data.calc.totals.Tier > 0, r.data && r.data.calc.totals);
+cek('biaya tanpa uraian ditolak', !biaya('sari', {}, idB, [{ Uraian: '', Vol: 1, Qty: 1, Harga_Satuan: 5000, Sales: 1 }]).ok);
+
 r = kirim('sari', 'pen.simpan', { quote: quote([item(Object.assign({ titipan: 'x', }, tim, { tek: -2, spv: 2 }))]) }); cek('tersimpan', r.ok, r.error);
 const q = kirim('sari', 'pen.get', { id: r.data.id }).data.quote.sections[0].items[0]; cek('dibuka lagi: isian utuh, angka negatif dan titipan dibuang', q.Ops && q.Ops.spv === 2 && q.Ops.tek === 0 && q.Ops.titipan === undefined && q.Ops.kode === 'Aa', q.Ops);
 cek('RAB tersimpan lengkap di server', kirim('super', 'pen.get', { id: r.data.id }).data.calc.totals.Operasional === 300000 + 264000 + 660000 + 800000 + 50000);
