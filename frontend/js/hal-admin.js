@@ -81,6 +81,29 @@ var GambarDok = {
   }
 };
 
+/* Kapasitas Google Drive akun pemasang dan isi database Sheets. */
+var Kapasitas = {
+  gb: function (b) { var g = b / 1073741824; return (g >= 1024 ? (g / 1024).toFixed(2) + ' TB' : g >= 1 ? g.toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB').replace('.', ','); },
+  meter: function (p, label) { return '<div class="meter-k ' + (p >= 90 ? 'merah' : p >= 75 ? 'kuning' : '') + '" role="img" aria-label="' + esc(label) + '"><i style="width:' + Math.max(1, Math.min(100, p)).toFixed(1) + '%"></i></div>'; },
+  html: function (d) {
+    var p = d.batas ? d.terpakai / d.batas * 100 : 0, ps = d.sel === null ? 0 : d.sel / d.selMaks * 100, pr = function (v) { return (v < 1 && v > 0 ? '<1' : String(Math.round(v))) + '%'; };
+    var h = '<div class="kisi kisi-2"><div class="kartu isi"><h3 style="margin-top:0">' + ikon('file') + ' Google Drive</h3>';
+    if (d.terpakai === null) h += '<p class="redup">Kapasitas tidak bisa dibaca. (' + esc(d.galatDrive || '') + ')</p>';
+    else if (!d.batas) h += '<div class="nilai-k">' + this.gb(d.terpakai) + '</div><p class="redup">terpakai. Google tidak memberi angka batas untuk akun ini.</p>';
+    else h += '<div class="nilai-k">' + this.gb(d.terpakai) + ' <span>dari ' + this.gb(d.batas) + '</span></div>' + this.meter(p, pr(p) + ' terpakai') + '<p style="margin:8px 0 0"><b>' + pr(p) + '</b> terpakai, sisa <b>' + this.gb(Math.max(0, d.batas - d.terpakai)) + '</b>.</p>' +
+      (p >= 75 ? '<div class="banner ' + (p >= 90 ? 'merah' : 'kuning') + '" style="margin-top:12px">' + ikon('alarm') + '<span>' + (p >= 90 ? 'Hampir penuh. Bila penuh, PDF penawaran, LHU, dan invoice tidak bisa diunggah.' : 'Mulai siapkan tambahan kapasitas atau rapikan berkas besar.') + '</span></div>' : '');
+    h += '<p class="kecil redup" style="margin-bottom:0">' + (d.akun ? 'Akun penyimpan: ' + esc(d.akun) + '. ' : '') + 'Gmail dan Google Foto akun ini memakai kapasitas yang sama. <a target="_blank" rel="noopener" href="https://drive.google.com/drive/quota">Lihat berkas terbesar</a></p></div>';
+    h += '<div class="kartu isi"><h3 style="margin-top:0">' + ikon('list') + ' Database (Google Sheets)</h3>' + (d.sel === null ? '<p class="redup">Isi database tidak bisa dibaca. (' + esc(d.galatSheet || '') + ')</p>' :
+      '<div class="nilai-k">' + pr(ps) + ' <span>dari batas 10 juta sel</span></div>' + this.meter(ps, pr(ps) + ' terpakai') + '<table class="tb" style="margin-top:10px"><thead><tr><th>Tabel terbesar</th><th style="text-align:right">Baris data</th></tr></thead><tbody>' +
+      d.tab.map(function (x) { return '<tr><td>' + esc(x.nama) + '</td><td class="angka">' + angkaId(x.baris) + '</td></tr>'; }).join('') + '</tbody></table>') + '</div></div>';
+    return h;
+  },
+  muat: function (el) {
+    T('admin.kapasitas', {}).then(function (d) { if (el.isConnected || el.parentNode) el.innerHTML = Kapasitas.html(d); })
+      .catch(function (e) { el.innerHTML = '<div class="kartu isi redup">' + (/tidak dikenal/i.test(e.message) ? 'Bagian ini tersedia setelah backend diperbarui ke versi terbaru.' : esc(e.message)) + '</div>'; });
+  }
+};
+
 Router.daftar('ownership', {
   muat: function () { return [['ownership.list', {}]]; },
   render: function (ctx) {
@@ -97,7 +120,7 @@ Router.daftar('ownership', {
         var st2 = { Pending: '<span class="lencana kuning">Menunggu</span>', Approved: '<span class="lencana hijau">Disetujui</span>', Rejected: '<span class="lencana merah">Ditolak</span>' }[r.status] || esc(r.status);
         return '<tr><td><div class="judul">' + esc(r.companyTerurai || r.company) + '</div>' + (r.companyTerurai ? '<div class="sub">WA ' + esc(r.company) + '</div>' : '') + '<div class="sub">' + tglId(r.tanggal, true) + '</div></td>' +
           '<td data-l="Pemohon">' + esc(r.pemohon) + (r.pemohonEmail ? '<div class="sub">' + esc(r.pemohonEmail) + '</div>' : '') + '</td><td data-l="Pemilik saat ini">' + esc(r.pemilik || '-') + '</td><td data-l="Status">' + st2 + '</td>' +
-          '<td><div class="aksi">' + (d.approver && r.status === 'Pending' ? '<button class="btn kecil hijau" data-aksi="setuju" data-id="' + esc(r.id) + '">' + ikon('cek') + ' Setujui</button><button class="btn kecil merah" data-aksi="tolak" data-id="' + esc(r.id) + '">Tolak</button>' : '') + '</div></td></tr>';
+          '<td><div class="aksi">' + (d.approver && r.status === 'Pending' && (((Sesi.boot || {}).hak || {}).approvalHarga >= 1.5 || String(r.pemohonEmail).toLowerCase() !== String((Sesi.me || {}).email).toLowerCase()) ? '<button class="btn kecil hijau" data-aksi="setuju" data-id="' + esc(r.id) + '">' + ikon('cek') + ' Setujui</button><button class="btn kecil merah" data-aksi="tolak" data-id="' + esc(r.id) + '">Tolak</button>' : '') + '</div></td></tr>';
       }, ['Perusahaan', 'Pemohon', 'Pemilik saat ini', 'Status', ''], { kosong: s.status === 'Pending' ? 'Tidak ada pengajuan yang menunggu.' : 'Tidak ada pengajuan.' });
       ctx.el.innerHTML = html;
       pasangAlat(ctx, s);
@@ -144,7 +167,7 @@ Router.daftar('superadmin', {
     var s = st('superadmin', { tab: 'AKUN', cari: '' });
     return Q('admin.data', {}).then(function (d) {
       if (ctx.basi()) return;
-      var html = '<div class="alat">' + pilPil([['AKUN', 'Akun pengguna', d.users.length], ['HANDOVER', 'Handover sales'], ['PENGATURAN', 'Pengaturan sistem'], ['AI', 'Mesin AI'], ['LOG', 'Log audit']], s.tab, 'tab') + '</div>';
+      var html = '<div class="alat">' + pilPil([['AKUN', 'Akun pengguna', d.users.length], ['HANDOVER', 'Handover sales'], ['PENGATURAN', 'Pengaturan sistem'], ['AI', 'Mesin AI'], ['KAPASITAS', 'Kapasitas'], ['LOG', 'Log audit']], s.tab, 'tab') + '</div>';
       var nmUser = d.users.filter(function (u) { return !/NONAKTIF|RESIGN/i.test(u.role); }).map(function (u) { return [u.nama, u.nama + ' · ' + u.role]; });
       if (s.tab === 'AKUN') {
         var baris = d.users.filter(function (u) { return cocokCari(u, s.cari, ['nama', 'email', 'role', 'cabang']); });
@@ -182,6 +205,8 @@ Router.daftar('superadmin', {
           UI.bidang('API key Groq/xAI', UI.input('kunciGrok', '', { tipe: 'password', ph: a.adaGrok ? 'Tersimpan: ' + a.grokTersamar + (a.grokJenis ? ' (' + a.grokJenis + ')' : '') : 'Belum ada', attr: ' autocomplete="off"' }), { bantu: (a.adaGrok ? '<label class="cek"><input type="checkbox" data-hapus-kunci="kunciGrok"> Hapus kunci tersimpan</label> · ' : '') + 'Kunci gsk_ dikenali sebagai Groq.' }) +
           UI.bidang('Konteks perusahaan untuk AI (opsional)', UI.area('konteks', a.konteks, { baris: 3, ph: 'Mis. target omzet tahun ini, fokus layanan, gaya bahasa laporan…' }), { penuh: true }) +
           '<div class="penuh baris"><button type="button" class="btn utama" data-aksi="simpan-ai">Simpan konfigurasi</button><button type="button" class="btn" data-aksi="uji-ai" data-id="GEMINI">Uji Gemini</button><button type="button" class="btn" data-aksi="uji-ai" data-id="GROK">Uji Groq/xAI</button></div></form></div>';
+      } else if (s.tab === 'KAPASITAS') {
+        html += '<div data-kapasitas>' + Kerangka.tabel() + '</div>';
       } else {
         var log = d.log.filter(function (l) { return cocokCari(l, s.cari, ['email', 'aktivitas']); });
         html += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari email atau aktivitas…" value="' + esc(s.cari) + '"></div><span class="kecil redup">200 catatan terakhir</span></div>';
@@ -201,6 +226,7 @@ Router.daftar('superadmin', {
         var f = $('[data-handover]', ctx.el); if (!UI.wajib(f, ['dari', 'ke'])) return; var p = UI.dataForm(f);
         UI.konfirmasi('Pindahkan seluruh data aktif ' + p.dari + ' ke ' + p.ke + '?', { label: 'Jalankan handover', bahaya: true }).then(function (y) { if (y) simpanLalu('admin.handover', p, b).catch(function () { }); });
       });
+      if ($('[data-kapasitas]', ctx.el)) Kapasitas.muat($('[data-kapasitas]', ctx.el));
       if ($('[data-gambar]', ctx.el)) GambarDok.muat($('[data-gambar]', ctx.el));
       ctx.aksi('simpan-set', function (id, b) {
         var f = $('[data-set]', ctx.el), v = UI.dataForm(f), items = d.pengaturan.filter(function (x) { return String(v[x.key]) !== String(x.value); }).map(function (x) { return { key: x.key, value: v[x.key] }; });

@@ -444,6 +444,17 @@ function levelPembuat_(h) {
   return r ? levelApprover_({ roles: parsePeran_(r.Role) }) : 0;
 }
 
+/** Banyaknya penawaran yang menunggu keputusan harga dari user ini. Aturannya sama dengan pen.putuskan. */
+function jumlahApprovalSaya_(u) {
+  var lv = levelApprover_(u), nm = teks_(u.nama).toUpperCase(); if (!lv) return 0;
+  return DB.all('Penawaran').filter(function (h) {
+    if (teks_(h.Approval_Status) !== 'Menunggu') return false;
+    var q = h.QL_ID ? DB.get('Quotations', h.QL_ID) : null; if (q && teks_(q.Status_QL) !== 'Draft') return false;
+    if (lv < 2 && (teks_(h.Sales_Nama).toUpperCase() === nm || !bolehPenawaran_(u, h))) return false;
+    return lv >= tingkatPembuat_(nomor_(h.Approval_Tier_Perlu) || 1, levelPembuat_(h));
+  }).length;
+}
+
 function ajuanTerakhir_(idDraft, status) {
   var a = null;
   DB.all('Approval').forEach(function (r) { if (r.ID_Draft === idDraft && (!status || teks_(r.Status) === status) && (!a || String(r.Tanggal_Ajukan) >= String(a.Tanggal_Ajukan))) a = r; });

@@ -2,7 +2,7 @@
  * Standar gas-scale-turbo2: 1 klik ≤ 1 perjalanan jaringan, kembali ke menu = 0 panggilan, F5 tanpa menunggu. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '4.0.0-f5p';
+var VERSI_APP = '4.0.0-f5q';
 
 // ============================================================ utilitas
 function $(s, el) { return (el || document).querySelector(s); }
@@ -80,7 +80,7 @@ var BACA = {};
 function aksiBaca(daftar) { daftar.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
 aksiBaca('auth.boot home.data aktivitas.list lead.list ql.list customer.list dok.kunciList app.sop tracking.list exec.data analytics.data leaderboard.data capaian.data capaian.rinci ownership.list admin.data eval.data ql.saran');
 /* Aksi AI: tidak mengubah data (cache tidak perlu dibuang) tetapi juga TIDAK diulang otomatis (mahal & lambat). */
-var NETRAL = { 'exec.scqa': 1, 'eval.ai': 1, 'admin.aiUji': 1 };
+var NETRAL = { 'exec.scqa': 1, 'eval.ai': 1, 'admin.aiUji': 1, 'ai.tanya': 1, 'admin.kapasitas': 1 };
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 
@@ -273,6 +273,7 @@ var Router = {
     $('#judul-hal').textContent = def.judul || menuItem.label || 'Ekalab CRM';
     document.title = (def.judul || menuItem.label || 'Ekalab') + ' · Ekalab CRM';
     Shell.tandaiMenu(id);
+    if (window.TanyaAi) TanyaAi.halaman(id);
     document.body.classList.remove('menu-buka');
     var el = document.createElement('div'); el.className = 'isi-hal';
     var ctx = this.ctx = {
@@ -524,6 +525,7 @@ var Shell = {
   tampilLogin: function () {
     $('#app').classList.add('tersembunyi'); $('#layar-login').classList.remove('tersembunyi');
     API.hangatkan('login');
+    if (window.TanyaAi) TanyaAi.kosongkan();
     var f = $('#form-login'); if (f) { f.reset(); setTimeout(function () { var e = $('#login-email'); if (e) e.focus(); }, 50); }
   },
   tampilApp: function () {

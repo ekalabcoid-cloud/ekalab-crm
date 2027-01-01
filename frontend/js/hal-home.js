@@ -32,6 +32,8 @@ Router.daftar('home', {
 
       if (capaian) html += Capaian.kartuHome(capaian);
 
+      var tunggu = function (n, teks, ke, label) { return n ? '<div class="banner kuning" style="margin-top:16px">' + ikon('alarm') + '<div class="isi-penuh"><b>' + n + ' ' + teks + '</b> menunggu keputusan Anda.</div><a class="btn kecil utama" href="#/' + ke + '">' + label + '</a></div>' : ''; };
+      html += tunggu(d.approval, 'penawaran dengan harga khusus', 'rab', 'Tinjau') + tunggu(d.ownership, 'pengajuan alih data customer', 'ownership', 'Tinjau');
       if (k.pending) html += '<div class="banner kuning" style="margin-top:16px">' + ikon('kunci') + '<div class="isi-penuh"><b>' + k.pending + ' permintaan buka kunci dokumen</b> menunggu keputusan Anda.</div><button class="btn kecil utama" data-aksi="tinjau-kunci">Tinjau</button></div>';
       if (k.approved) html += '<div class="banner hijau" style="margin-top:16px">' + ikon('bukaKunci') + '<div class="isi-penuh"><b>' + k.approved + ' dokumen</b> sudah diizinkan untuk diganti 1x.' + (izin.length ? '' : ' Buka menu Penawaran atau Tracking untuk mengunggah ulang.') + izin.map(function (e, i) {
         return '<div class="baris antara izin-dok"><span class="isi-penuh"><b>' + esc(e.docLabel) + '</b> · <span class="mono">' + esc(e.nomor) + '</span><br><span class="kecil redup">' + esc([e.company, e.reason ? 'Alasan: ' + e.reason : ''].filter(Boolean).join(' · ')) + '</span></span><button class="btn kecil hijau" data-aksi="izin-dok" data-id="' + i + '">Unggah ulang</button></div>';

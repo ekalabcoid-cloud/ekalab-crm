@@ -60,7 +60,8 @@ aksi('ql.list', { cache: true, roles: PERAN_QL, fn: function (ctx) {
 function ambilQLBoleh_(ctx, id, ekstraGlobal) {
   var q = DB.get('Quotations', id); if (!q) throw tolak_('Data penawaran tidak ditemukan.');
   var u = ctx.user, lk = lingkup_(u, ekstraGlobal || ['FINANCE']);
-  if (lk === 'sendiri' && teks_(q.Sales_Name).toUpperCase() !== String(u.nama).toUpperCase()) throw galat_('FORBIDDEN', 'Anda tidak berwenang atas penawaran ini.');
+  var milik = teks_(q.Sales_Name).toUpperCase() === String(u.nama).toUpperCase();   // sama dengan saringan ql.list
+  if (!milik && (lk === 'sendiri' || (lk === 'cabang' && teks_(q.Kode_Cabang || 'PST').toUpperCase() !== kodeCabang_(u.cabang)))) throw galat_('FORBIDDEN', 'Anda tidak berwenang atas penawaran ini.');
   return q;
 }
 
