@@ -16,7 +16,7 @@ S.jalankanFungsi(ctx, '__seed'); S.resetCache();
 const jalan = f => { ctx.__f = f; return S.jalankanFungsi(ctx, '__f').hasil; };
 const tok = {}, masuk = n => tok[n] || (tok[n] = S.post(ctx, 'auth.login', { email: n + '@uji.id', password: 'rahasia123' }).data.token);
 const kirim = (n, aksi, p) => S.post(ctx, aksi, p, masuk(n));
-const quote = (harga, id, paket) => ({ ID_Draft: id, Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Klien Uji', Termin: 'Pelunasan 100% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: [], variabel: {},
+const quote = (harga, id, paket) => ({ ID_Draft: id, Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Klien Uji', Termin: 'Pelunasan 100% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: [], variabel: { tanpa_biaya: true },
   sections: [{ kode: 'A', judul: 'Jasa', items: [{ Tipe: 'Paket', ID_Paket: paket || 'PJ1', Deskripsi: 'Uji', Qty: 1, Satuan_Qty: 'paket', Frek: 1, Harga_Satuan: harga }] }] });
 const hargaUntuk = m => Math.ceil(1e6 / 0.98 / (1 - m / 100) / 1000) * 1000;     // PPh 2%
 const draft = (n, harga, paket) => { const r = kirim(n, 'pen.simpan', { quote: Object.assign(quote(harga, undefined, paket), { Nama_Pelanggan: 'PT Klien ' + n }) }); if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.data; };
@@ -54,6 +54,18 @@ cek('ajuan lama untuk Direktur (tingkat 2) tetap hanya Direktur', !putus('mana',
 
 console.log('Pengaturan batas');
 const atur = o => kirim('super', 'admin.pengaturanSimpan', { items: Object.keys(o).map(k => ({ key: k, value: o[k] })) });
+console.log('Pernyataan biaya tambahan dari sales');
+const bBiaya = (n, v, rows, id, m) => { const k = Object.assign(quote(hargaUntuk(m || 60), id), { Nama_Pelanggan: 'PT Klien ' + n, variabel: v }); if (rows) k.biayaInternal = rows; const a = kirim(n, 'pen.simpan', { quote: k }); return a.ok ? a.data : a; };
+const kirimQL = (n, d) => kirim(n, 'ql.kirim', { id: d.qlId }), variabel = d => jalan(() => ctx.json_aman_(ctx.DB.get('Penawaran', d.id).Variabel_Json, {}));
+d = bBiaya('sari', {}); r = kirimQL('sari', d); cek('belum diisi dan belum dicentang: tidak bisa dikirim', !r.ok && /Tidak ada biaya tambahan/.test(r.error.message), r);
+d = bBiaya('sari', { tanpa_biaya: true }, [], d.id); cek('centang dicatat dengan nama dan tanggal dari server', /^sari, \d\d\/\d\d\/\d{4}$/i.test(variabel(d).tanpa_biaya), variabel(d));
+cek('setelah dicentang bisa dikirim', kirimQL('sari', d).ok);
+r = kirim('sari', 'ql.revisi', { id: d.qlId }); cek('revisi harus dinyatakan ulang', r.ok && !kirim('sari', 'ql.kirim', { id: r.data.id }).ok, r.error);
+d = bBiaya('sari', { tanpa_biaya: true }, [{ Uraian: 'Sewa genset', Vol: 1, Qty: 1, Harga_Satuan: 1000 }]); cek('mengisi biaya menggugurkan centang, dan bisa dikirim', !variabel(d).tanpa_biaya && kirimQL('sari', d).ok);
+d = bBiaya('sari', {}, [{ Uraian: 'Sewa genset', Vol: 1, Qty: 1, Harga_Satuan: 0 }]); r = kirimQL('sari', d); cek('biaya tanpa harga ditahan', !r.ok && /Sewa genset/.test(r.error.message), r);
+d = bBiaya('sari', {}, undefined, undefined, 37); r = kirim('sari', 'pen.ajukan', { id: d.id, alasan: 'uji' }); cek('pengajuan approval juga ditahan', !r.ok && /Tidak ada biaya tambahan/.test(r.error.message), r);
+d = bBiaya('sinta', {}); cek('SPV tidak wajib menyatakan', kirimQL('sinta', d).ok);
+
 r = atur({ MARGIN_DIREKTUR: '36' }); cek('batas Direktur di atas batas Manajer Sales ditolak', !r.ok && !!r.error.fields.MARGIN_DIREKTUR, r);
 cek('bukan angka ditolak', !atur({ MARGIN_MIN: 'empat puluh' }).ok);
 r = atur({ MARGIN_DIREKTUR: '32,5' }); S.resetCache(); cek('koma diterima dan langsung berlaku', r.ok && tierDari(draft('sari', hargaUntuk(32)).id) === 2 && tierDari(draft('sari', hargaUntuk(33)).id) === 1.5, r.error);
