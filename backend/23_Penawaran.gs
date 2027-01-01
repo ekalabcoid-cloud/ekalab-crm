@@ -40,6 +40,21 @@ function biayaSales_(rows) {
 }
 function barisBiayaSales_(b) { return !!(b && b.Sales); }
 
+/** Pernyataan "tidak ada biaya tambahan": dicatat dengan nama dan tanggal pertama kali dicentang, gugur bila sales mengisi biaya. */
+function catatTanpaBiaya_(u, q, lama) {
+  var v = q.variabel = q.variabel || {}, dulu = lama ? teks_(json_aman_(lama.Variabel_Json, {}).tanpa_biaya) : '';
+  if (!v.tanpa_biaya || (q.biayaInternal || []).some(barisBiayaSales_)) delete v.tanpa_biaya;
+  else v.tanpa_biaya = dulu || u.nama + ', ' + tglIndo_();
+}
+/** Sales harus mengisi biaya tambahan RAB atau menyatakan tidak ada, sebelum mengajukan approval atau mengirim. */
+function cekBiayaSales_(u, h) {
+  if (!h || lihatHpp_(u) || json_aman_(h.Variabel_Json, {}).tanpa_biaya) return;
+  var rows = json_aman_(h.Biaya_Internal_Json, []).filter(barisBiayaSales_), kosong = rows.filter(function (b) { return !(nomor_(b.Vol) * nomor_(b.Harga_Satuan) > 0); });
+  if (rows.length && !kosong.length) return;
+  throw tolak_(rows.length ? 'Biaya tambahan "' + (kosong[0].Uraian || '-') + '" pada penawaran ' + h.Nomor_QL + ' belum ada jumlah atau harganya. Lengkapi atau hapus barisnya, lalu simpan.'
+    : 'Penawaran ' + h.Nomor_QL + ': isi dulu Biaya tambahan RAB, atau centang "Tidak ada biaya tambahan", lalu simpan. Bila bagian itu belum tampil, muat ulang halaman.');
+}
+
 /** Peran tanpa hak HPP tidak boleh mengatur fee dan biaya internal dari pimpinan: nilainya selalu dari server. Biaya tambahan dari sales sendiri diterima. */
 function terapkanBiayaServer_(u, q, lama) {
   if (lihatHpp_(u)) return q;
@@ -143,7 +158,7 @@ aksi('pen.simpan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (lama && !bolehPenawaran_(u, lama)) throw galat_('FORBIDDEN', 'Anda tidak berwenang mengubah penawaran ini.');
   var ql = lama && lama.QL_ID ? DB.get('Quotations', lama.QL_ID) : null;
   if (ql && teks_(ql.Status_QL) !== 'Draft') throw tolak_('Penawaran ' + ql.Nomor_QL + ' sudah berstatus ' + ql.Status_QL + '. Buat revisi untuk mengubah isinya.');
-  terapkanBiayaServer_(u, q, lama); cekRekening_(q, lama); q.Level_Pembuat = lama ? levelPembuat_(lama) : levelApprover_(u);
+  terapkanBiayaServer_(u, q, lama); catatTanpaBiaya_(u, q, lama); cekRekening_(q, lama); q.Level_Pembuat = lama ? levelPembuat_(lama) : levelApprover_(u);
   var rowsT = Array.isArray(q.terminRows) && q.terminRows.length ? rapikanTermin_(q.terminRows) : null;
 
   var c = hitungPenawaran_(q, masterRab_(), cfgRab_()), t = c.totals;
@@ -244,6 +259,7 @@ function salinPenawaranRevisi_(qlLamaId, qlBaru, u) {
   kepala.ID_Draft = id; kepala.QL_ID = qlBaru.QL_ID; kepala.Nomor_QL = qlBaru.Nomor_QL; kepala.Revisi_Ke = qlBaru.Revisi_Ke; kepala.Revisi_Dari_ID = h.ID_Draft;
   kepala.Status = 'Draft'; kepala.Approval_Status = ''; kepala.Catatan_Status = ''; kepala.Tanggal = hariIni_(); kepala.Dibuat_Pada = ts; kepala.Diperbarui_Pada = ts; kepala.Link_PDF = ''; kepala.Link_RAB_PDF = '';
   kepala.Sales_Nama = u.nama; kepala.Sales_Email = u.email;
+  var vr = json_aman_(h.Variabel_Json, {}), vb = {}; Object.keys(vr).forEach(function (k) { if (k !== 'tanpa_biaya') vb[k] = vr[k]; }); kepala.Variabel_Json = vb;   // isi revisi bisa berbeda: dinyatakan ulang
   DB.insert('Penawaran', [kepala]);
   var items = DB.all('Penawaran_Item').filter(function (r) { return r.ID_Draft === h.ID_Draft; }).map(function (r) {
     var o = {}; Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = r[k]; });
@@ -456,6 +472,7 @@ aksi('pen.ajukan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (st === 'Disetujui') throw tolak_('Penawaran ini sudah disetujui.');
   var c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), t = c.totals;
   if (!t.Tier) throw tolak_('Harga penawaran ini sudah memenuhi batas. Tidak perlu approval.');
+  cekBiayaSales_(u, h);
   var alasan = teks_(p.alasan);
   if (!alasan) throw galat_('VALIDATION', 'Tulis alasan harga khusus ini.', { alasan: 'Wajib diisi.' });
   var ts = sekarang_(), siapa = namaTingkatApr_(t.Tier);

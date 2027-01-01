@@ -133,7 +133,7 @@ function sensorMaster_(u, m) {
 aksi('rab.master', { cache: true, roles: PERAN_RAB, fn: function (ctx) {
   var m = sensorMaster_(ctx.user, masterRab_());
   m.cfg = cfgRab_(); if (!lihatHpp_(ctx.user)) m.cfg = { PPN_PERSEN: m.cfg.PPN_PERSEN, ISO: m.cfg.ISO, BATAS_SALES: m.cfg.BATAS_SALES };   // batas margin tidak dikirim ke sales
-  m.lihatHpp = lihatHpp_(ctx.user); m.biayaSales = true;                // sales boleh menambah biaya RAB sendiri (f5o)
+  m.lihatHpp = lihatHpp_(ctx.user); m.biayaSales = true; m.wajibBiaya = true;                // sales boleh menambah biaya RAB sendiri (f5o)
   m.kosong = !m.regulasi.length && !m.paket.length;
   m.dok = dokSt_(false);
   return m;

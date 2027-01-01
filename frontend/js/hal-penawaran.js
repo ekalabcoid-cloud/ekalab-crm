@@ -361,6 +361,24 @@ var Pen = {
       (kunci ? '' : '<button class="btn kecil merah" data-aksi="ket-hapus" data-id="' + i + '">' + ikon('hapus') + '</button>') + '</div>'; }).join('');
   },
   teksTotalBiaya: function () { var b = Pen.E.q.biayaInternal; return b.length ? 'Total ' + rp(b.reduce(function (s, x) { return s + jumlahBiaya_(x); }, 0)) : ''; },
+  /* Sales mengisi biaya tambahan atau menyatakan tidak ada; pimpinan melihat siapa yang menyatakan */
+  htmlTanpaBiaya: function () {
+    var q = Pen.E.q, v = q.variabel.tanpa_biaya;
+    if (Pen.E.M.lihatHpp) return v ? '<div class="kecil redup" style="margin:-6px 0 14px">Dinyatakan tidak ada biaya tambahan oleh ' + esc(v === true ? 'Anda' : v) + '.</div>' : '';
+    return q.biayaInternal.length ? '' : '<label class="baris" style="gap:8px;cursor:pointer"><input type="checkbox" data-tanpa-biaya' + (v ? ' checked' : '') + (Pen.terkunci() ? ' disabled' : '') + '> <span>Tidak ada biaya tambahan untuk pekerjaan ini</span></label>' +
+      '<div class="bantu">Wajib dicentang bila tabel di atas kosong. Nama Anda dan tanggalnya dicatat.</div>';
+  },
+  /* '' bila boleh lanjut; server memeriksa hal yang sama */
+  kurangBiaya: function () {
+    var q = Pen.E.q, M = Pen.E.M, b = q.biayaInternal || []; if (M.lihatHpp || !M.biayaSales) return '';
+    if (!b.length) return q.variabel.tanpa_biaya ? '' : 'Isi dulu biaya tambahan RAB, atau centang "Tidak ada biaya tambahan".';
+    return b.every(function (x) { return jumlahBiaya_(x) > 0; }) ? '' : 'Ada biaya tambahan yang belum lengkap. Isi jumlah dan harganya, atau hapus barisnya.';
+  },
+  tahanBiaya: function () {
+    var k = Pen.kurangBiaya(); if (!k) return false;
+    UI.toast(k, 'galat'); var a = $('[data-internal]', Pen.akar()); if (a) a.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return true;
+  },
   htmlInternal: function () {
     var q = Pen.E.q, M = Pen.E.M, kunci = Pen.terkunci(), fee = M.komponen.filter(function (k) { return k.Kelompok === 'Lain-lain'; });
     q.biayaInternal = q.biayaInternal || [];
@@ -372,6 +390,7 @@ var Pen = {
       }).join('') + (q.biayaInternal.length ? '' : '<tr><td colspan="7" class="redup">Belum ada biaya tambahan.</td></tr>') + '</tbody></table></div>' +
       '<datalist id="daftar-biaya">' + BIAYA_UMUM.map(function (x) { return '<option value="' + x + '">'; }).join('') + '</datalist>' +
       '<div class="baris antara" style="margin:6px 0 14px">' + (kunci ? '<span></span>' : '<button class="btn kecil" data-aksi="bi-tambah">' + ikon('plus') + ' Baris biaya</button>') + '<b data-bi-total>' + Pen.teksTotalBiaya() + '</b></div>';
+    bi += Pen.htmlTanpaBiaya();
     if (!M.lihatHpp) return bi;
     var ln = '<label class="kecil redup tebal">Fee & biaya lain-lain</label><table class="tb ed-tb"><thead><tr><th>Uraian</th><th>Tipe</th><th>Nilai</th><th></th></tr></thead><tbody>' +
       q.lain.map(function (l, i) {
@@ -623,7 +642,8 @@ var Pen = {
       $('[data-bi-jml="' + inp.getAttribute('data-bi') + '"]', el).textContent = '= ' + rp(jumlahBiaya_(b)); $('[data-bi-total]', el).textContent = Pen.teksTotalBiaya(); Pen.ubah(); });
     ctx.on('input', '[data-ln]', function (inp) { var l = q.lain[+inp.getAttribute('data-ln')]; l[inp.getAttribute('data-k')] = inp.getAttribute('data-k') === 'Nilai' ? angkaDesimal(inp.value) : inp.value; Pen.ubah(); });
     ctx.on('change', 'select[data-ln]', function (s) { q.lain[+s.getAttribute('data-ln')].Tipe = s.value; Pen.ubah(); });
-    ctx.aksi('bi-tambah', function () { q.biayaInternal.push({ Uraian: '', Vol: 1, Stn: '', Qty: 1, Stn2: '', Harga_Satuan: 0, Sales: E.M.lihatHpp ? undefined : 1 }); gambarInternal(); });
+    ctx.on('change', '[data-tanpa-biaya]', function (c) { if (c.checked) q.variabel.tanpa_biaya = true; else delete q.variabel.tanpa_biaya; Pen.ubah(); });
+    ctx.aksi('bi-tambah', function () { if (!E.M.lihatHpp) delete q.variabel.tanpa_biaya; q.biayaInternal.push({ Uraian: '', Vol: 1, Stn: '', Qty: 1, Stn2: '', Harga_Satuan: 0, Sales: E.M.lihatHpp ? undefined : 1 }); gambarInternal(); });
     ctx.aksi('bi-hapus', function (i) { q.biayaInternal.splice(+i, 1); gambarInternal(); });
     ctx.aksi('ln-tambah', function () { q.lain.push({ Uraian: '', Tipe: 'Persen', Nilai: 0 }); gambarInternal(); });
     ctx.aksi('ln-hapus', function (i) { q.lain.splice(+i, 1); gambarInternal(); });
@@ -650,6 +670,7 @@ var Pen = {
         var pa = $('[data-panel-apr]', el); if (pa) pa.scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
       }
+      if (Pen.tahanBiaya()) return;
       var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, total: E.calc.totals.Total, statusPpn: q.Status_PPN, rabId: E.id, aprTier: E.calc.totals.Tier, aprStatus: q.Approval_Status }); };
       if (E.dirty) Pen.simpan(null).then(function (ok) { if (ok) go(); }); else go();
     });
@@ -802,6 +823,7 @@ var Pen = {
     UI.toast(r.pesan, 'ok'); Pen.segarkanRingkas();
   },
   ajukan: function () {
+    if (Pen.tahanBiaya()) return;
     var E = Pen.E, t = Pen.tier(), daftar = (E.calc.approval.bawahBatas || []);
     UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + namaTingkatApr_(t) + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
       (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah' + (Pen.batasSales() ? ' sales' : '') + '</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +
