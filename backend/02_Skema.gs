@@ -17,7 +17,8 @@ var SKEMA = {
 
   // ---------- Fase 4: master katalog (dari DB Penawaran & RAB) ----------
   M_Matriks: { pk: 'Kode_Matriks', kolom: ['Kode_Matriks', 'Nama_Matriks', 'Kategori_CRM_Default', 'Metode_Sampling', 'Satuan_Default', 'Aktif'], teks: ['Kode_Matriks', 'Kategori_CRM_Default'] },
-  M_Regulasi: { pk: 'ID_Regulasi', kolom: ['ID_Regulasi', 'Nama_Sheet_LHU', 'Kode_Matriks', 'Judul_Regulasi', 'Lampiran_Tabel', 'Wilayah', 'Catatan_Baku_Mutu', 'Aktif', 'Status_Impor'], teks: ['Lampiran_Tabel'] },
+  M_Regulasi: { pk: 'ID_Regulasi', kolom: ['ID_Regulasi', 'Nama_Sheet_LHU', 'Kode_Matriks', 'Judul_Regulasi', 'Lampiran_Tabel', 'Wilayah', 'Catatan_Baku_Mutu', 'Aktif', 'Status_Impor',
+    'Perusahaan', 'Nomor_Pertek', 'Tanggal_Pertek', 'Link_Dokumen', 'Status_Pertek', 'Dibuat_Oleh'], teks: ['Lampiran_Tabel', 'Nomor_Pertek', 'Tanggal_Pertek'] },
   M_Parameter: { pk: 'ID_Parameter', kolom: ['ID_Parameter', 'Nama_Parameter', 'Satuan', 'Metode_Analisis', 'Terakreditasi', 'Insitu', 'Pelaksana', 'Lab_Subkon', 'HPP', 'Harga_Standar', 'Lama_Uji_Hari', 'Sumber', 'Aktif', 'Diperbarui_Oleh', 'Diperbarui_Pada', 'Kunci_Impor'], teks: ['Satuan', 'Metode_Analisis'] },
   M_Regulasi_Parameter: { pk: 'ID_Regulasi', kunci: ['ID_Regulasi', 'ID_Parameter'], kolom: ['ID_Regulasi', 'ID_Parameter', 'Urutan', 'Waktu_Pengukuran', 'Baku_Mutu', 'Wajib'], teks: ['Waktu_Pengukuran', 'Baku_Mutu'] },
   M_Paket_Jasa: { pk: 'ID_Paket', kolom: ['ID_Paket', 'Kategori_CRM', 'Nama_Paket', 'Deskripsi_Default', 'Satuan', 'HPP', 'Harga_Standar', 'Aktif', 'Siklus_Bulan'], teks: ['Kategori_CRM'] },

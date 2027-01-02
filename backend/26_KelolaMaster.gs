@@ -8,7 +8,7 @@
  */
 var KELOLA_MASTER = {
   M_Parameter: { judul: 'Parameter & HPP', key: 'ID_Parameter', awalan: 'PAR', nama: 'Nama_Parameter', harga: ['Harga_Standar'], ro: ['Sumber', 'Diperbarui_Oleh', 'Diperbarui_Pada'], sembunyi: ['Kunci_Impor'] },
-  M_Regulasi: { judul: 'Regulasi', key: 'ID_Regulasi', awalan: 'REG', nama: 'Judul_Regulasi', ro: ['Status_Impor'] },
+  M_Regulasi: { judul: 'Regulasi', key: 'ID_Regulasi', awalan: 'REG', nama: 'Judul_Regulasi', ro: ['Status_Impor', 'Status_Pertek'], sembunyi: ['Tanggal_Pertek', 'Link_Dokumen', 'Dibuat_Oleh'] },
   M_Matriks: { judul: 'Matriks', key: 'Kode_Matriks', manual: true, nama: 'Nama_Matriks' },
   M_Paket_Jasa: { judul: 'Paket Jasa', key: 'ID_Paket', awalan: 'PJ', nama: 'Nama_Paket', harga: ['Harga_Standar'] },
   M_Komponen_Biaya: { judul: 'Komponen Biaya', key: 'Kode', manual: true, nama: 'Nama', harga: ['Harga_Jual_Standar'] },
@@ -42,7 +42,9 @@ aksi('master.tabel', { cache: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   var hak = hakMaster_(ctx.user), tabel = teks_(p.tabel) || 'M_Parameter', k = konfMaster_(tabel), kol = kolomMaster_(tabel, hak);
   var rows = DB.allBila(tabel).filter(function (r) { return barisTampakMaster_(tabel, r, hak); }).map(function (r) { var o = {}; kol.forEach(function (c) { o[c] = r[c] === undefined ? '' : r[c]; }); return o; });
   if (tabel === 'Usulan_Parameter') rows.reverse();
-  return { tabel: tabel, key: k.key, manual: !!k.manual, kolom: kol, ubah: kol.filter(function (c) { return bolehUbahKolom_(tabel, c, hak); }),
+  var info = {};
+  if (tabel === 'M_Regulasi') DB.all(tabel).forEach(function (r) { if (teks_(r.Status_Pertek)) info[teks_(r.ID_Regulasi)] = { tgl: teks_(r.Tanggal_Pertek), link: teks_(r.Link_Dokumen), oleh: teks_(r.Dibuat_Oleh) }; });
+  return { tunggu: tungguTeknis_(ctx.user), pertek: info, tabel: tabel, key: k.key, manual: !!k.manual, kolom: kol, ubah: kol.filter(function (c) { return bolehUbahKolom_(tabel, c, hak); }),
     tambah: !k.baca && (k.komersial ? hak.harga : hak.teknis), angka: KOLOM_ANGKA_MASTER, hak: hak, rows: rows, lab: DB.all('M_Lab_Subkon').map(function (r) { return teks_(r.Nama_Lab); }).filter(String).sort(),
     tabs: Object.keys(KELOLA_MASTER).map(function (t) { return [t, KELOLA_MASTER[t].judul]; }) };
 } });
@@ -52,7 +54,7 @@ aksi('master.simpan', { tulis: true, roles: PERAN_BIAYA, fn: function (ctx, p) {
   if (k.baca) throw tolak_('Tab ini tidak bisa diubah langsung.');
   if (!rows.length) throw tolak_('Tidak ada perubahan.');
   if (rows.length > 2000) throw tolak_('Maksimal 2000 baris sekali simpan.');
-  DB.pastikanTab(tabel);
+  DB.pastikanTab(tabel); if (tabel === 'M_Regulasi') DB.pastikanKolom(tabel, KOLOM_PERTEK);
   var kol = SKEMA[tabel].kolom, dipakai = {};
   rows.forEach(function (src, n) {
     var id = teks_(src[k.key]), lama = id ? DB.get(tabel, id) : null, patch = {}, label = teks_(src[k.nama]) || id || ('baris ' + (n + 1));
@@ -225,4 +227,78 @@ aksi('master.verifikasi', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ct
   DB.update('Usulan_Parameter', us.ID, { Status: setuju ? 'Disetujui' : 'Ditolak', Diverifikasi_Oleh: u.nama, Catatan_Teknis: teks_(p.catatan) });
   catat_(u.email, (setuju ? 'Setujui' : 'Tolak') + ' usulan parameter ' + us.Nama_Parameter);
   return { pesan: 'Usulan ' + (setuju ? 'disetujui. Parameter aktif di master.' : 'ditolak.') };
+} });
+
+/* ---------- pertek (persetujuan teknis): baku mutu khusus satu perusahaan ----------
+ * Disimpan sebagai regulasi yang punya Perusahaan, jadi harga, surat, lingkup teknis, dan laporan memakai alur regulasi biasa.
+ * Sales mengisi dari form penawaran dan langsung memakainya; Manajer Teknis memeriksa (Status_Pertek: Menunggu / Disetujui / Perbaiki). */
+var KOLOM_PERTEK = ['Perusahaan', 'Nomor_Pertek', 'Tanggal_Pertek', 'Link_Dokumen', 'Status_Pertek', 'Dibuat_Oleh'];
+
+/** Jumlah pertek dan usulan parameter yang menunggu Manajer Teknis. */
+function tungguTeknis_(u) {
+  if (!punyaPeran_(u, PERAN_UBAH_HPP)) return {};
+  return { M_Regulasi: DB.all('M_Regulasi').filter(function (r) { return teks_(r.Status_Pertek) === 'Menunggu'; }).length,
+    Usulan_Parameter: DB.allBila('Usulan_Parameter').filter(function (r) { return teks_(r.Status) === 'Menunggu'; }).length };
+}
+/** Sales hanya menerima pertek yang dibuatnya atau milik perusahaan yang dipegangnya. */
+function saringPertek_(u, m) {
+  if (lingkup_(u) !== 'sendiri' || !m.regulasi.some(function (r) { return r.Perusahaan; })) return m;
+  var nm = String(u.nama).toUpperCase(), milik = {}, buang = {};
+  DB.all('Customers').forEach(function (r) { if (teks_(r.Sales_In_Charge).toUpperCase() === nm) milik[kunciPT_(r.Company_Name)] = 1; });
+  DB.all('Leads').forEach(function (r) { if (teks_(r.Sales_Name).toUpperCase() === nm) milik[kunciPT_(r.Company_Name)] = 1; });
+  m.regulasi = m.regulasi.filter(function (r) { var ok = !r.Perusahaan || r.Dibuat_Oleh === u.nama || milik[kunciPT_(r.Perusahaan)]; if (!ok) buang[r.ID_Regulasi] = 1; return ok; });
+  m.regParam = m.regParam.filter(function (x) { return !buang[x[0]]; });
+  return m;
+}
+function cekPertekUbah_(u, id) {
+  var r = DB.get('M_Regulasi', id); if (!r || !teks_(r.Status_Pertek)) throw tolak_('Pertek tidak ditemukan. Muat ulang halaman.');
+  if (punyaPeran_(u, PERAN_UBAH_HPP)) return r;
+  if (teks_(r.Status_Pertek) === 'Disetujui') throw tolak_('Pertek ini sudah disetujui Manajer Teknis. Minta Manajer Teknis mengubahnya di Master Data.');
+  if (lingkup_(u) === 'sendiri' && teks_(r.Dibuat_Oleh) !== u.nama) throw galat_('FORBIDDEN', 'Hanya pembuat pertek ini yang bisa mengubahnya.');
+  return r;
+}
+
+aksi('pen.pertekSimpan', { tulis: true, roles: PERAN_RAB,
+  pra: function (ctx, p) {
+    if (teks_(p.id)) cekPertekUbah_(ctx.user, teks_(p.id));
+    if (!(p.file && p.file.data)) return {};
+    if (!teks_(p.perusahaan) || !teks_(p.nomor)) throw tolak_('Nama perusahaan dan nomor pertek wajib diisi.');
+    var nama = normalNamaPT_(p.perusahaan), s = simpanBerkas_(folderQL_(nama), p.file, 'Pertek ' + teks_(p.nomor).replace(/[\/\\]/g, '-').slice(0, 80) + ' - ' + nama);
+    return { url: s.url, urlBaru: [s.url] };
+  },
+  fn: function (ctx, p) {
+    var u = ctx.user, id = teks_(p.id), lama = id ? cekPertekUbah_(u, id) : null, nama = lama ? teks_(lama.Perusahaan) : normalNamaPT_(p.perusahaan), nomor = teks_(p.nomor).slice(0, 120), mat = teks_(p.matriks), f = {};
+    if (!nama) throw tolak_('Isi dulu nama perusahaan di penawaran.');
+    if (!nomor) f.nomor = 'Wajib diisi.';
+    if (!DB.get('M_Matriks', mat)) f.matriks = 'Pilih matriksnya.';
+    var lihat = {}, rows = (p.rows || []).filter(function (r) { var k = teks_(r.id); if (!k || lihat[k] || !DB.get('M_Parameter', k)) return false; lihat[k] = 1; return true; });
+    if (Object.keys(f).length) throw galat_('VALIDATION', 'Lengkapi isian pertek.', f);
+    if (!rows.length) throw tolak_('Tambahkan minimal satu parameter.');
+    DB.pastikanKolom('M_Regulasi', KOLOM_PERTEK);
+    var k = kunciPT_(nama), rapi = function (s) { return teks_(s).toLowerCase().replace(/[^a-z0-9]/g, ''); };
+    if (DB.find('M_Regulasi', function (r) { return teks_(r.Perusahaan) && aktif_(r) && teks_(r.ID_Regulasi) !== id && kunciPT_(r.Perusahaan) === k && rapi(r.Nomor_Pertek) === rapi(nomor) && teks_(r.Kode_Matriks) === mat; }))
+      throw galat_('VALIDATION', 'Pertek nomor ini untuk matriks yang sama sudah ada.', { nomor: 'Sudah terdaftar untuk ' + nama + '.' });
+    var tgl = teks_(p.tanggal).slice(0, 10), teknis = punyaPeran_(u, PERAN_UBAH_HPP);
+    var isi = { Nama_Sheet_LHU: 'Pertek No. ' + nomor, Kode_Matriks: mat, Judul_Regulasi: 'Persetujuan Teknis ' + nama + ' Nomor ' + nomor + (tgl ? ' tanggal ' + tglIndo_(tglObj_(tgl)) : ''), Wilayah: 'Pertek', Aktif: 'Y',
+      Perusahaan: nama, Nomor_Pertek: nomor, Tanggal_Pertek: tgl, Status_Pertek: teknis ? 'Disetujui' : 'Menunggu' };
+    if (p._pra && p._pra.url) isi.Link_Dokumen = p._pra.url;
+    if (lama) {
+      if (teks_(lama.Status_Pertek) === 'Perbaiki') isi.Catatan_Baku_Mutu = '';
+      DB.update('M_Regulasi', id, isi); DB.hapusBila('M_Regulasi_Parameter', function (r) { return teks_(r.ID_Regulasi) === id; });
+    } else { id = 'PTK-' + Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase(); isi.ID_Regulasi = id; isi.Dibuat_Oleh = u.nama; DB.insert('M_Regulasi', [isi]); }
+    var rel = rows.map(function (r, i) { return { ID_Regulasi: id, ID_Parameter: teks_(r.id), Urutan: i + 1, Waktu_Pengukuran: teks_(r.waktu).slice(0, 60), Baku_Mutu: teks_(r.bm).slice(0, 60), Wajib: teks_(r.wajib) === 'Pendukung' ? 'Pendukung' : 'Y' }; });
+    DB.insert('M_Regulasi_Parameter', rel);
+    catat_(u.email, (lama ? 'Ubah' : 'Tambah') + ' pertek ' + nomor + ' untuk ' + nama + ' (' + rel.length + ' parameter)');
+    return { pesan: 'Pertek tersimpan' + (teknis ? '.' : ' dan sudah bisa dipakai. Manajer Teknis akan memeriksanya.'),
+      regulasi: { ID_Regulasi: id, Nama_Sheet_LHU: isi.Nama_Sheet_LHU, Kode_Matriks: mat, Judul_Regulasi: isi.Judul_Regulasi, Wilayah: 'Pertek', Perusahaan: nama, Nomor_Pertek: nomor, Tanggal_Pertek: tgl, Status_Pertek: isi.Status_Pertek, Dibuat_Oleh: lama ? teks_(lama.Dibuat_Oleh) : u.nama },
+      regParam: rel.map(function (r) { return [id, r.ID_Parameter, r.Urutan, r.Waktu_Pengukuran, r.Baku_Mutu, r.Wajib]; }) };
+  } });
+
+aksi('master.pertekPutus', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (ctx, p) {
+  var id = teks_(p.id), r = DB.get('M_Regulasi', id), ok = !!p.setuju, cat = teks_(p.catatan);
+  if (!r || !teks_(r.Status_Pertek)) throw tolak_('Pertek tidak ditemukan.');
+  if (!ok && !cat) throw galat_('VALIDATION', 'Tulis apa yang perlu diperbaiki.', { catatan: 'Wajib diisi.' });
+  DB.update('M_Regulasi', id, { Status_Pertek: ok ? 'Disetujui' : 'Perbaiki', Catatan_Baku_Mutu: ok ? (teks_(r.Status_Pertek) === 'Perbaiki' ? '' : teks_(r.Catatan_Baku_Mutu)) : cat });
+  catat_(ctx.user.email, (ok ? 'Setujui' : 'Minta perbaikan') + ' pertek ' + r.Nomor_Pertek + ' (' + r.Perusahaan + ')');
+  return { pesan: ok ? 'Pertek disetujui.' : 'Catatan dikirim. Pembuatnya melihatnya di form penawaran.' };
 } });

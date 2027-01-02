@@ -7,7 +7,7 @@
  *
  * Seluruh akses Sheets lewat DB.* (tabel di memori + cache berversi) dan flush_() sekali.
  */
-var APP_VERSION = '4.0.0-f5r';
+var APP_VERSION = '4.0.0-f5s';
 
 // Registry aksi: A['modul.aksi'] = { roles:[...]|null, tulis:bool, publik:bool, cache:bool, fn:function(ctx,p) }
 var A = {};
@@ -274,6 +274,7 @@ var DB = {
     if (!baru.length) return;
     var sh = sheet_(t);
     sh.getRange(1, d.head.length + 1, 1, baru.length).setValues([baru]);
+    baru.forEach(function (k, i) { if (((SKEMA[t] || {}).teks || []).indexOf(k) > -1) sh.getRange(1, d.head.length + 1 + i, sh.getMaxRows(), 1).setNumberFormat('@'); });   // nomor seperti 12/5 tidak berubah menjadi tanggal
     baru.forEach(function (k) { d.head.push(k); });
     var p = _PEND[t] = _PEND[t] || { tambah: [], ubah: {}, tulisUlang: false };
     p.kepala = true;

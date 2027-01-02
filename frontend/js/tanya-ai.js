@@ -1,9 +1,9 @@
 /* TANYA AI — panel samping di menu laporan. Browser hanya mengirim filter dan pertanyaan; angkanya dihitung ulang server sesuai hak penanya.
  * Percakapan disimpan di memori per laporan dan hilang saat aplikasi dimuat ulang. */
 var TanyaAi = {
-  LAPORAN: { capaian: 1, executive: 1, analytics: 1, analisis: 1, evaluasi: 1, margin: 1, leaderboard: 1 },
+  LAPORAN: { capaian: 1, executive: 1, analytics: 1, analisis: 1, parameter: 1, evaluasi: 1, margin: 1, leaderboard: 1 },
   CEPAT: ['Apa maksud laporan ini?', 'Apa yang paling perlu diperhatikan?', 'Kenapa bisa terjadi?', 'Apa solusi dan tindak lanjutnya?'],
-  LAYAR: ['mode', 'bulan', 'tri', 'cabang', 'prov', 'kota', 'ind', 'kat', 'jalur'],   // filter yang dihitung di peramban; kotak pencarian tidak ikut
+  LAYAR: ['mode', 'bulan', 'tri', 'cabang', 'prov', 'kota', 'ind', 'kat', 'jalur', 'basis', 'mat'],   // filter yang dihitung di peramban; kotak pencarian tidak ikut
   id: null, obrolan: {}, sibuk: false,
   halaman: function (id) {
     var boleh = !!this.LAPORAN[id] && !!Sesi.hak('tanyaAi'); this.id = boleh ? id : null;

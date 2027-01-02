@@ -75,6 +75,7 @@ var Master = {
         if (s.pel && v('Pelaksana') !== s.pel) return false;
       }
       if (t === 'M_Regulasi' && s.mat && v('Kode_Matriks') !== s.mat) return false;
+      if (t === 'M_Regulasi' && s.ptk && (s.ptk === 'UMUM' ? r.Perusahaan : s.ptk === 'CEK' ? r.Status_Pertek !== 'Menunggu' : !r.Perusahaan)) return false;
       return true;
     });
   },
@@ -94,7 +95,7 @@ Router.daftar('master', {
   muat: function () { return [['master.tabel', { tabel: Master.s().tab }]]; },
   render: function (ctx) {
     var s = Master.s();
-    if (s.tabLalu !== s.tab) { s.tabLalu = s.tab; s.cari = ''; s.isi = 'ALL'; s.pel = ''; s.mat = ''; s.hal = 0; }
+    if (s.tabLalu !== s.tab) { s.tabLalu = s.tab; s.cari = ''; s.isi = 'ALL'; s.pel = ''; s.mat = ''; s.ptk = ''; s.hal = 0; }
     return Q('master.tabel', { tabel: s.tab }).then(function (D) {
       if (ctx.basi()) return;
       var t = D.tabel, hak = D.hak || {}, usulan = t === 'Usulan_Parameter', bisaUbah = D.ubah.length > 0;
@@ -103,7 +104,7 @@ Router.daftar('master', {
       var hlm = Math.max(1, Math.ceil(rows.length / PER_HAL_MASTER)); if (s.hal >= hlm) s.hal = 0;
       var tampak = rows.slice(s.hal * PER_HAL_MASTER, (s.hal + 1) * PER_HAL_MASTER);
 
-      var h = '<div class="alat tanpa-cetak" style="margin-bottom:10px">' + pilPil(D.tabs.map(function (x) { var n = Master.jumlahUbah(s, x[0]); return [x[0], x[1], n ? n : undefined]; }), t, 'tab') + '</div>';
+      var h = '<div class="alat tanpa-cetak" style="margin-bottom:10px">' + pilPil(D.tabs.map(function (x) { var n = Master.jumlahUbah(s, x[0]), tg = (D.tunggu || {})[x[0]]; return [x[0], x[1] + (tg ? ' (' + tg + ' perlu dicek)' : ''), n ? n : undefined]; }), t, 'tab') + '</div>';
       h += '<div class="alat"><div class="cari">' + ikon('cari') + '<input class="in" data-cari placeholder="Cari di tab ini…" value="' + esc(s.cari) + '"></div>';
       if (t === 'M_Parameter') {
         h += '<select class="in ringkas" data-f="isi" aria-label="Saring isi">' + UI.pilihan([['ALL', 'Semua parameter'], ['HPP', 'HPP kosong']].concat(hak.lihatHarga ? [['HARGA', 'Harga kosong']] : []).concat([['USULAN', 'Usulan sales']]), s.isi) + '</select>' +
@@ -112,6 +113,7 @@ Router.daftar('master', {
       if (t === 'M_Regulasi') {
         var mats = {}; D.rows.forEach(function (r) { if (r.Kode_Matriks) mats[r.Kode_Matriks] = 1; });
         h += '<select class="in ringkas" data-f="mat" aria-label="Matriks">' + UI.pilihan([['', 'Semua matriks']].concat(Object.keys(mats).sort()), s.mat) + '</select>';
+        if (D.tunggu) h += '<select class="in ringkas" data-f="ptk" aria-label="Jenis regulasi">' + UI.pilihan([['', 'Regulasi & pertek'], ['UMUM', 'Regulasi umum'], ['PTK', 'Pertek customer'], ['CEK', 'Pertek perlu dicek']], s.ptk) + '</select>';
       }
       h += '<span class="redup kecil">' + angkaId(rows.length) + ' baris</span><span style="flex:1"></span>';
       if (D.tambah) h += '<button class="btn" data-aksi="tambah-baris">' + ikon('plus') + ' Baris</button>';
@@ -297,17 +299,26 @@ function tandaiDukung(ctx, btn) {
   }, function (e) { UI.galat(e); });
 }
 
+/* keputusan Manajer Teknis untuk pertek yang diisi sales. Perubahan parameter disimpan dulu lewat tombol Simpan. */
+function tombolPertek(ctx, reg) {
+  if (reg.Status_Pertek !== 'Menunggu' && reg.Status_Pertek !== 'Perbaiki') return [];
+  var kirim = function (isi, b, m, m2) { UI.proses(b, function () { return T('master.pertekPutus', Object.assign({ id: reg.ID_Regulasi }, isi), { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] }); }).then(function (r) { if (m2) m2.tutup(); m.tutup(); UI.toast(r.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e, m2 && m2.el); }); };
+  return [{ label: 'Minta perbaikan', aksi: function (m) {
+    UI.modal({ judul: 'Minta perbaikan pertek', sub: reg.Nama_Sheet_LHU, isi: '<div class="form">' + UI.bidang('Yang perlu diperbaiki', UI.area('catatan', '', { baris: 3 }), { wajib: true, penuh: true }) + '</div>',
+      tombol: [{ label: 'Batal' }, { label: 'Kirim catatan', kelas: 'utama', aksi: function (m2, b) { if (UI.wajib(m2.el, ['catatan'])) kirim({ setuju: false, catatan: UI.dataForm(m2.el).catatan }, b, m, m2); } }] });
+  } }, { label: 'Setujui pertek', aksi: function (m, b) { kirim({ setuju: true }, b, m); } }];
+}
 function editorRegParam(ctx, D, regId) {
   var reg = D.rows.filter(function (r) { return r.ID_Regulasi === regId; })[0] || {}, boleh = !!(D.hak || {}).teknis, rows = null;
   var m = UI.modal({ judul: 'Parameter regulasi', sub: reg.Nama_Sheet_LHU || regId, lebar: true, isi: '<div data-rpe>' + Kerangka.tabel() + '</div>',
-    tombol: boleh ? [{ label: 'Tutup' }, { label: ikon('cek') + ' Simpan', kelas: 'utama', id: 'simpan', aksi: function (m, b) {
+    tombol: boleh ? [{ label: 'Tutup' }].concat(tombolPertek(ctx, reg)).concat([{ label: ikon('cek') + ' Simpan', kelas: 'utama', id: 'simpan', aksi: function (m, b) {
       if (!rows) return;
       UI.proses(b, function () { return T('master.simpanRegParam', { id: regId, rows: rows }, { sesudah: [['master.tabel', { tabel: 'M_Regulasi' }]] }); })
         .then(function (r) { m.tutup(); UI.toast(r.pesan, 'ok'); ctx.muatUlang(); }, function (e) { UI.galat(e); });
-    } }] : [{ label: 'Tutup' }] });
-  var wadah = $('[data-rpe]', m.el);
+    } }]) : [{ label: 'Tutup' }] });
+  var wadah = $('[data-rpe]', m.el), ptk = (D.pertek || {})[regId];
   var gambar = function () {
-    wadah.innerHTML = '<p class="redup kecil" style="margin:0 0 8px">' + esc(reg.Judul_Regulasi || '') + '</p>' +
+    wadah.innerHTML = '<p class="redup kecil" style="margin:0 0 8px">' + esc(reg.Judul_Regulasi || '') + (ptk ? '<br>Diisi ' + esc(ptk.oleh || '-') + (reg.Status_Pertek ? ' · status: ' + esc(reg.Status_Pertek) : '') + (ptk.link ? ' · <a href="' + esc(ptk.link) + '" target="_blank" rel="noopener">Buka dokumen pertek</a>' : ' · tanpa dokumen') : '') + '</p>' +
       '<div class="wadah-tabel"><table class="tb ed-tb"><thead><tr><th>#</th><th>Parameter</th><th>Satuan</th><th>Waktu</th><th>Baku mutu</th><th>Wajib</th>' + (boleh ? '<th></th>' : '') + '</tr></thead><tbody>' +
       (rows.length ? rows.map(function (r, i) {
         var dis = boleh ? '' : ' disabled';

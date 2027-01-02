@@ -164,6 +164,15 @@ var Pen = {
     if (ada) ada.dipilih = true; else it.params.push({ id: p.ID_Parameter, dipilih: true });
     it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
   },
+  /* regulasi di item berganti: daftar parameter diisi ulang dari regulasinya */
+  pakaiReg: function (it) {
+    var daftar = Pen.paramReg(it.ID_Regulasi), adaWajib = daftar.some(function (x) { return x.rel[5] === 'Y'; });
+    it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !adaWajib || x.rel[5] === 'Y' || x.rel[5] === 'Pendukung' }; });
+    if (Pen.modeIso(it)) Pen.pilihIso(it, true);                         // emisi cerobong: bawaan isokinetik, bisa diganti di item
+    it._buka = true;
+    var rg = Pen.E.M.regulasi.filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0]; if (rg && !it.Kode_Matriks) it.Kode_Matriks = rg.Kode_Matriks;
+    Pen.setDefaultItem(it); Pen.ubah({ items: true });
+  },
   paramReg: function (reg) {
     var M = Pen.E.M, peta = {}; M.parameter.forEach(function (p) { peta[p.ID_Parameter] = p; });
     return M.regParam.filter(function (x) { return x[0] === reg; }).sort(function (a, b) { return a[2] - b[2]; }).map(function (x) { return { rel: x, p: peta[x[1]] }; }).filter(function (x) { return x.p; });
@@ -305,7 +314,7 @@ var Pen = {
       UI.saran(inp, { semua: true, kosong: 'Tidak ada regulasi yang cocok. Periksa juga pilihan matriksnya.',
         daftar: function () {
           var it = Pen.item(k), mat = {}; Pen.E.M.matriks.forEach(function (m) { mat[m.Kode_Matriks] = m.Nama_Matriks; });
-          return Promise.resolve(Pen.E.M.regulasi.filter(function (r) { return !it.Kode_Matriks || r.Kode_Matriks === it.Kode_Matriks; }).map(function (r) {
+          return Promise.resolve(Pen.E.M.regulasi.filter(function (r) { return (!it.Kode_Matriks || r.Kode_Matriks === it.Kode_Matriks) && Pertek.cocok(r); }).map(function (r) {
             var n = r.Nama_Sheet_LHU || r.Judul_Regulasi, m = it.Kode_Matriks ? '' : mat[r.Kode_Matriks] || r.Kode_Matriks;
             return { n: n, id: r.ID_Regulasi, sub: esc(m || (r.Judul_Regulasi !== n ? r.Judul_Regulasi : '')), cari: [r.Judul_Regulasi, r.Wilayah, m].join(' ') };
           }));
@@ -346,7 +355,7 @@ var Pen = {
         '<button class="btn kecil" data-aksi="param-usul" data-id="' + k + '">' + ikon('spark') + ' Usulkan parameter baru</button></div></details>';
     }
     return '<div class="item-rab" data-item="' + k + '"><div class="item-kepala"><span class="lencana">' + TIPE_ITEM[it.Tipe] + '</span>' + pilihUtama +
-      '<button class="btn kecil merah" data-aksi="hapus-item" data-id="' + k + '" title="Hapus item">' + ikon('hapus') + '</button></div>' +
+      '<button class="btn kecil merah" data-aksi="hapus-item" data-id="' + k + '" title="Hapus item">' + ikon('hapus') + '</button></div>' + (it.Tipe === 'Pengujian' ? Pertek.html(it, k) : '') +
       '<div class="item-isi"><div class="item-desk"><input class="in" data-it="' + k + '" data-k="Deskripsi" value="' + esc(it.Deskripsi) + '" placeholder="Uraian pekerjaan"><input class="in" data-it="' + k + '" data-k="Lokasi_Titik" value="' + esc(it.Lokasi_Titik) + '" placeholder="Lokasi / titik (opsional)"></div>' +
       '<div class="item-angka"><div><label>Qty</label><input class="in" type="number" step="any" min="0" data-it="' + k + '" data-k="Qty" value="' + esc(it.Qty) + '"></div><div><label>Satuan</label>' + sat('Satuan_Qty', it.Satuan_Qty) + '</div>' +
       '<div><label>Frek</label><input class="in" type="number" step="any" min="0" data-it="' + k + '" data-k="Frek" value="' + esc(it.Frek) + '"></div><div><label>Satuan</label>' + sat('Satuan_Frek', it.Satuan_Frek) + '</div>' +
@@ -577,13 +586,7 @@ var Pen = {
       if (inp.type === 'checkbox') { it[k] = inp.checked; Pen.ubah(); return; }
       it[k] = inp.value;
       if (k === 'Kode_Matriks') { it.ID_Regulasi = ''; it.params = []; }
-      if (k === 'ID_Regulasi') {
-        var daftar = Pen.paramReg(it.ID_Regulasi), adaWajib = daftar.some(function (x) { return x.rel[5] === 'Y'; });
-        it.params = daftar.map(function (x) { return { id: x.p.ID_Parameter, dipilih: !adaWajib || x.rel[5] === 'Y' || x.rel[5] === 'Pendukung' }; });
-        if (Pen.modeIso(it)) Pen.pilihIso(it, true);                     // emisi cerobong: bawaan isokinetik, bisa diganti di item
-        it._buka = true;
-        var rg = E.M.regulasi.filter(function (r) { return r.ID_Regulasi === it.ID_Regulasi; })[0]; if (rg && !it.Kode_Matriks) it.Kode_Matriks = rg.Kode_Matriks;
-      }
+      if (k === 'ID_Regulasi') return Pen.pakaiReg(it);
       Pen.setDefaultItem(it); Pen.ubah({ items: true });
     });
     ctx.on('input', 'input[data-it]:not([type=checkbox])', function (inp) {
@@ -611,6 +614,7 @@ var Pen = {
       if (mode) Pen.pilihIso(it, mode === 'iso');
       it._manual = false; Pen.setDefaultItem(it); it._buka = true; Pen.ubah({ items: true });
     };
+    Pertek.pasang(ctx);
     ctx.aksi('mode-iso', function (id) { var p = id.split('|'), it = Pen.item(p[0]); Pen.pilihIso(it, p[1] === 'iso'); it._manual = false; Pen.setDefaultItem(it); Pen.ubah({ items: true }); });
     ctx.aksi('param-semua', function (k) { pilihParam(k, false); });
     ctx.aksi('param-wajib', function (k) { pilihParam(k, true); });

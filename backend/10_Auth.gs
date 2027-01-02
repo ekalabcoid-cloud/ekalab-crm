@@ -12,6 +12,7 @@ var MENU = [
   { id: 'executive', label: 'Executive Summary', grup: 'laporan', ikon: 'briefcase', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analytics', label: 'Analytics & Laporan', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
   { id: 'analisis', label: 'Analisis Daerah & Industri', grup: 'laporan', ikon: 'chart', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT'] },
+  { id: 'parameter', label: 'Parameter & Komoditas', grup: 'laporan', ikon: 'flask', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'FINANCE', 'ADMIN_SUPPORT', 'MANAGER_TEKNIS'] },
   { id: 'evaluasi', label: 'Evaluasi Sales & AI', grup: 'laporan', ikon: 'spark', badge: 'MGR', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG'] },
   { id: 'margin', label: 'Laporan Margin RAB', grup: 'laporan', ikon: 'chart', peran: ['KEPALA_CABANG', 'MANAGER_SALES', 'DIREKTUR', 'FINANCE', 'ADMIN', 'SUPERADMIN'] },
   { id: 'leaderboard', label: 'Leaderboard', grup: 'laporan', ikon: 'trophy', fase: 3, peran: ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPALA_CABANG', 'SPV_SALES', 'SALES'] },
@@ -67,7 +68,8 @@ function profil_(u) { return { email: u.email, nama: u.nama, role: u.role, caban
 
 // ---------- boot: semua yang dibutuhkan kerangka app dalam 1 panggilan ----------
 aksi('auth.boot', { cache: true, fn: function (ctx) {
-  var u = ctx.user, menu = menuUntuk_(u);
+  var u = ctx.user, menu = menuUntuk_(u), tt = tungguTeknis_(u), nT = (tt.M_Regulasi || 0) + (tt.Usulan_Parameter || 0);
+  menu.forEach(function (m) { if (m.id === 'master' && nT) m.badge = nT + ' cek'; });
   return {
     me: profil_(u),
     menu: menu,
