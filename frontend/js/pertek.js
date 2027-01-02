@@ -1,8 +1,8 @@
 /* PERTEK — persetujuan teknis milik satu perusahaan: parameter dan baku mutunya berbeda di tiap customer.
- * Diisi dari form penawaran (boleh menyalin regulasi yang mendasarinya), langsung bisa dipakai, lalu diperiksa Manajer Teknis di Master Data.
+ * Diisi dari form penawaran (boleh menyalin regulasi yang mendasarinya), langsung bisa dipakai, lalu Manajer Teknis mencocokkan salinannya dengan dokumen di Master Data (isi pertek sendiri sudah disetujui regulator).
  * Di master, pertek adalah regulasi yang punya Perusahaan, dan hanya muncul di penawaran untuk perusahaan itu. */
 var Pertek = {
-  STATUS: { Menunggu: ['kuning', 'belum diperiksa Manajer Teknis'], Disetujui: ['hijau', 'sudah diperiksa'], Perbaiki: ['merah', 'perlu diperbaiki'] },
+  STATUS: { Menunggu: ['kuning', 'belum dicocokkan dengan dokumen'], Disetujui: ['hijau', 'sudah cocok dengan dokumen'], Perbaiki: ['merah', 'perlu dibetulkan'] },
   tersedia: function () { return !!Pen.E.M.pertek; },
   kunci: function (s) { return String(s || '').toLowerCase().split('[via')[0].replace(/[^a-z0-9]+/g, ' ').split(' ').filter(function (k) { return k && ['pt', 'cv', 'ud', 'tbk'].indexOf(k) < 0; }).join(' '); },
   /* perusahaan di penawaran ini: pelanggan dan end-user di daftar lokasi */
@@ -41,7 +41,7 @@ var Pertek = {
       (pts.length > 1 ? UI.bidang('Pemilik pertek', UI.pilih('perusahaan', pts, pts[0]), { penuh: true }) : '') +
       UI.bidang('Nomor pertek', UI.input('nomor', lama ? lama.Nomor_Pertek : '', { ph: 'sesuai dokumen' }), { wajib: true }) + UI.bidang('Tanggal pertek', UI.input('tanggal', lama ? lama.Tanggal_Pertek || '' : '', { tipe: 'date' })) +
       UI.bidang('Matriks', UI.pilih('matriks', M.matriks.map(function (x) { return [x.Kode_Matriks, x.Nama_Matriks]; }), lama ? lama.Kode_Matriks : it.Kode_Matriks, '-- Pilih --'), { wajib: true }) +
-      UI.bidang('Dokumen pertek (PDF)', '<input class="in" type="file" name="berkas" accept="application/pdf,image/*">', { bantu: lama ? 'Kosongkan bila dokumennya tidak berubah.' : 'Opsional, memudahkan Manajer Teknis memeriksa.' }) +
+      UI.bidang('Dokumen pertek (PDF)', '<input class="in" type="file" name="berkas" accept="application/pdf,image/*">', { bantu: lama ? 'Kosongkan bila dokumennya tidak berubah.' : 'Opsional, untuk mencocokkan isian dan acuan tim reporting.' }) +
       UI.bidang('Salin parameter dari regulasi', '<input class="in" data-ptk-dasar placeholder="Ketik nama regulasi, mis. Permen LH…">', { penuh: true, bantu: 'Daftar di bawah terisi dari regulasi itu, lalu tinggal ubah baku mutunya sesuai pertek.' }) + '</div><div data-ptk-rows style="margin-top:12px"></div>' +
       '<div class="form" style="margin-top:12px"><div class="penuh"><label>Tambah parameter</label><div class="baris" style="flex-wrap:nowrap"><div class="isi-penuh" style="min-width:0"><input class="in" data-ptk-tambah placeholder="Ketik nama parameter…"></div><button type="button" class="btn kecil" data-ptk-usul>Usulkan baru</button></div><div class="bantu">Tidak ada di daftar? Ketik namanya lalu klik Usulkan baru.</div></div></div>',
       tombol: [{ label: 'Batal' }, { label: ikon('cek') + ' Simpan pertek', kelas: 'utama', aksi: function (m, b) {

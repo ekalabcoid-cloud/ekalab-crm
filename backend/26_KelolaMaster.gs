@@ -289,7 +289,7 @@ aksi('pen.pertekSimpan', { tulis: true, roles: PERAN_RAB,
     var rel = rows.map(function (r, i) { return { ID_Regulasi: id, ID_Parameter: teks_(r.id), Urutan: i + 1, Waktu_Pengukuran: teks_(r.waktu).slice(0, 60), Baku_Mutu: teks_(r.bm).slice(0, 60), Wajib: teks_(r.wajib) === 'Pendukung' ? 'Pendukung' : 'Y' }; });
     DB.insert('M_Regulasi_Parameter', rel);
     catat_(u.email, (lama ? 'Ubah' : 'Tambah') + ' pertek ' + nomor + ' untuk ' + nama + ' (' + rel.length + ' parameter)');
-    return { pesan: 'Pertek tersimpan' + (teknis ? '.' : ' dan sudah bisa dipakai. Manajer Teknis akan memeriksanya.'),
+    return { pesan: 'Pertek tersimpan' + (teknis ? '.' : ' dan sudah bisa dipakai. Manajer Teknis akan mencocokkannya dengan dokumen.'),
       regulasi: { ID_Regulasi: id, Nama_Sheet_LHU: isi.Nama_Sheet_LHU, Kode_Matriks: mat, Judul_Regulasi: isi.Judul_Regulasi, Wilayah: 'Pertek', Perusahaan: nama, Nomor_Pertek: nomor, Tanggal_Pertek: tgl, Status_Pertek: isi.Status_Pertek, Dibuat_Oleh: lama ? teks_(lama.Dibuat_Oleh) : u.nama },
       regParam: rel.map(function (r) { return [id, r.ID_Parameter, r.Urutan, r.Waktu_Pengukuran, r.Baku_Mutu, r.Wajib]; }) };
   } });
@@ -300,5 +300,5 @@ aksi('master.pertekPutus', { tulis: true, roles: PERAN_UBAH_HPP, fn: function (c
   if (!ok && !cat) throw galat_('VALIDATION', 'Tulis apa yang perlu diperbaiki.', { catatan: 'Wajib diisi.' });
   DB.update('M_Regulasi', id, { Status_Pertek: ok ? 'Disetujui' : 'Perbaiki', Catatan_Baku_Mutu: ok ? (teks_(r.Status_Pertek) === 'Perbaiki' ? '' : teks_(r.Catatan_Baku_Mutu)) : cat });
   catat_(ctx.user.email, (ok ? 'Setujui' : 'Minta perbaikan') + ' pertek ' + r.Nomor_Pertek + ' (' + r.Perusahaan + ')');
-  return { pesan: ok ? 'Pertek disetujui.' : 'Catatan dikirim. Pembuatnya melihatnya di form penawaran.' };
+  return { pesan: ok ? 'Pertek ditandai cocok dengan dokumen.' : 'Catatan dikirim. Pembuatnya melihatnya di form penawaran.' };
 } });

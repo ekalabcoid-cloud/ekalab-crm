@@ -89,6 +89,38 @@ function lencanaTagihan(j) {
   var teks = rows.length > 3 || st.every(function (x) { return x === 'Belum'; }) ? j.stBayar : rows.map(function (r, i) { return r.nama + ': ' + { Belum: 'belum ditagih', Terkirim: 'invoice terkirim', Lunas: 'lunas' }[st[i]]; }).join(' · ');
   return '<span class="lencana panjang ' + (lunas ? 'hijau' : 'biru') + '">💳 ' + esc(teks) + '</span>';
 }
+/* Parameter dan baku mutu yang harus dikerjakan dan dilaporkan, dari penawaran/pertek. Dimuat saat dibuka. */
+var Lingkup = {
+  pasang: function (el, j) {
+    var w = $('[data-lingkup]', el); if (!w) return;
+    var isi = $('.lingkup-isi', w), D = null, muat = function () {
+      isi.innerHTML = '<p class="redup">Memuat…</p>';
+      T('tracking.lingkup', { id: j.id }).then(function (r) { D = r; isi.innerHTML = Lingkup.html(r); }, function (e) { isi.innerHTML = '<p class="redup">' + esc(e.message || 'Gagal memuat.') + ' <button type="button" class="btn mini" data-ulang>Coba lagi</button></p>'; });
+    };
+    w.addEventListener('toggle', function () { if (w.open && !D) muat(); });
+    w.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ulang]')) return muat();
+      var b = e.target.closest('[data-salin]'); if (!b) return;
+      var baris = [['No', 'Parameter', 'Satuan', 'Baku mutu', 'Waktu ukur', 'Metode']].concat(D.items[+b.getAttribute('data-salin')].params.filter(function (p) { return !p.dukung; }).map(function (p, i) { return [i + 1, p.n, p.s, String(p.bm || '').replace(/(\d)\s*-\s*(?=\d)/g, '$1 – '), p.w, p.m]; }));   // "6-9" dibaca Excel sebagai tanggal
+      var teks = baris.map(function (r) { return r.map(function (x) { return String(x === undefined ? '' : x).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n');
+      var gagal = function () { UI.toast('Browser menolak menyalin. Blok tabelnya lalu salin manual.', 'peringatan'); };
+      try { navigator.clipboard.writeText(teks).then(function () { UI.toast('Tabel tersalin. Tempel di Excel.', 'ok'); }, gagal); } catch (x) { gagal(); }
+    });
+  },
+  html: function (r) {
+    if (!r.items.length) return '<p class="redup">' + (r.lain ? 'Semua pertek di penawaran ini milik perusahaan lain.' : 'Penawaran ini tidak punya rincian parameter di CRM. Pakai dokumen QL tanpa nominal.') + '</p>';
+    return r.items.map(function (o, i) {
+      return '<section><div class="baris lingkup-kepala"><div class="isi-penuh"><div class="tebal">' + esc(o.d || o.mat) + '</div><div class="kecil redup">' + esc([o.d ? o.mat : '', o.lok, o.qty + ' ' + o.sq + ' × ' + o.frek + ' ' + o.sf].filter(Boolean).join(' · ')) + '</div>' +
+        (o.reg ? '<div class="kecil">' + esc(o.reg) + '</div>' : '') + '<div class="baris" style="margin-top:4px">' + (o.khusus ? '<span class="lencana biru">Baku mutu pertek</span>' : '') +
+        (o.st === 'Menunggu' || o.st === 'Perbaiki' ? '<span class="lencana ' + Pertek.STATUS[o.st][0] + '">' + Pertek.STATUS[o.st][1] + '</span>' : '') + linkDok(o.link, 'Dokumen pertek') + '</div></div>' +
+        '<button type="button" class="btn kecil" data-salin="' + i + '">Salin tabel</button></div>' +
+        (o.kurang.length ? '<div class="banner kuning"><span>Ada di pertek, tetapi tidak dipesan di penawaran: <b>' + esc(o.kurang.join(', ')) + '</b></span></div>' : '') +
+        '<div class="wadah-tabel"><table class="tb"><thead><tr><th>Parameter</th><th>Satuan</th><th>Baku mutu</th><th>Waktu ukur</th><th>Metode</th></tr></thead><tbody>' + o.params.map(function (p) {
+          return '<tr><td>' + esc(p.n) + (p.dukung ? ' <span class="lencana">pendukung</span>' : '') + '</td><td>' + esc(p.s || '-') + '</td><td><b>' + esc(p.bm || '-') + '</b>' + (p.dulu ? '<div class="kecil redup">di penawaran: ' + esc(p.dulu) + '</div>' : '') + '</td><td>' + esc(p.w || '-') + '</td><td>' + esc(p.m || '-') + '</td></tr>';
+        }).join('') + '</tbody></table></div></section>';
+    }).join('') + (r.lain ? '<p class="kecil redup">' + r.lain + ' pertek lain di penawaran ini milik perusahaan lain dan tidak ditampilkan di sini.</p>' : '');
+  }
+};
 var JobAksi = {
   data: function () { var e = Data.c[Data.kunci('tracking.list', {})]; return e ? e.d : { jobs: [], hak: {}, matriks: [] }; },
   cari: function (id) { return this.data().jobs.filter(function (j) { return j.id === id; })[0]; },
@@ -153,7 +185,7 @@ var JobAksi = {
     var ceklis = String(j.checklist || '').toUpperCase();
     var matriks = (D.matriks || []).map(function (m) { return [m.kode, m.kode + ' · ' + m.label]; });
     var tm = j.termin, byr = (tm && tm.bayar) || { t: {} };
-    var html = kepala + tab +
+    var html = kepala + (hak.lingkup ? '<details class="lipat kartu lingkup" data-lingkup><summary>Parameter &amp; baku mutu</summary><div class="lingkup-isi"></div></details>' : '') + tab +
       panel('SAMPLING', B('Rencana mulai sampling', tgl('tglRencana', j.tglRencana)) + B('Rencana selesai (multi hari)', tgl('tglSelesaiRencana', j.tglSelesaiRencana)) +
         B('Realisasi sampling', tgl('tglRealisasi', j.tglRealisasi)) + B('Petugas sampling', I('petugas', j.petugas, { ph: 'Nama petugas / tim' })) +
         B('Status sampling', P('stSampling', ST_SAMPLING, j.stSampling || 'Menunggu Jadwal')) + B('Titik lapangan (BAS vs QL)', UI.pilihAman('stTitik', ST_TITIK, j.stTitik || 'Sesuai QL Awal'), { bantu: 'Penambahan/pengurangan titik memunculkan tombol Sesuaikan BAS di menu Penawaran.' }) +
@@ -187,7 +219,7 @@ var JobAksi = {
         '<div class="penuh" style="display:grid;gap:8px">' + this.slot(j, 'JOB_RESI', boleh('FINANCE')) + '</div>');
     var m = UI.modal({ judul: hak.blind ? 'Pekerjaan Lab (Blind)' : 'Tracking Pekerjaan', sub: j.blind ? '' : (j.wo || j.nomorQl), lebar: true, isi: html, tanpaFokus: true,
       tombol: [{ label: 'Tutup' }, { label: 'Simpan tahap', kelas: 'utama', id: 'simpan', aksi: function (m, b) { self.simpan(j, m, b); } }] });
-    m.el.classList.add('modal-job');
+    m.el.classList.add('modal-job'); Lingkup.pasang(m.el, j);
     $$('form[data-baca] input, form[data-baca] select, form[data-baca] textarea', m.el).forEach(function (el) { el.disabled = true; });
     pasangRupiah(m.el);
     var wT = $('[data-termin]', m.el);
