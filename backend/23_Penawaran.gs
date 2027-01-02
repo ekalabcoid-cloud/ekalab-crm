@@ -55,6 +55,15 @@ function cekBiayaSales_(u, h) {
     : 'Penawaran ' + h.Nomor_QL + ': isi dulu Biaya tambahan RAB, atau centang "Tidak ada biaya tambahan", lalu simpan. Bila bagian itu belum tampil, muat ulang halaman.');
 }
 
+/** Nomor HP sales dan periode sampling tercetak di surat: wajib terisi sebelum approval dan kirim (draft boleh kosong dulu). */
+function cekIsianSurat_(h) {
+  if (!h) return;
+  var v = json_aman_(h.Variabel_Json, {}), k = [];
+  if (!/(62|0)[\s.)-]*8([\s.-]*\d){7,11}/.test(teks_(v.hp_sales))) k.push('nomor HP (mis. 0812 3456 7890)');
+  if (!/[A-Za-z0-9]/.test(teks_(v.periode_sampling))) k.push('periode sampling');
+  if (k.length) throw tolak_('Penawaran ' + h.Nomor_QL + ': isi dulu ' + k.join(' dan ') + ' di bagian Ketentuan, lalu simpan.');
+}
+
 /** Peran tanpa hak HPP tidak boleh mengatur fee dan biaya internal dari pimpinan: nilainya selalu dari server. Biaya tambahan dari sales sendiri diterima. */
 function terapkanBiayaServer_(u, q, lama) {
   if (lihatHpp_(u)) return q;
@@ -483,7 +492,7 @@ aksi('pen.ajukan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (st === 'Disetujui') throw tolak_('Penawaran ini sudah disetujui.');
   var c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), t = c.totals;
   if (!t.Tier) throw tolak_('Harga penawaran ini sudah memenuhi batas. Tidak perlu approval.');
-  cekBiayaSales_(u, h);
+  cekBiayaSales_(u, h); cekIsianSurat_(h);
   var alasan = teks_(p.alasan);
   if (!alasan) throw galat_('VALIDATION', 'Tulis alasan harga khusus ini.', { alasan: 'Wajib diisi.' });
   var ts = sekarang_(), siapa = namaTingkatApr_(t.Tier);
