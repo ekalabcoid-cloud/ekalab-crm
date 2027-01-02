@@ -114,6 +114,7 @@ var LAPORAN_AI = {
   executive: { aksi: 'exec.data', judul: 'Executive Summary', arti: 'Gambaran usaha dalam satu periode buku: nilai PO Won, penawaran yang masih menunggu, win rate, dan perjalanan uang dari PO sampai lunas. Win rate = Won dibagi (Won + Terkirim + Lost). Carry-over = nilai PO Won yang belum ditagih. Semua omzet memakai DPP.' },
   analytics: { aksi: 'analytics.data', judul: 'Analytics & Laporan', arti: 'Dari saluran mana prospek datang, berapa yang menjadi Won, hasil tiap sales, dan alasan penawaran Lost. Saluran dengan banyak prospek tetapi sedikit Won perlu dilihat kualitas prospeknya atau cara tindak lanjutnya.' },
   analisis: { aksi: 'analisis.pasar', judul: 'Analisis Daerah & Industri', arti: 'Nilai penjualan menurut lokasi pekerjaan, jenis industri, layanan, dan jalur langsung atau lewat konsultan. Data yang daerah atau industrinya belum diisi dikelompokkan sendiri, jadi makin banyak yang kosong makin kurang tepat kesimpulannya.' },
+  parameter: { aksi: 'lap.parameter', judul: 'Parameter & Komoditas', arti: 'Komoditas (jenis sampel, misalnya air limbah atau udara emisi), parameter, dan regulasi yang paling sering diuji. Satuannya titik uji = jumlah titik dikali frekuensi di penawaran. Hanya penawaran yang dibuat lewat Penawaran & RAB yang punya rincian parameter, jadi PO lama tidak ikut terhitung.' },
   evaluasi: { aksi: 'eval.data', judul: 'Evaluasi Sales', arti: 'Kedisiplinan dan hasil kerja sales dalam satu minggu atau bulan kalender: aktivitas, lead, penawaran, tindak lanjut yang terlewat, dan penawaran macet (Terkirim lebih dari 14 hari tanpa keputusan).' },
   margin: { aksi: 'rabLap.ringkas', judul: 'Laporan Margin RAB', arti: 'Keuntungan penawaran yang dibuat lewat RAB. Margin = bagian harga yang tersisa setelah biaya (HPP). Penawaran di bawah margin minimal harus disetujui atasan. Rata-rata margin hanya dari penawaran yang HPP-nya sudah terisi. Ini margin rencana, bukan biaya nyata di lapangan.' },
   leaderboard: { aksi: 'leaderboard.data', judul: 'Leaderboard', arti: 'Peringkat poin sales: visit 3, call 2, aktivitas lain 1, lead baru 1, PO Won 20. Poin mengukur keaktifan sekaligus hasil, jadi peringkat teratas belum tentu omzetnya terbesar.' }
@@ -182,6 +183,13 @@ var RINGKAS_AI = {
     return { periode: d.dari + ' s/d ' + d.sampai, cabang: d.cabang || 'sesuai akses', margin_minimal_persen: d.marginMin, total: d.kpi, sales: d.perSales.slice(0, 25).map(function (x) { var o = Object.assign({}, x); o.sales = S.beri(x.sales); return o; }),
       kategori_alasan_approval: d.alasan, di_bawah_batas: d.bawahBatas.slice(0, 40).map(function (x) { return { sales: S.beri(x.Sales_Nama), dpp: x.DPP, margin: x.Margin, kategori_alasan: x.Kategori_Alasan, approval: x.Status_Approval, status: x.Status }; }),
       parameter_teratas: d.topParam.slice(0, 10), subkon: d.subkon.slice(0, 15).map(function (x) { return { parameter: x.parameter, titik: x.titik, titik_deal: x.titikDeal, biaya_deal: x.biayaDeal }; }) };
+  },
+  parameter: function (d, L) {
+    var b = d.baris.filter(function (x) { return (L.basis === 'SEMUA' || x[1] === 'D') && (!L.mat || x[2] === L.mat); }), titik = function (o) { return o.titik; }, tambah = function (o, x) { o.titik = (o.titik || 0) + x[4]; o.item = (o.item || 0) + 1; if (d.lihatNilai) o.nilai = (o.nilai || 0) + x[5]; };
+    var par = {}; b.forEach(function (x) { x[8].forEach(function (id) { var k = d.par[id].n, o = par[k] = par[k] || { titik: 0, dikerjakan: d.par[id].sub ? 'subkon' : 'internal' }; o.titik += x[4]; }); });
+    return { periode: d.label, cabang: d.cabang, dasar: L.basis === 'SEMUA' ? 'semua penawaran terkirim, Won, dan Lost' : 'hanya yang Won', po_won: d.cakup.won, po_won_dengan_rincian_parameter: d.cakup.wonRinci,
+      komoditas: teratas_(kelompok_(b, function (x) { return d.mat[x[2]] || 'Lainnya'; }, tambah), titik, 15), parameter: teratas_(par, titik, 30),
+      regulasi: teratas_(kelompok_(b, function (x) { var r = d.reg[x[3]] || {}; return r.pt ? 'Pertek khusus perusahaan' : r.n || 'Lainnya'; }, tambah), titik, 15) };
   },
   leaderboard: function (d, L, S) {
     return { periode: { MINGGU: '7 hari terakhir', BULAN: 'bulan buku ' + d.bb, TAHUN: 'tahun buku berjalan', ALL: 'semua data' }[d.periode] || d.periode,

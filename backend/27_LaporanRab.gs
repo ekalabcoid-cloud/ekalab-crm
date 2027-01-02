@@ -62,3 +62,38 @@ aksi('rabLap.ringkas', { cache: true, roles: PERAN_LAPORAN_RAB, fn: function (ct
   return { dari: dari, sampai: sampai, cabang: cab, marginMin: mMin, kpi: kpi, perSales: perSales, alasan: alasan, bawahBatas: bawah.slice(0, 500),
     topParam: urut(tp, 'titik').slice(0, 30), topReg: urut(tr, 'titik').slice(0, 30), subkon: urut(sk, 'titik'), lintasCabang: lingkup_(u, ['FINANCE']) === 'global' };
 } });
+
+/**
+ * PARAMETER & KOMODITAS — apa yang paling sering diuji. Komoditas = matriks sampel (air limbah, udara emisi, dan seterusnya).
+ * Satu baris per item pengujian; penyaringan dan pengelompokan dihitung di peramban.
+ * Hanya penawaran dari RAB yang punya rincian parameter, jadi cakupannya terhadap semua PO Won ikut dikirim.
+ */
+var PERAN_LAP_PARAM = PERAN_LAP.concat(['MANAGER_TEKNIS']);
+aksi('lap.parameter', { cache: true, roles: PERAN_LAP_PARAM, fn: function (ctx, p) {
+  var u = ctx.user, lihatNilai = punyaPeran_(u, PERAN_LAP), ck = lihatNilai ? cakupanLap_(u, p) : { global: true, kode: '' }, per = periodeLap_(p);
+  var ql = {}, cakup = { won: 0, wonRinci: 0 }, dukung = {}, draft = {}, rinci = {}, pakaiP = {}, pakaiR = {}, pt = {}, baris = [];
+  DB.all('Quotations').forEach(function (q) {
+    var s = teks_(q.Status_QL), st = STATUS_DEAL.indexOf(s) > -1 ? 'D' : s === 'Terkirim' ? 'T' : s === 'Lost' ? 'L' : '', kc = teks_(q.Kode_Cabang).toUpperCase() || 'PST';
+    if (!q.QL_ID || !st || (!ck.global && kc !== ck.kode)) return;
+    if (!(per.tipe === 'CUSTOM' ? per.cocokTgl(st === 'D' ? tglWonQL_(q) : tglObj_(q.Timestamp)) : per.cocokBB(bbQL_(q)))) return;
+    ql[q.QL_ID] = { st: st, kat: kodeKategori_(q.Kategori_Layanan), pt: uraiPerusahaan_(q.Nama_Perusahaan, q.Nama_Konsultan).company || teks_(q.Nama_Perusahaan) };
+    if (s === 'Won') cakup.won++;
+  });
+  DB.all('Penawaran').forEach(function (h) { if (ql[h.QL_ID]) draft[h.ID_Draft] = h.QL_ID; });
+  DB.all('M_Regulasi_Parameter').forEach(function (r) { if (teks_(r.Wajib) === 'Pendukung') dukung[teks_(r.ID_Regulasi) + '|' + teks_(r.ID_Parameter)] = 1; });
+  DB.all('Penawaran_Item').forEach(function (it) {
+    var qid = draft[it.ID_Draft]; if (!qid || it.Tipe !== 'Pengujian') return;
+    var q = ql[qid], reg = teks_(it.ID_Regulasi), utama = [], ikut = [], kp = kunciPT_(q.pt);
+    (json_aman_(it.Parameter_Json, {}).params || []).forEach(function (x) { if (x.dipilih === false) return; var id = teks_(x.id); pakaiP[id] = x.nama || id; (dukung[reg + '|' + id] ? ikut : utama).push(id); });
+    if (q.st === 'D') rinci[qid] = 1;
+    pakaiR[reg] = 1; pt[kp] = q.pt;
+    baris.push([qid, q.st, teks_(it.Kode_Matriks), reg, nomor_(it.Qty) * (nomor_(it.Frek) || 1), lihatNilai ? nomor_(it.Harga_Total) : 0, kp, q.kat, utama, ikut]);
+  });
+  DB.all('Quotations').forEach(function (q) { if (rinci[q.QL_ID] && teks_(q.Status_QL) === 'Won') cakup.wonRinci++; });
+  var par = {}, mat = {}, reg = {};
+  DB.all('M_Parameter').forEach(function (r) { var id = teks_(r.ID_Parameter); if (pakaiP[id]) { par[id] = { n: teks_(r.Nama_Parameter) || id, s: teks_(r.Satuan), sub: teks_(r.Lab_Subkon) || (teks_(r.Pelaksana).toLowerCase() === 'subkon' ? 'Subkon' : '') }; delete pakaiP[id]; } });
+  Object.keys(pakaiP).forEach(function (id) { par[id] = { n: pakaiP[id], s: '', sub: '' }; });
+  DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = teks_(r.Nama_Matriks); });
+  DB.all('M_Regulasi').forEach(function (r) { var id = teks_(r.ID_Regulasi); if (pakaiR[id]) reg[id] = { n: teks_(r.Nama_Sheet_LHU) || teks_(r.Judul_Regulasi) || id, pt: teks_(r.Perusahaan) }; });
+  return { label: per.label, periode: per.tipe, bb: per.bb || '', cabang: ck.global ? 'ALL' : ck.kode, bolehCabang: punyaPeran_(u, PERAN_LAP_GLOBAL), lihatNilai: lihatNilai, kategori: KATEGORI, cakup: cakup, par: par, mat: mat, reg: reg, pt: pt, baris: baris };
+} });

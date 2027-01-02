@@ -97,7 +97,9 @@ function cfgRab_() {
 function masterRab_() {
   return {
     matriks: DB.all('M_Matriks').filter(aktif_).map(function (r) { return { Kode_Matriks: teks_(r.Kode_Matriks), Nama_Matriks: r.Nama_Matriks, Kategori_CRM_Default: r.Kategori_CRM_Default, Metode_Sampling: r.Metode_Sampling, Satuan_Default: r.Satuan_Default || 'Titik' }; }),
-    regulasi: DB.all('M_Regulasi').filter(aktif_).map(function (r) { return { ID_Regulasi: teks_(r.ID_Regulasi), Nama_Sheet_LHU: r.Nama_Sheet_LHU, Kode_Matriks: teks_(r.Kode_Matriks), Judul_Regulasi: r.Judul_Regulasi, Wilayah: r.Wilayah }; }),
+    regulasi: DB.all('M_Regulasi').filter(aktif_).map(function (r) { return { ID_Regulasi: teks_(r.ID_Regulasi), Nama_Sheet_LHU: r.Nama_Sheet_LHU, Kode_Matriks: teks_(r.Kode_Matriks), Judul_Regulasi: r.Judul_Regulasi, Wilayah: r.Wilayah,
+      Perusahaan: teks_(r.Perusahaan) || undefined, Nomor_Pertek: teks_(r.Nomor_Pertek) || undefined, Tanggal_Pertek: teks_(r.Tanggal_Pertek) || undefined, Status_Pertek: teks_(r.Status_Pertek) || undefined, Dibuat_Oleh: teks_(r.Dibuat_Oleh) || undefined,
+      Catatan: teks_(r.Status_Pertek) === 'Perbaiki' ? teks_(r.Catatan_Baku_Mutu) : undefined }; }),
     parameter: DB.all('M_Parameter').filter(function (r) { return aktif_(r) || teks_(r.Aktif) === 'Usulan'; }).map(function (r) {
       return { ID_Parameter: teks_(r.ID_Parameter), Nama_Parameter: r.Nama_Parameter, Satuan: r.Satuan, Metode_Analisis: r.Metode_Analisis, Terakreditasi: r.Terakreditasi, Insitu: r.Insitu,
         Pelaksana: r.Pelaksana, Lab_Subkon: r.Lab_Subkon, HPP: nomor_(r.HPP), Harga_Standar: nomor_(r.Harga_Standar), Aktif: r.Aktif };
@@ -131,7 +133,7 @@ function sensorMaster_(u, m) {
 }
 
 aksi('rab.master', { cache: true, roles: PERAN_RAB, fn: function (ctx) {
-  var m = sensorMaster_(ctx.user, masterRab_());
+  var m = saringPertek_(ctx.user, sensorMaster_(ctx.user, masterRab_())); m.pertek = true;
   m.cfg = cfgRab_(); if (!lihatHpp_(ctx.user)) m.cfg = { PPN_PERSEN: m.cfg.PPN_PERSEN, ISO: m.cfg.ISO, BATAS_SALES: m.cfg.BATAS_SALES };   // batas margin tidak dikirim ke sales
   m.lihatHpp = lihatHpp_(ctx.user); m.biayaSales = true; m.wajibBiaya = true;                // sales boleh menambah biaya RAB sendiri (f5o)
   m.kosong = !m.regulasi.length && !m.paket.length;
