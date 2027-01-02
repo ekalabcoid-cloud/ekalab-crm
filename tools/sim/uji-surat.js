@@ -30,7 +30,7 @@ cek('sales tidak bisa mengganti kop atau melihat gambar tanda tangan', !unggah('
 cek('bukan gambar JPEG ditolak', !unggah('super', 'TTD', Buffer.from('halo').toString('base64')).ok);
 
 const ket = ['Berlaku {masa_berlaku} hari.', 'Termin pembayaran: {termin}', 'Transfer ke Rekening:\n{rekening}', 'Hubungi:\nEmail: a@uji.idTelepon: (021) 555 (Kantor)\nMobile: {hp_sales} ({nama_sales})'];
-const quote = id => ({ ID_Draft: id, Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Klien (Uji) SO₂', Termin: 'DP 30% di awal; Pelunasan 70% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: ket, variabel: { tanpa_biaya: true },
+const quote = id => ({ ID_Draft: id, Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Klien (Uji) SO₂', Termin: 'DP 30% di awal; Pelunasan 70% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: ket, variabel: { tanpa_biaya: true, hp_sales: '0812 3456 7890', periode_sampling: 'Semester I 2027' },
   sections: [{ kode: 'A', judul: 'Jasa', items: [{ Tipe: 'Paket', ID_Paket: 'PJ1', Deskripsi: 'Paket Uji', Qty: 1, Satuan_Qty: 'paket', Frek: 1, Harga_Satuan: 5e6 }] }] });
 r = kirim('sari', 'pen.simpan', { quote: quote() }); const d = r.data; cek('draft dibuat', r.ok, r.error);
 const surat = n => { const x = kirim(n || 'sari', 'pen.surat', { id: d.id }); return x.ok ? Object.assign(x.data, { isi: Buffer.from(x.data.data, 'base64').toString('latin1') }) : x; };

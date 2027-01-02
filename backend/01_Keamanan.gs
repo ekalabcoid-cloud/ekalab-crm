@@ -112,11 +112,20 @@ function redaksi_(o, depth) {
   return out;
 }
 
-// ---------- Akses darurat (bila semua Superadmin terkunci) ----------
+// ---------- Lupa password Superadmin ----------
+/** Dijalankan pemilik proyek dari editor Apps Script: membuat password baru untuk akun Superadmin, lalu menampilkannya di Log eksekusi.
+ *  Akun yang dipilih: yang emailnya sama dengan akun Google yang menjalankan; bila tidak ada, Superadmin aktif pertama. */
 function resetAksesDarurat() {
-  var p = acak_(16), salt = Utilities.getUuid();
-  setProp_('EMERGENCY_SALT', salt); setProp_('EMERGENCY_PASS_HASH', hashPass_(p, salt)); flushProp_();
-  delProp_('DARURAT_KUNCI_SAMPAI');
-  cabutSesi_('darurat@ekalab'); flushProp_();
-  Logger.log('Akses darurat baru (catat sekarang, hanya tampil sekali): email = darurat@ekalab  password = ' + p);
+  var saya = String(Session.getEffectiveUser().getEmail() || '').toLowerCase().trim();
+  var daftar = DB.all('Users').filter(function (x) { var r = parsePeran_(x.Role); return r.indexOf('SUPERADMIN') > -1 && r.indexOf('NONAKTIF') < 0 && r.indexOf('RESIGN') < 0; });
+  var u = daftar.filter(function (x) { return teks_(x.Email).toLowerCase() === saya; })[0] || daftar[0];
+  if (!u) { Logger.log('Tidak ada akun Superadmin yang aktif. Di sheet Users, isi kolom Role salah satu akun dengan SUPERADMIN, lalu jalankan lagi.'); return; }
+  var email = teks_(u.Email).toLowerCase(), p = acak_(12, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz') + acak_(2, '23456789'), salt = Utilities.getUuid();
+  DB.update('Users', email, { Pass_Hash: hashPass_(p, salt), Pass_Salt: salt, Password: '' });
+  cabutSesi_(email);
+  CacheService.getScriptCache().remove('gagal_' + hashPendek_(email));
+  ['EMERGENCY_SALT', 'EMERGENCY_PASS_HASH', 'DARURAT_KUNCI_SAMPAI'].forEach(delProp_);   // sisa cara lama yang tidak pernah dibaca saat login
+  catat_(email, 'Password Superadmin dibuat ulang dari editor Apps Script');
+  flush_(); flushProp_();
+  Logger.log('Password baru (catat sekarang, hanya tampil sekali): email = ' + email + '  password = ' + p + '  Setelah masuk, segera ganti lewat tombol kunci di kanan atas.');
 }

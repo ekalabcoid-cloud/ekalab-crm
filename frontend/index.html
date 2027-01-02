@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="img/logo-eae.svg">
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/app.css?v=4.0.0-f5p">
+  <link rel="stylesheet" href="css/app.css?v=4.0.0-f5r">
   <script>try{if(localStorage.getItem('ekl_tema')==='gelap')document.documentElement.classList.add('gelap')}catch(e){}</script>
 </head>
 <body>
@@ -26,6 +26,7 @@
       </div>
       <div id="login-pesan" style="color:var(--merah);font-size:13px;min-height:20px;margin:10px 0 4px"></div>
       <button id="btn-login" class="btn utama" type="submit" style="width:100%;padding:11px">Masuk</button>
+      <p class="redup kecil" style="margin:12px 0 0">Lupa password? Minta Superadmin membuatkan password baru.</p>
       <div class="baris antara" style="margin-top:16px">
         <span class="redup kecil">v4.0 · Fase 3</span>
         <button type="button" class="btn kecil" data-tema></button>
@@ -54,40 +55,44 @@
       <header id="topbar">
         <button class="btn ikon" id="btn-menu" aria-label="Menu"><svg class="ik" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
         <h1 id="judul-hal">Ekalab CRM</h1>
+        <button class="btn tersembunyi" id="btn-tanya" aria-expanded="false" aria-controls="panel-ai"><svg class="ik" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg><span>Tanya AI</span></button>
         <button class="btn" id="btn-segarkan" title="Ambil data terbaru dari server"><svg class="ik" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span class="teks-segar">Segarkan</span></button>
       </header>
       <div id="isi"></div>
     </main>
   </div>
 
+  <aside id="panel-ai" aria-label="Tanya AI"></aside>
+
   <div id="modal-akar"></div>
   <div id="toast-akar" aria-live="polite"></div>
 
-  <script src="js/config.js?v=4.0.0-f5p"></script>
-  <script src="js/inti.js?v=4.0.0-f5p"></script>
-  <script src="js/termin.js?v=4.0.0-f5p"></script>
-  <script src="js/termin-form.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-home.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-aktivitas.js?v=4.0.0-f5p"></script>
-  <script src="js/data-perusahaan.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-leads.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-ql.js?v=4.0.0-f5p"></script>
-  <script src="js/hitung-rab.js?v=4.0.0-f5p"></script>
-  <script src="js/dok-penawaran.js?v=4.0.0-f5p"></script>
-  <script src="js/pdf-surat.js?v=4.0.0-f5p"></script>
-  <script src="js/ops-form.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-penawaran.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-biaya.js?v=4.0.0-f5p"></script>
-  <script src="js/excel.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-master.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-customers.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-tracking.js?v=4.0.0-f5p"></script>
-  <script src="js/grafik.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-laporan.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-analisis.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-capaian.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-margin.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-evaluasi.js?v=4.0.0-f5p"></script>
-  <script src="js/hal-admin.js?v=4.0.0-f5p"></script>
+  <script src="js/config.js?v=4.0.0-f5r"></script>
+  <script src="js/inti.js?v=4.0.0-f5r"></script>
+  <script src="js/termin.js?v=4.0.0-f5r"></script>
+  <script src="js/termin-form.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-home.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-aktivitas.js?v=4.0.0-f5r"></script>
+  <script src="js/data-perusahaan.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-leads.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-ql.js?v=4.0.0-f5r"></script>
+  <script src="js/hitung-rab.js?v=4.0.0-f5r"></script>
+  <script src="js/dok-penawaran.js?v=4.0.0-f5r"></script>
+  <script src="js/pdf-surat.js?v=4.0.0-f5r"></script>
+  <script src="js/ops-form.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-penawaran.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-biaya.js?v=4.0.0-f5r"></script>
+  <script src="js/excel.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-master.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-customers.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-tracking.js?v=4.0.0-f5r"></script>
+  <script src="js/grafik.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-laporan.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-analisis.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-capaian.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-margin.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-evaluasi.js?v=4.0.0-f5r"></script>
+  <script src="js/hal-admin.js?v=4.0.0-f5r"></script>
+  <script src="js/tanya-ai.js?v=4.0.0-f5r"></script>
 </body>
 </html>

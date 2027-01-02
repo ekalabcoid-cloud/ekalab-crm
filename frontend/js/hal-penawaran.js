@@ -243,9 +243,9 @@ var Pen = {
     var ket = '<div class="kartu isi"><div class="baris antara"><h3 class="ed-judul">5. Ketentuan</h3>' + (kunci ? '' : '<div class="baris"><button class="btn kecil" data-aksi="ket-katalog">Muat dari katalog</button><button class="btn kecil" data-aksi="ket-tambah">' + ikon('plus') + ' Ketentuan</button></div>') + '</div>' +
       '<div class="form" style="margin:10px 0">' +
       UI.bidang('Masa berlaku (hari)', UI.input('vMasa', q.variabel.masa_berlaku, { tipe: 'number', attr: ' data-v="masa_berlaku"' })) +
-      UI.bidang('Periode sampling', UI.input('vPeriode', q.variabel.periode_sampling, { ph: 'Mis. Semester I 2027', attr: ' data-v="periode_sampling"' })) +
+      UI.bidang('Periode sampling', UI.input('vPeriode', q.variabel.periode_sampling, { ph: 'Mis. Semester I 2027', attr: ' data-v="periode_sampling"' }), { wajib: true }) +
       UI.bidang('Lama analisa (hari kerja)', UI.input('vLama', q.variabel.lama_analisa, { tipe: 'number', attr: ' data-v="lama_analisa"' })) +
-      UI.bidang('Nomor HP Anda di penawaran', UI.input('vHp', q.variabel.hp_sales || '', { ph: 'Mis. 0812 3456 7890', attr: ' data-v="hp_sales"' }), { bantu: 'Mengisi {hp_sales}. Bila kosong, baris Mobile tidak dicetak.' }) +
+      UI.bidang('Nomor HP Anda di penawaran', UI.input('vHp', q.variabel.hp_sales || '', { ph: 'Mis. 0812 3456 7890', attr: ' data-v="hp_sales"' }), { wajib: true, bantu: 'Tercetak di surat sebagai {hp_sales}. Diingat di perangkat ini untuk penawaran berikutnya.' }) +
       '<div class="bantu penuh">Tulisan seperti {masa_berlaku}, {periode_sampling}, {lama_analisa}, {termin}, {rekening} otomatis diganti saat dokumen dibuat.</div></div>' +
       '<div data-ket>' + Pen.htmlKetentuan() + '</div></div>';
     var internal = !M.lihatHpp && M.biayaSales ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya tambahan RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : M.lihatHpp ? '<div class="kartu isi"><h3 class="ed-judul">6. Biaya internal RAB <span class="lencana">tidak tercetak di penawaran</span></h3><div data-internal>' + Pen.htmlInternal() + '</div></div>' : '';
@@ -373,6 +373,20 @@ var Pen = {
     var q = Pen.E.q, M = Pen.E.M, b = q.biayaInternal || []; if (M.lihatHpp || !M.biayaSales) return '';
     if (!b.length) return q.variabel.tanpa_biaya ? '' : 'Isi dulu biaya tambahan RAB, atau centang "Tidak ada biaya tambahan".';
     return b.every(function (x) { return jumlahBiaya_(x) > 0; }) ? '' : 'Ada biaya tambahan yang belum lengkap. Isi jumlah dan harganya, atau hapus barisnya.';
+  },
+  /* '' bila nomor HP dan periode sampling terisi; aturannya sama dengan cekIsianSurat_ di server */
+  kurangSurat: function () {
+    var v = Pen.E.q.variabel, s = {};
+    if (!/(62|0)[\s.)-]*8([\s.-]*\d){7,11}/.test(String(v.hp_sales || ''))) s.vHp = 'Isi nomor HP yang benar, mis. 0812 3456 7890.';
+    if (!/[A-Za-z0-9]/.test(String(v.periode_sampling || ''))) s.vPeriode = 'Isi periode sampling, mis. Semester I 2027.';
+    return s;
+  },
+  tahanIsian: function () {
+    if (Pen.tahanBiaya()) return true;
+    var s = Pen.kurangSurat(), k = Object.keys(s); UI.tandaiSalah(Pen.akar(), s); if (!k.length) return false;
+    UI.toast(k.length > 1 ? 'Nomor HP dan periode sampling wajib diisi.' : s[k[0]], 'galat');
+    var a = $('[name=' + (s.vPeriode ? 'vPeriode' : 'vHp') + ']', Pen.akar()); if (a) { a.scrollIntoView({ block: 'center', behavior: 'smooth' }); a.focus({ preventScroll: true }); }
+    return true;
   },
   tahanBiaya: function () {
     var k = Pen.kurangBiaya(); if (!k) return false;
@@ -670,7 +684,7 @@ var Pen = {
         var pa = $('[data-panel-apr]', el); if (pa) pa.scrollIntoView({ block: 'center', behavior: 'smooth' });
         return;
       }
-      if (Pen.tahanBiaya()) return;
+      if (Pen.tahanIsian()) return;
       var go = function () { QLAksi.kirim({ id: q.QL_ID, nomor: q.Nomor_QL, company: q.Nama_Pelanggan, dpp: E.calc.totals.DPP, total: E.calc.totals.Total, statusPpn: q.Status_PPN, rabId: E.id, aprTier: E.calc.totals.Tier, aprStatus: q.Approval_Status }); };
       if (E.dirty) Pen.simpan(null).then(function (ok) { if (ok) go(); }); else go();
     });
@@ -823,7 +837,7 @@ var Pen = {
     UI.toast(r.pesan, 'ok'); Pen.segarkanRingkas();
   },
   ajukan: function () {
-    if (Pen.tahanBiaya()) return;
+    if (Pen.tahanIsian()) return;
     var E = Pen.E, t = Pen.tier(), daftar = (E.calc.approval.bawahBatas || []);
     UI.modal({ judul: 'Ajukan approval harga', sub: E.q.Nomor_QL, isi: '<p class="redup" style="margin-top:0">Diajukan ke <b>' + namaTingkatApr_(t) + '</b>. Penawaran bisa dikirim setelah disetujui.</p>' +
       (daftar.length ? '<div class="kartu isi" style="margin-bottom:12px"><div class="kecil tebal" style="margin-bottom:4px">Item di bawah batas bawah' + (Pen.batasSales() ? ' sales' : '') + '</div>' + daftar.map(function (x) { return '<div class="baris antara kecil"><span>' + esc(x.deskripsi) + '</span><span>' + rp(x.harga) + ' <span class="redup">(batas ' + rp(x.batas) + ')</span></span></div>'; }).join('') + '</div>' : '') +

@@ -50,7 +50,7 @@ class Sheet {
   getName() { return this.name; }
   getLastRow() { this.trim(); return this.data.length; }
   getLastColumn() { let m = 0; this.data.forEach(r => { for (let j = r.length - 1; j >= 0; j--) if (r[j] !== '' && r[j] !== undefined && r[j] !== null) { m = Math.max(m, j + 1); break; } }); return m; }
-  getMaxRows() { return this.maxRows; }
+  getMaxRows() { return this.maxRows; } getMaxColumns() { return 26; }
   insertRowsAfter(_, n) { this.maxRows += n; }
   getRange(r, c, nr, nc) { if (typeof r === 'string') throw new Error('A1 tidak didukung simulator'); return new Range(this, r, c, nr || 1, nc || 1); }
   getDataRange() { return new Range(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); }
@@ -133,6 +133,7 @@ class Folder {
   }
 }
 const DriveApp = {
+  getStorageUsed: () => 12.4 * 1073741824, getStorageLimit: () => 15 * 1073741824,
   createFolder: n => new Folder(n), getRootFolder: () => DRIVE.root || (DRIVE.root = new Folder('root')),
   getFolderById: id => { if (!DRIVE[id]) throw new Error('Folder tidak ada: ' + id); return DRIVE[id]; },
   getFileById: id => { if (!DRIVE[id]) throw new Error('Berkas tidak ada: ' + id); return DRIVE[id]; }

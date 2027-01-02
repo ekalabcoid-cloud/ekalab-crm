@@ -26,7 +26,7 @@ const tok = {}, masuk = n => tok[n] || (tok[n] = S.post(ctx, 'auth.login', { ema
 const kirim = (n, aksi, p) => S.post(ctx, aksi, p, masuk(n));
 const wajib = r => { if (!r.ok) throw new Error(JSON.stringify(r.error)); return r.data; };
 const rel = reg => wajib(kirim('teka', 'master.regParam', { id: reg })).reduce((o, r) => (o[r.ID_Parameter] = r.Wajib, o), {});
-const quote = (reg, ids, harga, tambah) => Object.assign({ Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Uji Iso', Termin: 'Pelunasan 100% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: [], variabel: { tanpa_biaya: true },
+const quote = (reg, ids, harga, tambah) => Object.assign({ Kategori_CRM: '01', Tipe_Penawaran: 'RAB', Nama_Pelanggan: 'PT Uji Iso', Termin: 'Pelunasan 100% setelah LHU', Status_PPN: 'Belum Termasuk PPN 11%', lokasi: [], ketentuan: [], variabel: { tanpa_biaya: true, hp_sales: '0812 3456 7890', periode_sampling: 'Semester I 2027' },
   sections: [{ kode: 'A', judul: 'Uji', items: [{ Tipe: 'Pengujian', Kode_Matriks: 'UE', ID_Regulasi: reg, params: ids.map(id => ({ id, dipilih: true })), Deskripsi: 'Udara Emisi', Qty: 1, Satuan_Qty: 'Titik', Frek: 1, Satuan_Frek: 'Kali', Harga_Satuan: harga }] }] }, tambah || {});
 const SEMUA = ['SO2', 'CO', 'O2', 'PM1', 'ISO1', 'TL', 'MD', 'BW', 'TS', 'VS'], NON = SEMUA.filter(x => ['ISO1', 'TL', 'MD', 'BW'].indexOf(x) < 0);
 const hitung = (n, q) => wajib(kirim(n, 'pen.hitung', { quote: q })), item = c => c.sections[0].items[0];

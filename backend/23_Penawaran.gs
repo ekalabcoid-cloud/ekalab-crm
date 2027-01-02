@@ -55,6 +55,15 @@ function cekBiayaSales_(u, h) {
     : 'Penawaran ' + h.Nomor_QL + ': isi dulu Biaya tambahan RAB, atau centang "Tidak ada biaya tambahan", lalu simpan. Bila bagian itu belum tampil, muat ulang halaman.');
 }
 
+/** Nomor HP sales dan periode sampling tercetak di surat: wajib terisi sebelum approval dan kirim (draft boleh kosong dulu). */
+function cekIsianSurat_(h) {
+  if (!h) return;
+  var v = json_aman_(h.Variabel_Json, {}), k = [];
+  if (!/(62|0)[\s.)-]*8([\s.-]*\d){7,11}/.test(teks_(v.hp_sales))) k.push('nomor HP (mis. 0812 3456 7890)');
+  if (!/[A-Za-z0-9]/.test(teks_(v.periode_sampling))) k.push('periode sampling');
+  if (k.length) throw tolak_('Penawaran ' + h.Nomor_QL + ': isi dulu ' + k.join(' dan ') + ' di bagian Ketentuan, lalu simpan.');
+}
+
 /** Peran tanpa hak HPP tidak boleh mengatur fee dan biaya internal dari pimpinan: nilainya selalu dari server. Biaya tambahan dari sales sendiri diterima. */
 function terapkanBiayaServer_(u, q, lama) {
   if (lihatHpp_(u)) return q;
@@ -444,6 +453,17 @@ function levelPembuat_(h) {
   return r ? levelApprover_({ roles: parsePeran_(r.Role) }) : 0;
 }
 
+/** Banyaknya penawaran yang menunggu keputusan harga dari user ini. Aturannya sama dengan pen.putuskan. */
+function jumlahApprovalSaya_(u) {
+  var lv = levelApprover_(u), nm = teks_(u.nama).toUpperCase(); if (!lv) return 0;
+  return DB.all('Penawaran').filter(function (h) {
+    if (teks_(h.Approval_Status) !== 'Menunggu') return false;
+    var q = h.QL_ID ? DB.get('Quotations', h.QL_ID) : null; if (q && teks_(q.Status_QL) !== 'Draft') return false;
+    if (lv < 2 && (teks_(h.Sales_Nama).toUpperCase() === nm || !bolehPenawaran_(u, h))) return false;
+    return lv >= tingkatPembuat_(nomor_(h.Approval_Tier_Perlu) || 1, levelPembuat_(h));
+  }).length;
+}
+
 function ajuanTerakhir_(idDraft, status) {
   var a = null;
   DB.all('Approval').forEach(function (r) { if (r.ID_Draft === idDraft && (!status || teks_(r.Status) === status) && (!a || String(r.Tanggal_Ajukan) >= String(a.Tanggal_Ajukan))) a = r; });
@@ -472,7 +492,7 @@ aksi('pen.ajukan', { tulis: true, roles: PERAN_RAB, fn: function (ctx, p) {
   if (st === 'Disetujui') throw tolak_('Penawaran ini sudah disetujui.');
   var c = hitungPenawaran_(bacaPenawaran_(h), masterRab_(), cfgRab_()), t = c.totals;
   if (!t.Tier) throw tolak_('Harga penawaran ini sudah memenuhi batas. Tidak perlu approval.');
-  cekBiayaSales_(u, h);
+  cekBiayaSales_(u, h); cekIsianSurat_(h);
   var alasan = teks_(p.alasan);
   if (!alasan) throw galat_('VALIDATION', 'Tulis alasan harga khusus ini.', { alasan: 'Wajib diisi.' });
   var ts = sekarang_(), siapa = namaTingkatApr_(t.Tier);

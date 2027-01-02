@@ -8,6 +8,14 @@ var PERAN_OWNERSHIP = ['SUPERADMIN', 'ADMIN', 'DIREKTUR', 'MANAGER_SALES', 'KEPA
 var PERAN_HANDOVER = ['SUPERADMIN', 'DIREKTUR', 'MANAGER_SALES'];
 
 // ============================================================ OWNERSHIP
+function milikPemohon_(u, r) { return teks_(r.Requester_Email).toLowerCase() === teks_(u.email).toLowerCase(); }
+/** Pengajuan alih data yang bisa diputuskan user ini (untuk pemberitahuan di Home). */
+function jumlahOwnershipSaya_(u) {
+  if (!punyaPeran_(u, PERAN_OWNERSHIP)) return 0;
+  var global = punyaPeran_(u, PERAN.GLOBAL);
+  return DB.all('OwnershipRequests').filter(function (r) { return r.Request_ID && teks_(r.Status) === 'Pending' && (global || !milikPemohon_(u, r)); }).length;
+}
+
 aksi('ownership.ajukan', { tulis: true, roles: PERAN.SALES_MENU, fn: function (ctx, p) {
   var u = ctx.user, target = normalNamaPT_(p.company) || teks_(p.company), pemilik = teks_(p.owner);
   if (!target) throw tolak_('Nama perusahaan / target tidak valid.');
@@ -40,6 +48,7 @@ aksi('ownership.proses', { tulis: true, roles: PERAN_OWNERSHIP, fn: function (ct
   var u = ctx.user, r = DB.get('OwnershipRequests', p.id), status = p.status === 'Approved' ? 'Approved' : 'Rejected';
   if (!r) throw tolak_('Pengajuan tidak ditemukan.');
   if (teks_(r.Status) !== 'Pending') throw tolak_('Pengajuan ini sudah diproses (' + r.Status + ').');
+  if (milikPemohon_(u, r) && !punyaPeran_(u, PERAN.GLOBAL)) throw galat_('FORBIDDEN', 'Pengajuan Anda sendiri harus diputuskan oleh atasan.');
   DB.update('OwnershipRequests', r.Request_ID, { Status: status });
   var pindah = { lead: 0, cust: 0 };
   if (status === 'Approved') {
@@ -127,11 +136,13 @@ aksi('admin.handover', { tulis: true, roles: PERAN_HANDOVER, fn: function (ctx, 
   if (!dari || !ke) throw tolak_('Pilih sales lama (resign) dan sales penerima.');
   if (D === ke.toUpperCase()) throw tolak_('Sales penerima tidak boleh sama dengan sales lama.');
   var penerima = DB.find('Users', function (r) { return teks_(r.Nama).toUpperCase() === ke.toUpperCase(); }), cabang = teks_(p.cabang) || teks_(penerima && penerima.Cabang) || 'Pusat';
-  var n = { cust: 0, lead: 0, ql: 0, job: 0 };
+  var n = { cust: 0, lead: 0, ql: 0, job: 0 }, pindahQl = {};
   DB.all('Customers').forEach(function (c) { if (teks_(c.Sales_In_Charge).toUpperCase() === D) { DB.update('Customers', c.ID, { Sales_In_Charge: ke, Cabang: cabang }); n.cust++; } });
   DB.all('Leads').forEach(function (l) { if (teks_(l.Sales_Name).toUpperCase() === D && l.Status !== 'Won') { DB.update('Leads', l.ID, { Sales_Name: ke, Cabang: cabang }); n.lead++; } });
   // QL Won/Lost historis TETAP atas nama sales lama agar omzet bulanan tidak berubah
-  DB.all('Quotations').forEach(function (q) { if (teks_(q.Sales_Name).toUpperCase() === D && (q.Status_QL === 'Draft' || q.Status_QL === 'Terkirim')) { DB.update('Quotations', q.QL_ID, { Sales_Name: ke }); n.ql++; } });
+  DB.all('Quotations').forEach(function (q) { if (teks_(q.Sales_Name).toUpperCase() === D && ['Draft', 'Terkirim', 'Jadwal Kontrak'].indexOf(teks_(q.Status_QL)) > -1) { DB.update('Quotations', q.QL_ID, { Sales_Name: ke }); pindahQl[q.QL_ID] = 1; n.ql++; } });
+  // Rincian RAB ikut pindah, kalau tidak sales penerima tidak bisa membuka atau merevisinya
+  DB.all('Penawaran').forEach(function (h) { if (pindahQl[h.QL_ID]) DB.update('Penawaran', h.ID_Draft, { Sales_Nama: ke, Sales_Email: teks_(penerima && penerima.Email) || h.Sales_Email }); });
   DB.all('Job_Tracking').forEach(function (j) { if (teks_(j.Sales_Name).toUpperCase() === D && j.Status_Bayar !== 'Lunas (Paid)') { DB.update('Job_Tracking', j.Job_ID, { Sales_Name: ke }); n.job++; } });
   if (p.tandaiResign !== false) {
     var lama = DB.find('Users', function (r) { return teks_(r.Nama).toUpperCase() === D; });
@@ -197,4 +208,20 @@ aksi('admin.aiUji', { roles: ['SUPERADMIN'], fn: function (ctx, p) {
   var r = panggilAi_('Anda asisten uji koneksi. Balas hanya JSON valid: {"status":"OK"}', 'Tes koneksi Ekalab CRM.', { provider: prov, model: prov === c.provider ? c.model : AI_MODEL_BAWAAN[prov], kunci: c.kunci[prov] || '' });
   if (!r.ok) throw galat_('AI', r.tanpaKunci ? 'API key ' + prov + ' belum tersimpan.' : 'Gagal terhubung ke ' + prov + ': ' + r.pesan);
   return { pesan: 'Koneksi ' + r.provider + ' (' + r.model + ') berhasil dalam ' + (Date.now() - t0) + ' ms.' };
+} });
+
+/**
+ * Kapasitas Google Drive akun yang menjalankan backend, dan isi database Sheets (batas Google: 10 juta sel per spreadsheet).
+ * batas 0 = Google tidak memberi batas untuk akun ini.
+ */
+aksi('admin.kapasitas', { roles: ['SUPERADMIN'], fn: function () {
+  var o = { terpakai: null, batas: null, akun: '', sel: null, selMaks: 10000000, tab: [], waktu: sekarang_() };
+  try { o.terpakai = Number(DriveApp.getStorageUsed()); o.batas = Math.max(0, Number(DriveApp.getStorageLimit()) || 0); } catch (e) { o.galatDrive = pesanAman_(e); }
+  try { o.akun = Session.getEffectiveUser().getEmail(); } catch (e) { }
+  try {
+    var semua = ss_().getSheets().map(function (sh) { return { nama: sh.getName(), baris: Math.max(0, sh.getLastRow() - 1), sel: sh.getMaxRows() * sh.getMaxColumns() }; });
+    o.sel = semua.reduce(function (t, x) { return t + x.sel; }, 0);
+    o.tab = semua.sort(function (a, b) { return b.sel - a.sel || b.baris - a.baris; }).slice(0, 5);
+  } catch (e) { o.galatSheet = pesanAman_(e); }
+  return o;
 } });

@@ -81,7 +81,8 @@ aksi('auth.boot', { cache: true, fn: function (ctx) {
       dataPT: true,                                        // backend sudah mengenal alamat/NPWP/kontak tambahan di Lead
       custDataSaja: !punyaPeran_(u, PERAN_CUST),           // Finance: hanya melengkapi alamat, NPWP, dan kontak
       backdate: punyaPeran_(u, ['SUPERADMIN', 'ADMIN', 'ADMIN_INPUT']),
-      approvalHarga: levelApprover_(u)
+      approvalHarga: levelApprover_(u),
+      tanyaAi: true
     },
     badge: badgeKunci_(u),
     sales: daftarSalesAktif_(u),
