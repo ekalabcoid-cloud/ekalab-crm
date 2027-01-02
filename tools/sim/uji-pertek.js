@@ -71,4 +71,22 @@ jalan(() => { ctx.setProp_('AI_GEMINI_KEY', 'K'.repeat(39)); ctx.flushProp_(); }
 let kirimAi = ''; S.FETCH.handler = (u, o) => { kirimAi += JSON.stringify(o || {}); return { kode: 200, isi: { candidates: [{ content: { parts: [{ text: '{"jawaban":["ok"]}' }] } }] } }; };
 r = kirim('mana', 'ai.tanya', { hal: 'parameter', filter: { periode: 'ALL' }, layar: { basis: 'SEMUA' }, tanya: 'apa maksudnya' });
 cek('Tanya AI: nama perusahaan dan nomor pertek tidak keluar', r.ok && /COD/.test(kirimAi) && !/Sumber Air|Lain Jaya|S\.12/i.test(kirimAi), r.error || kirimAi.slice(0, 600));
+console.log('Parameter & baku mutu di Tracking');
+jalan(() => {
+  ctx.DB.insert('Users', [['Rina', 'REPORTING'], ['Lala', 'LAB']].map(x => ({ Timestamp: ctx.sekarang_(), Nama: x[0], Email: x[0].toLowerCase() + '@uji.id', Password: 'rahasia123', Role: x[1], Cabang: 'Pusat' })));
+  const Q = ctx.DB.get('Quotations', a.data.qlId); ['PT Sumber Air', 'PT Lain Jaya'].forEach((n, i) => ctx.DB.insert('Job_Tracking', [Object.assign(ctx.barisJobBaru_('J' + i, Q), { Nama_Perusahaan: n })]));
+  ctx.DB.insert('Job_Tracking', [Object.assign(ctx.barisJobBaru_('J9', ctx.DB.get('Quotations', 'LAMA')))]);
+  const cocokCod = x => x.ID_Regulasi === id && x.ID_Parameter === 'COD'; ctx.DB.hapusBila('M_Regulasi_Parameter', cocokCod); ctx.DB.insert('M_Regulasi_Parameter', [{ ID_Regulasi: id, ID_Parameter: 'COD', Urutan: 2, Baku_Mutu: '65', Wajib: 'Y' }]);
+  ctx.DB.insert('M_Regulasi_Parameter', [{ ID_Regulasi: id, ID_Parameter: 'O2', Urutan: 9, Baku_Mutu: '4', Wajib: 'Y' }]); ctx.flush_();
+}); S.resetCache();
+const ling = (n, j) => kirim(n, 'tracking.lingkup', { id: j });
+r = ling('rina', 'J0'); let o = r.ok && r.data.items[0];
+cek('reporting menerima nomor, pemilik, dan baku mutu pertek', o && o.nomor === 'S.12/PTK/2026' && /Sumber Air/i.test(o.pt) && o.params.map(x => x.bm).join() === '6-9,65,30', r.error || r.data);
+cek('pembetulan setelah penawaran ditandai', o.params[1].dulu === '70' && o.params[0].dulu === undefined, o.params);
+cek('parameter pertek yang tidak dipesan disebutkan', o.kurang.join() === 'Oksigen', o.kurang);
+cek('tanpa harga', !/harga|hpp|230000/i.test(JSON.stringify(r.data)));
+r = ling('rina', 'J1'); cek('pertek perusahaan lain dalam satu QL tidak tertukar', r.ok && !r.data.items.length && r.data.lain === 1, r);
+r = ling('lala', 'J0'); cek('lab blind: baku mutu ada, identitas customer tidak', r.ok && r.data.items[0].params[1].bm === '65' && !/Sumber Air|S\.12|drive/i.test(JSON.stringify(r.data)), r.error || r.data);
+cek('sales lain ditolak', ling('sari', 'J0').ok && !ling('budi', 'J0').ok);
+r = ling('rina', 'J9'); cek('QL lama tanpa RAB: kosong, tidak galat', r.ok && !r.data.items.length, r);
 console.log(gagal ? '\n✗ ' + gagal + ' gagal' : '\nSemua lolos'); process.exit(gagal ? 1 : 0);

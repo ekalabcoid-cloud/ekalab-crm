@@ -416,8 +416,38 @@ aksi('tracking.list', { cache: true, fn: function (ctx) {
     jobs: jobs, matriks: matriks, woTemplate: tpl,
     saranWo: tpl.replace('{NO}', (function (x) { return x.length < 3 ? ('00' + x).slice(-3) : x; })(String(urutWoBaru_(DB.all('Job_Tracking'), tpl, now.getFullYear())))).replace('{BULAN}', BULAN_ROMAWI[now.getMonth()]).replace('{TAHUN}', String(now.getFullYear())).replace('{CABANG}', 'EKA'),
     sla: +pengaturan_('SLA_LHU_DAYS', '10') || 10, hMinus: +pengaturan_('DRAFT_LHU_H_MINUS', '2') || 2,
-    hak: { blind: blind, harga: harga, termin: 1, tahap: Object.keys(TAHAP_JOB).filter(function (t) { return bolehTahap_(u, t); }), backdate: bolehBackdate_(u), batch: !blind && (bolehSalahSatuTahap_(u) || punyaPeran_(u, PERAN.SALES_MENU)) }
+    hak: { blind: blind, harga: harga, termin: 1, lingkup: 1, tahap: Object.keys(TAHAP_JOB).filter(function (t) { return bolehTahap_(u, t); }), backdate: bolehBackdate_(u), batch: !blind && (bolehSalahSatuTahap_(u) || punyaPeran_(u, PERAN.SALES_MENU)) }
   };
+} });
+
+/* ---------- Parameter & baku mutu untuk sampling, lab, dan reporting (tanpa harga) ----------
+ * Parameter mengikuti isi penawaran. Baku mutu pertek dibaca dari master, supaya pembetulan setelah penawaran dikirim ikut terbaca;
+ * regulasi umum memakai baku mutu saat penawaran dibuat. Lab/Analis (blind) tidak menerima nama customer, nomor pertek, atau dokumennya. */
+aksi('tracking.lingkup', { fn: function (ctx, p) {
+  var u = ctx.user, j = DB.get('Job_Tracking', p.id), blind = modeBlind_(u);
+  if (!j) throw tolak_('Data pekerjaan tidak ditemukan.');
+  if (salesSaja_(u) && !milikSales_(u, j)) throw galat_('FORBIDDEN', 'Pekerjaan ini milik sales lain.');
+  var h = penawaranDariQL_(teks_(j.QL_ID)); if (!h) return { items: [] };
+  var reg = {}, rel = {}, nama = {}, mat = {}, lain = 0, pt = kunciPT_(j.Nama_Perusahaan), ptQL = {};
+  DB.all('Job_Tracking').forEach(function (r) { if (teks_(r.QL_ID) === teks_(j.QL_ID)) ptQL[kunciPT_(r.Nama_Perusahaan)] = 1; });
+  DB.all('M_Regulasi').forEach(function (r) { reg[teks_(r.ID_Regulasi)] = r; });
+  DB.all('M_Matriks').forEach(function (r) { mat[teks_(r.Kode_Matriks)] = teks_(r.Nama_Matriks); });
+  DB.all('M_Parameter').forEach(function (r) { nama[teks_(r.ID_Parameter)] = teks_(r.Nama_Parameter); });
+  DB.all('M_Regulasi_Parameter').forEach(function (r) { var k = teks_(r.ID_Regulasi); (rel[k] = rel[k] || {})[teks_(r.ID_Parameter)] = r; });
+  var items = DB.all('Penawaran_Item').filter(function (r) { return r.ID_Draft === h.ID_Draft && r.Tipe === 'Pengujian'; }).sort(function (a, b) { return nomor_(a.Urutan) - nomor_(b.Urutan); }).map(function (r) {
+    var id = teks_(r.ID_Regulasi), R = reg[id] || {}, pj = json_aman_(r.Parameter_Json, {}) || {}, khusus = !!teks_(R.Perusahaan), master = rel[id] || {}, ada = {};
+    var milik = kunciPT_(R.Perusahaan); if (khusus && milik !== pt && ptQL[milik]) { lain++; return null; }   // pertek perusahaan lain dalam QL yang sama
+    var params = (pj.params || []).filter(function (x) { return x.dipilih !== false; }).map(function (x) {
+      var m = master[x.id], dulu = teks_(x.baku), kini = m ? teks_(m.Baku_Mutu) : ''; ada[x.id] = 1;
+      return { n: x.nama || nama[x.id] || x.id, s: x.satuan || '', m: x.metode || '', w: khusus && m ? teks_(m.Waktu_Pengukuran) : x.waktu || '', bm: khusus && m ? kini : dulu || kini,
+        dulu: khusus && m && dulu !== kini ? dulu || '-' : undefined, dukung: x.dukung ? 1 : undefined };
+    });
+    var o = { mat: mat[teks_(r.Kode_Matriks)] || teks_(r.Kode_Matriks), qty: nomor_(r.Qty), sq: teks_(r.Satuan_Qty) || 'Titik', frek: nomor_(r.Frek), sf: teks_(r.Satuan_Frek) || 'Kali', khusus: khusus, params: params,
+      kurang: khusus ? Object.keys(master).filter(function (k) { return !ada[k] && teks_(master[k].Wajib) !== 'Pendukung'; }).map(function (k) { return nama[k] || k; }) : [] };
+    if (!blind) { o.d = teks_(r.Deskripsi); o.lok = teks_(r.Lokasi_Titik); o.reg = teks_(R.Judul_Regulasi) || teks_(pj.regJudul); o.nomor = teks_(R.Nomor_Pertek); o.pt = teks_(R.Perusahaan); o.link = teks_(R.Link_Dokumen); o.st = teks_(R.Status_Pertek); }
+    return o;
+  }).filter(Boolean);
+  return { items: items, lain: lain };
 } });
 
 // ---------- Simpan per tahap ----------

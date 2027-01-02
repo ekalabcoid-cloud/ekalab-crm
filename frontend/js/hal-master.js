@@ -306,7 +306,7 @@ function tombolPertek(ctx, reg) {
   return [{ label: 'Minta perbaikan', aksi: function (m) {
     UI.modal({ judul: 'Minta perbaikan pertek', sub: reg.Nama_Sheet_LHU, isi: '<div class="form">' + UI.bidang('Yang perlu diperbaiki', UI.area('catatan', '', { baris: 3 }), { wajib: true, penuh: true }) + '</div>',
       tombol: [{ label: 'Batal' }, { label: 'Kirim catatan', kelas: 'utama', aksi: function (m2, b) { if (UI.wajib(m2.el, ['catatan'])) kirim({ setuju: false, catatan: UI.dataForm(m2.el).catatan }, b, m, m2); } }] });
-  } }, { label: 'Setujui pertek', aksi: function (m, b) { kirim({ setuju: true }, b, m); } }];
+  } }, { label: 'Cocok dengan dokumen', aksi: function (m, b) { kirim({ setuju: true }, b, m); } }];
 }
 function editorRegParam(ctx, D, regId) {
   var reg = D.rows.filter(function (r) { return r.ID_Regulasi === regId; })[0] || {}, boleh = !!(D.hak || {}).teknis, rows = null;
